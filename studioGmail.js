@@ -3,12 +3,14 @@
 const crypto = require('node:crypto');
 
 const SCOPE = 'https://www.googleapis.com/auth/gmail.readonly';
+const SEND_SCOPE = 'https://www.googleapis.com/auth/gmail.send';
 const STATE_COOKIE = '__Host-goldeno-gmail-state';
 const COOKIE_OPTIONS = { httpOnly: true, secure: true, sameSite: 'lax', path: '/' };
 
 function mountGmailConnector(app, { getUser, origin, fetcher = fetch, env = process.env }) {
     const pending = new Map();
     const connections = new Map();
+    const replies = new Map();
     const clientId = env.STUDIO_GMAIL_CLIENT_ID;
     const clientSecret = env.STUDIO_GMAIL_CLIENT_SECRET;
     const allowed = new Set(String(env.STUDIO_GMAIL_BETA_EMAILS || '').toLowerCase().split(',').map(email => email.trim()).filter(Boolean));
@@ -32,6 +34,7 @@ function mountGmailConnector(app, { getUser, origin, fetcher = fetch, env = proc
         }
         prune(pending);
         prune(connections);
+        prune(replies);
         req.gmailOwner = String(user.id);
         next();
     });
@@ -48,7 +51,7 @@ function mountGmailConnector(app, { getUser, origin, fetcher = fetch, env = proc
         pending.set(state, { owner: req.gmailOwner, verifier, returnTo, expires: Date.now() + 600000 });
         res.cookie(STATE_COOKIE, state, { ...COOKIE_OPTIONS, maxAge: 600000 });
         const params = new URLSearchParams({
-            client_id: clientId, redirect_uri: redirectUri, response_type: 'code', scope: SCOPE,
+            client_id: clientId, redirect_uri: redirectUri, response_type: 'code', scope: [SCOPE, SEND_SCOPE].join(' '),
             state, code_challenge: challenge, code_challenge_method: 'S256', prompt: 'select_account'
         });
         return res.json({ url: 'https://accounts.google.com/o/oauth2/v2/auth?' + params });
@@ -74,7 +77,7 @@ function mountGmailConnector(app, { getUser, origin, fetcher = fetch, env = proc
                 });
                 const token = await response.json();
                 if (response.ok && typeof token.access_token === 'string' && String(token.scope || '').split(/\s+/).includes(SCOPE)) {
-                    connections.set(req.gmailOwner, { token: token.access_token, expires: Date.now() + Math.min(3600, Number(token.expires_in) || 0) * 1000 });
+                    connections.set(req.gmailOwner, { token: token.access_token, canSend: String(token.scope).split(/\s+/).includes(SEND_SCOPE), expires: Date.now() + Math.min(3600, Number(token.expires_in) || 0) * 1000 });
                     result = 'connected';
                 }
             } catch (_) {}
@@ -127,9 +130,67 @@ function mountGmailConnector(app, { getUser, origin, fetcher = fetch, env = proc
         return res.json({ name: subject.slice(0, 120), text: messages.join('\n\n---\n\n').slice(0, 40000) });
     });
 
+    app.post('/api/studio/gmail/reply/preview', async (req, res) => {
+        const id = req.body?.id;
+        const body = typeof req.body?.body === 'string' ? req.body.body.trim() : '';
+        if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(id) || !body || body.length > 12000) {
+            return res.status(400).json({ error: 'Choose a thread and enter a reply of up to 12,000 characters.' });
+        }
+        const connection = connections.get(req.gmailOwner);
+        if (!connection?.canSend) return res.status(409).json({ error: 'Reconnect Gmail and allow sending replies.' });
+        const data = await gmailRequest(req, res, 'threads/' + encodeURIComponent(id) + '?format=metadata');
+        if (!data) return;
+        if (connections.get(req.gmailOwner) !== connection) return res.status(409).json({error:'Reconnect Gmail.'});
+        const original = (data.messages || []).slice().reverse().find(message =>
+            Array.isArray(message.labelIds) && !message.labelIds.some(label => ['SENT','DRAFT','TRASH','SPAM'].includes(label)));
+        const header = name => (original?.payload?.headers || []).find(h => h.name.toLowerCase() === name)?.value || '';
+        const address = header('reply-to') || header('from');
+        const recipient = address.match(/<([^<>]+)>\s*$/)?.[1] || address.trim();
+        const messageId = header('message-id').trim();
+        const subject = header('subject').trim();
+        if (!/^[A-Z0-9.!#$%&'*+/=?^_\x60{|}~-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i.test(recipient) ||
+            !/^<[^<>\s]+@[^<>\s]+>$/.test(messageId) || /[\x00-\x1f\x7f]/.test(subject) ||
+            subject.length > 160 || messageId.length > 250 || recipient.length > 254) {
+            return res.status(422).json({ error: 'Open this thread in Gmail to reply.' });
+        }
+        if (replies.size >= 500) return res.status(429).json({error:'Try again shortly.'});
+        const confirmation = crypto.randomBytes(32).toString('base64url');
+        replies.set(confirmation, {owner:req.gmailOwner, connection, id, recipient, subject, messageId, body, expires:Date.now()+120000});
+        return res.json({ confirmation, recipient, subject, body });
+    });
+
+    app.post('/api/studio/gmail/reply/send', async (req, res) => {
+        const key = req.body?.confirmation;
+        const reply = typeof key === 'string' && replies.get(key);
+        const connection = connections.get(req.gmailOwner);
+        if (!reply || reply.owner !== req.gmailOwner || reply.connection !== connection) {
+            return res.status(409).json({ error: 'Review your reply again before sending.' });
+        }
+        replies.delete(key);
+        const subject = '=?UTF-8?B?' + Buffer.from(reply.subject).toString('base64') + '?=';
+        const encodedBody = Buffer.from(reply.body).toString('base64').match(/.{1,76}/g).join('\r\n');
+        const raw = Buffer.from([
+            'To: ' + reply.recipient, 'Subject: ' + subject, 'In-Reply-To: ' + reply.messageId,
+            'References: ' + reply.messageId, 'MIME-Version: 1.0',
+            'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', encodedBody
+        ].join('\r\n')).toString('base64url');
+        try {
+            const response = await fetcher('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', {
+                method:'POST', signal:AbortSignal.timeout(12000),
+                headers:{Authorization:'Bearer '+connection.token,'Content-Type':'application/json'},
+                body:JSON.stringify({threadId:reply.id,raw})
+            });
+            if (response.ok) return res.json({ok:true});
+            return res.status(502).json({error:'Gmail did not confirm the send. Check Sent in Gmail before trying again.'});
+        } catch (_) {
+            return res.status(502).json({error:'Gmail did not confirm the send. Check Sent in Gmail before trying again.'});
+        }
+    });
+
     app.post('/api/studio/gmail/disconnect', async (req, res) => {
         const connection = connections.get(req.gmailOwner);
         connections.delete(req.gmailOwner);
+        for (const [key, reply] of replies) if (reply.owner === req.gmailOwner) replies.delete(key);
         for (const [state, attempt] of pending) if (attempt.owner === req.gmailOwner) pending.delete(state);
         res.clearCookie(STATE_COOKIE, COOKIE_OPTIONS);
         let revoked = false;

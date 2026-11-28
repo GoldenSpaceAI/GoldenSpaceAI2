@@ -344,7 +344,10 @@ function createAuth(options = {}) {
     function clearSessionCookie(res, req) {
         const host = String(req && (req.headers['x-forwarded-host'] || req.headers.host) || '').split(',')[0].trim().split(':')[0].toLowerCase();
         const domain = (host === 'goldenoai.com' || host === 'www.goldenoai.com') ? '.goldenoai.com' : undefined;
-        res.clearCookie(SESSION_COOKIE, { path: '/', httpOnly: true, sameSite: 'lax', ...(domain ? { domain } : {}) });
+        const options = { path: '/', httpOnly: true, sameSite: 'lax', secure: !!req?.secure };
+        // Older sessions may have been issued without a Domain attribute.
+        res.clearCookie(SESSION_COOKIE, options);
+        if (domain) res.clearCookie(SESSION_COOKIE, { ...options, domain });
     }
 
     /**

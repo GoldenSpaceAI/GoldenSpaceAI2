@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Contact us · GoldenoAI</title>
+<link rel="icon" href="/icon-192.png">
+<link rel="stylesheet" href="/theme.css">
+<script src="/theme.js" defer></script>
+<style>
+:root{color-scheme:dark;--page:#151411;--panel:#211f19;--text:#f8f3e7;--muted:#c0b9a8;--line:#494431;--accent:#e4bc60}
+html.light{color-scheme:light;--page:#f7f4eb;--panel:#fffdf7;--text:#262119;--muted:#675d4a;--line:#dfd6c4;--accent:#a47115}
+*{box-sizing:border-box}body{margin:0;background:var(--page);color:var(--text);font:16px/1.55 system-ui,sans-serif}
+main{width:min(100% - 32px,680px);margin:clamp(24px,7vw,80px) auto}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:28px}
+header a{display:inline-flex;align-items:center;gap:8px}a{color:var(--accent)}h1{font-size:clamp(2rem,6vw,3rem);line-height:1.15;margin:0}
+.lead,.hint{color:var(--muted)}.hint{font-size:.875rem}
+form{display:grid;gap:16px;border:1px solid var(--line);background:var(--panel);border-radius:20px;padding:clamp(16px,4vw,28px)}
+.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+label{display:block;font-weight:650;margin-bottom:5px}
+input,textarea,button{font:inherit}input,textarea{display:block;width:100%;min-height:44px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--page);color:var(--text)}
+textarea{resize:vertical;min-height:140px}
+button{min-height:44px;padding:8px 16px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--text);cursor:pointer}
+button[type=submit]{justify-self:start;background:#d6ac51;color:#251a08;font-weight:750}button:disabled{opacity:.65;cursor:wait}
+:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+#contactStatus:empty{display:none}#contactStatus[data-error]{color:#e48568}
+@media(max-width:520px){.fields{grid-template-columns:1fr}button[type=submit]{width:100%}}
+</style>
+</head>
+<body><main>
+<header><a href="/"><img width="28" height="28" src="/icon-192.png" alt=""> GoldenoAI</a><button type="button" data-theme-toggle>Switch theme</button></header>
+<h1>Contact us</h1>
+<p class="lead">Tell us what you need help with or what you’d like us to improve.</p>
+<form id="contactForm">
+<div class="fields"><div><label for="name">Name</label><input id="name" name="name" autocomplete="name" maxlength="100" required></div>
+<div><label for="email">Email</label><input type="email" id="email" name="email" autocomplete="email" maxlength="254" required></div></div>
+<div><label for="phone">WhatsApp number <span class="hint">(optional)</span></label><input id="phone" name="phone" type="tel" autocomplete="tel" maxlength="32" placeholder="+961…" aria-describedby="phoneHelp"><div class="hint" id="phoneHelp">Include your country code if you’d like our support team to contact you on WhatsApp.</div></div>
+<div><label for="subject">Subject</label><input id="subject" name="subject" maxlength="120" required></div>
+<div><label for="message">How can we help?</label><textarea id="message" name="message" maxlength="4000" required></textarea></div>
+<div class="hint">Your message goes to GoldenoAI support. Keep passwords and payment details private. <a href="/privacy">Privacy policy</a></div>
+<button type="submit">Send message</button><div role="status" id="contactStatus"></div>
+</form></main>
+<script>
+const form = document.getElementById('contactForm');
+const status = document.getElementById('contactStatus');
+form.addEventListener('submit', async event => {
+    event.preventDefault();
+    const button = form.querySelector('button[type=submit]');
+    if (button.disabled) return;
+    button.disabled = true;
+    delete status.dataset.error;
+    status.textContent = 'Sending…';
+    try {
+        const response = await fetch('/api/contact', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: {'Content-Type':'application/json'},
+            body: JSON.stringify(Object.fromEntries(new FormData(form)))
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok || !data.ok) throw new Error(data.error || 'Could not send your message. Please try again.');
+        form.reset();
+        status.textContent = 'Message sent. The GoldenoAI team can now review it.';
+    } catch (error) {
+        status.dataset.error = '';
+        status.textContent = error.message;
+    } finally {
+        button.disabled = false;
+    }
+});
+</script></body></html>

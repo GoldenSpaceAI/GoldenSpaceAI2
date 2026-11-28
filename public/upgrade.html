@@ -400,6 +400,7 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
 .payment-unavailable { color:var(--muted); cursor:not-allowed; }
 .payment-unavailable small { margin-inline-start:5px; white-space:nowrap; }
 </style>
+<style>.payment-picker img{width:64px;height:38px;object-fit:contain;background:white;border-radius:6px}.payment-picker label{min-height:62px}#creditPaymentDetails[hidden],#creditMethodContinue[hidden]{display:none}#creditPaymentDetails{margin-top:16px}</style>
 </head>
 <body class="gsa-polished gsa-site-page gsa-upgrade">
 <header class="topnav">
@@ -435,20 +436,17 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
 
   <div class="step-rail" id="stepRail" aria-hidden="false">
     <span class="step-dot on" data-step="1"><span class="n">1</span> Choose</span>
-    <span class="step-dot" data-step="2"><span class="n">2</span> Wallet number</span>
-    <span class="step-dot" data-step="3"><span class="n">3</span> Accept</span>
-    <span class="step-dot" data-step="4"><span class="n">4</span> Pay</span>
+    <span class="step-dot" data-step="5"><span class="n">2</span> Method</span>
+    <span class="step-dot" data-step="2"><span class="n">3</span> Wallet number</span>
+    <span class="step-dot" data-step="3"><span class="n">4</span> Accept</span>
+    <span class="step-dot" data-step="4"><span class="n">5</span> Pay</span>
   </div>
 
   <section class="step active" id="step1">
     <div class="section-heading"><div><h2>Find your plan</h2><p>Choose the tools and capacity that fit your day.</p></div><span class="payment-badge">OMT Pay · No auto-renewal</span></div>
     <div class="billing-switch" role="group" aria-label="Billing period"><button type="button" class="billing-option active" data-period="monthly">Monthly</button><button type="button" class="billing-option" data-period="yearly">Yearly <span>Pay once · 12 months</span></button></div>
     <div class="plans" id="plans"></div>
-    <fieldset class="payment-picker">
-      <legend>Payment method</legend>
-      <label><input type="radio" name="upgrade-payment" value="omt" checked><span>OMT Pay</span></label>
-      <label class="payment-unavailable"><input type="radio" name="upgrade-payment" value="whish" disabled><span>Whish Pay <small>Coming soon</small></span></label>
-    </fieldset>
+    
     <div class="cta-row">
       <button class="btn primary" id="toStep2" disabled>Continue with selected plan</button>
     </div>
@@ -461,9 +459,9 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
       <summary><span><span class="section-kicker">EXTRA CAPACITY</span><strong>Need a little more usage?</strong><span>Explore credit top-ups for your current plan.</span></span><span class="expand-indicator" aria-hidden="true">+</span></summary>
           <div class="panel credit-topup"><h3>Add usage credits</h3><p class="lead">Top-up credits never expire. Studio AI and Media balances remain separate; 1 credit represents $0.01 in API cost. Top-ups do not unlock premium models.</p><fieldset class="payment-picker">
       <legend>Payment method</legend>
-      <label><input type="radio" name="credits-payment" value="omt" checked><span>OMT Pay</span></label>
-      <label class="payment-unavailable"><input type="radio" name="credits-payment" value="whish" disabled><span>Whish Pay <small>Coming soon</small></span></label>
-    </fieldset><div class="credit-fields"><div><label class="field" for="creditAmount">Amount (USD, $2–$200)</label><input id="creditAmount" type="number" min="2" max="200" step="0.01" value="2"></div><div class="credit-allocation" id="creditSplit">$0.50 each: Chat · Studio · Media · Documents</div><div><label class="field" for="creditPhone">OMT Pay wallet number</label><input id="creditPhone" type="tel" inputmode="numeric" placeholder="e.g. 81xxxxxx"></div></div><button class="btn primary" type="button" id="creditRequest">Request credit top-up</button><p class="err" id="creditErr" hidden></p><p class="status" id="creditStatus" hidden></p></div>
+      <label><input type="radio" name="credits-payment" value="omt" checked><img src="https://ir-omt-s3-media.s3.eu-west-1.amazonaws.com/informative/services/9BCnyOLP6mO5eviJjGAGTxh02.jpg" alt=""><span>OMT Pay</span></label>
+      <label class="payment-unavailable"><input type="radio" name="credits-payment" value="whish" disabled><img src="https://upload.wikimedia.org/wikipedia/commons/e/e1/Logo_Whish_Money_%28Lebanon%29.png" alt=""><span>Whish Pay <small>Coming soon</small></span></label>
+    </fieldset><button type="button" class="btn primary" id="creditMethodContinue">Continue</button><div id="creditPaymentDetails" hidden><div class="credit-fields"><div><label class="field" for="creditAmount">Amount (USD, $2–$200)</label><input id="creditAmount" type="number" min="2" max="200" step="0.01" value="2"></div><div class="credit-allocation" id="creditSplit">$0.50 each: Chat · Studio · Media · Documents</div><div><label class="field" for="creditPhone">OMT Pay wallet number</label><input id="creditPhone" type="tel" inputmode="numeric" placeholder="e.g. 81xxxxxx"></div></div><button class="btn primary" type="button" id="creditRequest">Request credit top-up</button><p class="err" id="creditErr" hidden></p><p class="status" id="creditStatus" hidden></p></div></div>
 
     </details>
     <div class="plan-help"><span>Questions about your subscription?</span><a href="/my-plan">View your plan &amp; payment history →</a></div>
@@ -485,6 +483,16 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
     </div>
   </section>
 
+  <section class="step" id="step5">
+    <div class="panel"><h2>Choose a payment method</h2>
+    <fieldset class="payment-picker">
+      <legend>Payment method</legend>
+      <label><input type="radio" name="upgrade-payment" value="omt" checked><img src="https://ir-omt-s3-media.s3.eu-west-1.amazonaws.com/informative/services/9BCnyOLP6mO5eviJjGAGTxh02.jpg" alt=""><span>OMT Pay</span></label>
+      <label class="payment-unavailable"><input type="radio" name="upgrade-payment" value="whish" disabled><img src="https://upload.wikimedia.org/wikipedia/commons/e/e1/Logo_Whish_Money_%28Lebanon%29.png" alt=""><span>Whish Pay <small>Coming soon</small></span></label>
+    </fieldset>
+    <div class="cta-row"><button type="button" class="btn ghost" onclick="showStep(1)">Back</button><button type="button" class="btn primary" id="paymentMethodContinue">Continue</button></div>
+    </div>
+  </section>
   <section class="step" id="step2">
     <div class="panel">
       <h2>Your OMT Pay number</h2>
@@ -497,7 +505,7 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
       <p class="hint" id="accountEmailHint">Status emails go to your signed-in account email.</p>
       <p class="err" id="phoneErr" hidden></p>
       <div class="actions">
-        <button class="btn ghost" type="button" onclick="showStep(1)">Back</button>
+        <button class="btn ghost" type="button" onclick="showStep(5)">Back</button>
         <button class="btn primary" id="toStep4">Continue</button>
       </div>
     </div>
@@ -655,12 +663,12 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
   function updateRail(n) {
     document.querySelectorAll('.step-dot').forEach(el => {
       const s = Number(el.getAttribute('data-step'));
-      el.classList.toggle('on', s <= n);
+      el.classList.toggle('on', [1, 5, 2, 3, 4].indexOf(s) <= [1, 5, 2, 3, 4].indexOf(n));
     });
   }
 
   function showStep(n) {
-    for (let i = 1; i <= 4; i++) {
+    for (let i = 1; i <= 5; i++) {
       document.getElementById('step' + i).classList.toggle('active', i === n);
     }
     updateRail(n);
@@ -709,8 +717,14 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
   document.getElementById('toStep2').addEventListener('click', async () => {
     if (!selected) return;
     if (!(await ensureLoggedIn({ redirect: false }))) { redirectToLogin(true); return; }
-    showStep(2);
+    showStep(5);
   });
+  document.getElementById('paymentMethodContinue').onclick = () => showStep(2);
+  document.getElementById('creditMethodContinue').onclick = () => {
+    document.getElementById('creditPaymentDetails').hidden = false;
+    document.getElementById('creditMethodContinue').hidden = true;
+    document.getElementById('creditAmount').focus();
+  };
 
   document.getElementById('acceptPolicies').addEventListener('change', (e) => {
     document.getElementById('toStep3').disabled = !e.target.checked;
@@ -850,7 +864,7 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
   renderPlans();
   ensureLoggedIn({ redirect: false }).then(function(ok) {
     if (ok) loadStatus();
-    if (ok && upgradeParams.get('continue') === '1') showStep(2);
+    if (ok && upgradeParams.get('continue') === '1') showStep(5);
   });
 })();
 </script>

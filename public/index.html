@@ -4508,6 +4508,54 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--gold);outline-offse
 textarea.writing-body { resize:none; border:0; background:transparent; color:inherit; }
 </style>
 <style>.study-note-controls{flex-wrap:wrap}.study-notes > div:first-child{flex-wrap:wrap}.study-note-body{line-height:1.6}.study-notes strong small{color:var(--text-muted);font-weight:500}</style>
+<style id="phone-chat-layout">
+.study-menu-divider {
+    border-top: 1px solid var(--border);
+    margin: 6px 10px 0;
+    padding-top: 8px;
+    color: var(--text-muted);
+    font-size: .75rem;
+    font-weight: 700;
+}
+@media (max-width: 600px) and (pointer: coarse) {
+    .gsa-chat .messages-container { padding: 12px 14px !important; }
+    .gsa-chat .messages-container .empty-state { gap: 14px !important; padding: 12px 0 !important; }
+    .gsa-chat .empty-state .empty-title { font-size: clamp(22px, 6vw, 29px) !important; }
+    .gsa-chat .empty-value { font-size: .85rem; line-height: 1.45; }
+    .gsa-chat .empty-state .chat-feature-grid { grid-template-columns: repeat(2,minmax(0,1fr)) !important; gap: 8px !important; }
+    .gsa-chat .empty-state .chat-feature-card {
+        min-height: 52px !important;
+        align-items: center !important;
+        padding: 10px !important;
+    }
+    .gsa-chat .empty-state .chat-feature-card strong { font-size: .85rem !important; margin: 0; }
+    .gsa-chat .empty-state .chat-feature-card :is(small,b), .gsa-chat .empty-footer-row { display: none; }
+    .gsa-chat .empty-chips { flex-wrap: wrap !important; gap: 6px; }
+    .gsa-chat .empty-chips .empty-chip { white-space: normal; min-height: 40px; }
+    .gsa-chat .study-entry button { min-height: 44px; }
+
+    /* In a study chat the attachment menu is also the tool menu. */
+    .gsa-chat .composer-shell > .study-tool-dock { display: none; }
+    .gsa-chat .chat-area .composer-shell {
+        display: grid;
+        grid-template-columns: minmax(0,1fr) auto;
+        align-items: center;
+        gap: 4px 8px;
+        width: calc(100% - 24px) !important;
+        margin-bottom: 0;
+    }
+    .gsa-chat .composer-shell > .attach-previews { grid-area: 1 / 1 / 2 / -1; }
+    .gsa-chat .composer-shell > .composer-tools.mobile-only { grid-area: 2 / 1; min-width: 0; gap: 4px; }
+    .gsa-chat .composer-shell > .writing-entry { grid-area: 2 / 2; padding: 0; }
+    .gsa-chat .composer-shell > .input-container { grid-area: 3 / 1 / 4 / -1; padding: 5px 8px !important; gap: 2px 6px; }
+    .gsa-chat .writing-entry .writing-launch { min-height: 44px; font-size: .75rem; padding-inline: 5px; }
+    .gsa-chat #micBtn .mic-dictate-label { display: none; }
+    .gsa-chat #plusMenu { inset-inline-start: 0; inset-inline-end: auto; }
+    .gsa-chat .study-widget { padding: 12px !important; }
+    .gsa-chat .study-widget-actions button { min-height: 42px; }
+    .gsa-chat .study-notes-grid { grid-template-columns: minmax(0,1fr); }
+}
+</style>
 </head>
 <body class="gsa-polished gsa-chat">
     <script>
@@ -4710,7 +4758,7 @@ textarea.writing-body { resize:none; border:0; background:transparent; color:inh
                                 <button type="button" class="plus-menu-item" onclick="openPhotos()"><span class="attach-menu-icon">▧</span><span><strong>Photos</strong><small>Choose images from your device</small></span></button>
                                 <button type="button" class="plus-menu-item" onclick="openCamera()"><span class="attach-menu-icon">◉</span><span><strong>Camera</strong><small>Take a photo now</small></span></button>
                                 <button type="button" class="plus-menu-item" onclick="openFileAttach()"><span class="attach-menu-icon">▤</span><span><strong>Documents</strong><small>PDF, Word, slides, or text</small></span></button>
-                                <div data-study-only style="height:1px;background:rgba(212,175,55,.25);margin:6px 10px"></div>
+                                <div data-study-only class="study-menu-divider">Study tools</div>
                                 <button type="button" class="plus-menu-item" data-study-only onclick="studyTool('flashcards')"><span class="attach-menu-icon">✦</span><span><strong>Flashcards</strong><small>Review key ideas</small></span></button>
                                 <button type="button" class="plus-menu-item" data-study-only onclick="studyTool('notes')"><span class="attach-menu-icon">▣</span><span><strong>Sticky notes</strong><small>Pin important facts</small></span></button>
                                 <button type="button" class="plus-menu-item" data-study-only onclick="studyTool('graph')"><span class="attach-menu-icon">⌁</span><span><strong>Graph</strong><small>Explore a visual model</small></span></button>

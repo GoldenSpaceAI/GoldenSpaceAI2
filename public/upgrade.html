@@ -418,6 +418,41 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
 .payment-card:has(input:checked) .payment-indicator::after{content:'';width:8px;height:8px;border-radius:50%;background:var(--gold,#b88a21)}
 .payment-unavailable .payment-indicator{opacity:.5}
 </style>
+<style>
+@media (max-width: 700px) {
+  body.gsa-upgrade main { width:100%; max-width:480px; padding:22px 16px 40px; box-sizing:border-box; }
+  .gsa-upgrade .topnav { flex-wrap:wrap; gap:6px; padding:8px 16px; }
+  .gsa-upgrade .topnav nav { flex:1 1 auto; gap:4px 10px; justify-content:flex-end; }
+  .gsa-upgrade .topnav nav a, .gsa-upgrade .topnav nav button { min-height:44px; display:inline-flex; align-items:center; }
+  .gsa-upgrade .hero { text-align:start; margin-bottom:20px; }
+  .gsa-upgrade .hero h1 { font-size:32px; line-height:1.08; }
+  .gsa-upgrade .hero .sub { margin:0; font-size:14px; }
+  .gsa-upgrade .hero-meta { justify-content:flex-start; }
+  .gsa-upgrade .free-strip { flex-wrap:wrap; justify-content:flex-start; }
+  .gsa-upgrade .step-rail { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:4px; margin:18px 0 24px; }
+  .gsa-upgrade .step-dot { display:grid; justify-items:center; align-content:start; gap:5px; white-space:normal; text-align:center; padding:6px 2px; border-radius:9px; font-size:10px; line-height:1.2; }
+  .gsa-upgrade .step-dot .n { margin:0; }
+  .gsa-upgrade .billing-switch { display:grid; grid-template-columns:1fr 1fr; width:100%; box-sizing:border-box; }
+  .gsa-upgrade .billing-option { min-width:0; min-height:48px; }
+  .gsa-upgrade .plans { grid-template-columns:minmax(0,1fr); gap:12px; }
+  .gsa-upgrade .plan-card { min-width:0; padding:18px; }
+  .gsa-upgrade .plan-card .price { margin-top:10px; }
+  .gsa-upgrade .plan-card .price .amt { font-size:36px; }
+  .gsa-upgrade .plan-card .billing { min-height:0; margin:6px 0 12px; }
+  .gsa-upgrade .plan-card .mode-row { padding-bottom:10px; }
+  .gsa-upgrade .plan-card li { margin-bottom:6px; }
+  .gsa-upgrade .panel { min-width:0; padding:18px; overflow-wrap:anywhere; }
+  .gsa-upgrade .panel input:not([type="radio"]):not([type="checkbox"]) { min-width:0; font-size:16px; box-sizing:border-box; }
+  .gsa-upgrade .payment-picker { width:100%; max-width:none; }
+  .gsa-upgrade .payment-picker label.payment-card { grid-template-columns:64px minmax(0,1fr) 18px; gap:12px; min-height:72px; padding:12px; }
+  .gsa-upgrade .payment-logo { width:64px; height:44px; }
+  .gsa-upgrade .payment-picker .payment-logo img { max-width:54px; }
+  .gsa-upgrade .actions, .gsa-upgrade .cta-row { display:grid; grid-template-columns:minmax(0,1fr); gap:8px; }
+  .gsa-upgrade .step .btn { min-width:0; min-height:46px; white-space:normal; }
+  .gsa-upgrade .actions .primary, .gsa-upgrade .cta-row .primary { grid-row:1; }
+  .gsa-upgrade .pay-row { flex-wrap:wrap; gap:5px 12px; }
+}
+</style>
 </head>
 <body class="gsa-polished gsa-site-page gsa-upgrade">
 <header class="topnav">

@@ -3822,6 +3822,92 @@ function requireAdmin(req, res) {
     return false;
 }
 
+let contactSchema;
+const contactAttempts = new Map();
+const CONTACT_WINDOW_MS = 15 * 60 * 1000;
+
+async function contactPool() {
+    const pool = auth?.getPool();
+    if (!pool) throw new Error('Contact inbox database unavailable');
+    if (!contactSchema) {
+        contactSchema = pool.query(
+            'CREATE TABLE IF NOT EXISTS contact_messages (id BIGSERIAL PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL, phone TEXT, subject TEXT NOT NULL, message TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())'
+        ).catch(error => { contactSchema = null; throw error; });
+    }
+    await contactSchema;
+    return pool;
+}
+
+app.get('/contact', (req, res) => res.sendFile(path.join(__dirname, 'public', 'contact.html')));
+app.get('/admin-contact', (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    res.sendFile(path.join(__dirname, 'public', 'admin-contact.html'));
+});
+
+app.post('/api/contact', async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const origin = req.get('Origin');
+    const site = req.get('Sec-Fetch-Site');
+    if ((origin && origin !== req.protocol + '://' + req.get('host')) ||
+        (site && !['same-origin', 'none'].includes(site))) {
+        return res.status(403).json({ error: 'Submit the form from GoldenoAI.' });
+    }
+    const now = Date.now();
+    if (contactAttempts.size >= 2000) {
+        for (const [key, entry] of contactAttempts) if (entry.until <= now) contactAttempts.delete(key);
+        if (contactAttempts.size >= 2000 && !contactAttempts.has(req.ip)) {
+            return res.status(429).json({ error: 'Please try again later.' });
+        }
+    }
+    let attempt = contactAttempts.get(req.ip);
+    if (!attempt || attempt.until <= now) {
+        attempt = { count: 0, until: now + CONTACT_WINDOW_MS };
+        contactAttempts.set(req.ip, attempt);
+    }
+    if (++attempt.count > 5) {
+        res.set('Retry-After', String(Math.ceil((attempt.until - now) / 1000)));
+        return res.status(429).json({ error: 'Too many submissions. Please try again later.' });
+    }
+    const field = key => typeof req.body?.[key] === 'string' ? req.body[key].trim() : '';
+    const name = field('name'), email = field('email'), subject = field('subject'), message = field('message');
+    const phone = field('phone').replace(/[\s().-]/g, '');
+    if (name.length < 1 || name.length > 100 || email.length > 254 ||
+        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || subject.length < 1 || subject.length > 120 ||
+        message.length < 1 || message.length > 4000 || field('phone').length > 32 ||
+        (phone && !/^\+[1-9]\d{6,14}$/.test(phone))) {
+        return res.status(400).json({ error: 'Check your name, email, subject, and message. For WhatsApp, use an international number starting with +.' });
+    }
+    try {
+        const pool = await contactPool();
+        await pool.query('INSERT INTO contact_messages (name, email, phone, subject, message) VALUES ($1, $2, $3, $4, $5)',
+            [name, email, phone || null, subject, message]);
+        return res.status(201).json({ ok: true });
+    } catch (error) {
+        console.warn('Contact form storage unavailable:', error.code || error.name);
+        return res.status(503).json({ error: 'Your message could not be saved. Please try again shortly.' });
+    }
+});
+
+app.get('/api/admin/contact', async (req, res) => {
+    if (!requireAdmin(req, res)) return;
+    const before = req.query.before;
+    if (before !== undefined && (typeof before !== 'string' || !/^[1-9]\d{0,17}$/.test(before))) {
+        return res.status(400).json({ error: 'Invalid inbox page.' });
+    }
+    try {
+        const pool = await contactPool();
+        const { rows } = await pool.query(
+            'SELECT id::text AS id, name, email, phone, subject, message, created_at FROM contact_messages WHERE ($1::bigint IS NULL OR id < $1::bigint) ORDER BY id DESC LIMIT 26',
+            [before || null]
+        );
+        const messages = rows.slice(0, 25);
+        return res.json({ messages, next: rows.length > 25 ? messages.at(-1).id : null });
+    } catch (error) {
+        console.warn('Contact inbox unavailable:', error.code || error.name);
+        return res.status(503).json({ error: 'The inbox is temporarily unavailable.' });
+    }
+});
+
 app.get('/admin-income', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'admin-income.html'));
 });

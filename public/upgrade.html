@@ -401,6 +401,23 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
 .payment-unavailable small { margin-inline-start:5px; white-space:nowrap; }
 </style>
 <style>.payment-picker img{width:64px;height:38px;object-fit:contain;background:white;border-radius:6px}.payment-picker label{min-height:62px}#creditPaymentDetails[hidden],#creditMethodContinue[hidden]{display:none}#creditPaymentDetails{margin-top:16px}</style>
+<style>
+.payment-picker{display:grid;gap:10px;max-width:540px}
+.payment-picker label.payment-card{position:relative;display:grid;grid-template-columns:78px minmax(0,1fr) 20px;gap:14px;min-height:78px;padding:12px 16px;background:var(--panel,var(--surface-1));border-radius:14px;text-align:start}
+.payment-card:not(.payment-unavailable){cursor:pointer}
+.payment-picker label.payment-card:has(input:checked){border-color:var(--gold,#b88a21);background:rgba(184,138,33,.07)}
+.payment-card:focus-within{outline:2px solid var(--gold,#b88a21);outline-offset:3px}
+.payment-picker .payment-card input{position:absolute;opacity:0}
+.payment-logo{display:grid;place-items:center;width:78px;height:48px;background:#fff;border:1px solid #ddd;border-radius:9px;overflow:hidden}
+.payment-picker .payment-logo img{display:block;width:64px;height:34px;object-fit:contain;border-radius:0}
+.payment-copy{display:grid;gap:2px}
+.payment-copy strong{font-size:15px}
+.payment-copy small{margin:0;color:var(--muted);font-size:12px}
+.payment-indicator{width:18px;height:18px;border:1px solid var(--muted);border-radius:50%;display:grid;place-items:center}
+.payment-card:has(input:checked) .payment-indicator{border-color:var(--gold,#b88a21)}
+.payment-card:has(input:checked) .payment-indicator::after{content:'';width:8px;height:8px;border-radius:50%;background:var(--gold,#b88a21)}
+.payment-unavailable .payment-indicator{opacity:.5}
+</style>
 </head>
 <body class="gsa-polished gsa-site-page gsa-upgrade">
 <header class="topnav">
@@ -459,8 +476,8 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
       <summary><span><span class="section-kicker">EXTRA CAPACITY</span><strong>Need a little more usage?</strong><span>Explore credit top-ups for your current plan.</span></span><span class="expand-indicator" aria-hidden="true">+</span></summary>
           <div class="panel credit-topup"><h3>Add usage credits</h3><p class="lead">Top-up credits never expire. Studio AI and Media balances remain separate; 1 credit represents $0.01 in API cost. Top-ups do not unlock premium models.</p><fieldset class="payment-picker">
       <legend>Payment method</legend>
-      <label><input type="radio" name="credits-payment" value="omt" checked><img src="https://ir-omt-s3-media.s3.eu-west-1.amazonaws.com/informative/services/9BCnyOLP6mO5eviJjGAGTxh02.jpg" alt=""><span>OMT Pay</span></label>
-      <label class="payment-unavailable"><input type="radio" name="credits-payment" value="whish" disabled><img src="https://upload.wikimedia.org/wikipedia/commons/e/e1/Logo_Whish_Money_%28Lebanon%29.png" alt=""><span>Whish Pay <small>Coming soon</small></span></label>
+      <label class="payment-card"><input type="radio" name="credits-payment" value="omt" checked><span class="payment-logo"><img src="https://ir-omt-s3-media.s3.eu-west-1.amazonaws.com/informative/services/9BCnyOLP6mO5eviJjGAGTxh02.jpg" alt=""></span><span class="payment-copy"><strong>OMT Pay</strong><small>Wallet-to-wallet transfer</small></span><span class="payment-indicator" aria-hidden="true"></span></label>
+      <label class="payment-card payment-unavailable"><input type="radio" name="credits-payment" value="whish" disabled><span class="payment-logo"><img src="https://upload.wikimedia.org/wikipedia/commons/e/e1/Logo_Whish_Money_%28Lebanon%29.png" alt=""></span><span class="payment-copy"><strong>Whish Pay</strong><small>Coming soon</small></span><span class="payment-indicator" aria-hidden="true"></span></label>
     </fieldset><button type="button" class="btn primary" id="creditMethodContinue">Continue</button><div id="creditPaymentDetails" hidden><div class="credit-fields"><div><label class="field" for="creditAmount">Amount (USD, $2–$200)</label><input id="creditAmount" type="number" min="2" max="200" step="0.01" value="2"></div><div class="credit-allocation" id="creditSplit">$0.50 each: Chat · Studio · Media · Documents</div><div><label class="field" for="creditPhone">OMT Pay wallet number</label><input id="creditPhone" type="tel" inputmode="numeric" placeholder="e.g. 81xxxxxx"></div></div><button class="btn primary" type="button" id="creditRequest">Request credit top-up</button><p class="err" id="creditErr" hidden></p><p class="status" id="creditStatus" hidden></p></div></div>
 
     </details>
@@ -487,8 +504,8 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
     <div class="panel"><h2>Choose a payment method</h2>
     <fieldset class="payment-picker">
       <legend>Payment method</legend>
-      <label><input type="radio" name="upgrade-payment" value="omt" checked><img src="https://ir-omt-s3-media.s3.eu-west-1.amazonaws.com/informative/services/9BCnyOLP6mO5eviJjGAGTxh02.jpg" alt=""><span>OMT Pay</span></label>
-      <label class="payment-unavailable"><input type="radio" name="upgrade-payment" value="whish" disabled><img src="https://upload.wikimedia.org/wikipedia/commons/e/e1/Logo_Whish_Money_%28Lebanon%29.png" alt=""><span>Whish Pay <small>Coming soon</small></span></label>
+      <label class="payment-card"><input type="radio" name="upgrade-payment" value="omt" checked><span class="payment-logo"><img src="https://ir-omt-s3-media.s3.eu-west-1.amazonaws.com/informative/services/9BCnyOLP6mO5eviJjGAGTxh02.jpg" alt=""></span><span class="payment-copy"><strong>OMT Pay</strong><small>Wallet-to-wallet transfer</small></span><span class="payment-indicator" aria-hidden="true"></span></label>
+      <label class="payment-card payment-unavailable"><input type="radio" name="upgrade-payment" value="whish" disabled><span class="payment-logo"><img src="https://upload.wikimedia.org/wikipedia/commons/e/e1/Logo_Whish_Money_%28Lebanon%29.png" alt=""></span><span class="payment-copy"><strong>Whish Pay</strong><small>Coming soon</small></span><span class="payment-indicator" aria-hidden="true"></span></label>
     </fieldset>
     <div class="cta-row"><button type="button" class="btn ghost" onclick="showStep(1)">Back</button><button type="button" class="btn primary" id="paymentMethodContinue">Continue</button></div>
     </div>

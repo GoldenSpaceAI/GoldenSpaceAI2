@@ -390,10 +390,15 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
 @media(max-width:700px){body.gsa-upgrade main{padding-top:30px}.section-heading{align-items:flex-start;flex-direction:column;gap:12px}.gsa-upgrade .plans{grid-template-columns:1fr}.gsa-upgrade .plan-card{padding:24px}.gsa-upgrade .plan-card .mode-row{min-height:0}.gsa-upgrade .cta-row .btn{width:100%}.credit-fields{grid-template-columns:1fr}.credit-allocation{grid-column:auto;grid-row:auto}.credit-section summary,.gsa-upgrade .credit-topup{padding:20px}.plan-help{flex-direction:column}.billing-option span{display:block;margin-left:0}}
 </style>
 <style>
-.plan-whish { margin-block:0 16px; border:1px solid var(--border); border-radius:12px; }
-.plan-whish summary { cursor:pointer; padding:10px 14px; font-weight:650; }
-.plan-whish summary span { margin-inline-start:8px; font-size:.8em; color:var(--muted); font-weight:500; }
-.plan-whish p { padding:0 14px 12px; margin:0; color:var(--muted); }
+</style>
+<style>
+.payment-picker { display:flex; flex-wrap:wrap; gap:10px; padding:0; margin:18px 0; border:0; min-width:0; }
+.payment-picker legend { padding:0; margin-bottom:8px; font-size:.85rem; font-weight:700; }
+.payment-picker label { display:flex; align-items:center; gap:8px; border:1px solid var(--border); padding:10px 14px; border-radius:12px; }
+.payment-picker input[type="radio"] { width:auto; margin:0; padding:0; flex:none; accent-color:var(--gold,#b88a21); }
+.payment-picker label:has(input:checked) { border-color:var(--gold,#b88a21); }
+.payment-unavailable { color:var(--muted); cursor:not-allowed; }
+.payment-unavailable small { margin-inline-start:5px; white-space:nowrap; }
 </style>
 </head>
 <body class="gsa-polished gsa-site-page gsa-upgrade">
@@ -437,12 +442,13 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
 
   <section class="step active" id="step1">
     <div class="section-heading"><div><h2>Find your plan</h2><p>Choose the tools and capacity that fit your day.</p></div><span class="payment-badge">OMT Pay · No auto-renewal</span></div>
-    <details class="plan-whish">
-      <summary>Pay with Whish <span>Coming soon</span></summary>
-      <p>We’re still developing Whish Pay. You can use OMT Pay to upgrade today.</p>
-    </details>
     <div class="billing-switch" role="group" aria-label="Billing period"><button type="button" class="billing-option active" data-period="monthly">Monthly</button><button type="button" class="billing-option" data-period="yearly">Yearly <span>Pay once · 12 months</span></button></div>
     <div class="plans" id="plans"></div>
+    <fieldset class="payment-picker">
+      <legend>Payment method</legend>
+      <label><input type="radio" name="upgrade-payment" value="omt" checked><span>OMT Pay</span></label>
+      <label class="payment-unavailable"><input type="radio" name="upgrade-payment" value="whish" disabled><span>Whish Pay <small>Coming soon</small></span></label>
+    </fieldset>
     <div class="cta-row">
       <button class="btn primary" id="toStep2" disabled>Continue with selected plan</button>
     </div>
@@ -453,7 +459,11 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
     <p class="footnote">Offers match <a href="/terms">Terms §3</a>. Separate allowances — no borrowing between modes. List prices only.</p>
     <details class="credit-section">
       <summary><span><span class="section-kicker">EXTRA CAPACITY</span><strong>Need a little more usage?</strong><span>Explore credit top-ups for your current plan.</span></span><span class="expand-indicator" aria-hidden="true">+</span></summary>
-          <div class="panel credit-topup"><h3>Add usage credits</h3><p class="lead">Top-up credits never expire. Studio AI and Media balances remain separate; 1 credit represents $0.01 in API cost. Top-ups do not unlock premium models.</p><div class="credit-fields"><div><label class="field" for="creditAmount">Amount (USD, $2–$200)</label><input id="creditAmount" type="number" min="2" max="200" step="0.01" value="2"></div><div class="credit-allocation" id="creditSplit">$0.50 each: Chat · Studio · Media · Documents</div><div><label class="field" for="creditPhone">OMT Pay wallet number</label><input id="creditPhone" type="tel" inputmode="numeric" placeholder="e.g. 81xxxxxx"></div></div><button class="btn primary" type="button" id="creditRequest">Request credit top-up</button><p class="err" id="creditErr" hidden></p><p class="status" id="creditStatus" hidden></p></div>
+          <div class="panel credit-topup"><h3>Add usage credits</h3><p class="lead">Top-up credits never expire. Studio AI and Media balances remain separate; 1 credit represents $0.01 in API cost. Top-ups do not unlock premium models.</p><fieldset class="payment-picker">
+      <legend>Payment method</legend>
+      <label><input type="radio" name="credits-payment" value="omt" checked><span>OMT Pay</span></label>
+      <label class="payment-unavailable"><input type="radio" name="credits-payment" value="whish" disabled><span>Whish Pay <small>Coming soon</small></span></label>
+    </fieldset><div class="credit-fields"><div><label class="field" for="creditAmount">Amount (USD, $2–$200)</label><input id="creditAmount" type="number" min="2" max="200" step="0.01" value="2"></div><div class="credit-allocation" id="creditSplit">$0.50 each: Chat · Studio · Media · Documents</div><div><label class="field" for="creditPhone">OMT Pay wallet number</label><input id="creditPhone" type="tel" inputmode="numeric" placeholder="e.g. 81xxxxxx"></div></div><button class="btn primary" type="button" id="creditRequest">Request credit top-up</button><p class="err" id="creditErr" hidden></p><p class="status" id="creditStatus" hidden></p></div>
 
     </details>
     <div class="plan-help"><span>Questions about your subscription?</span><a href="/my-plan">View your plan &amp; payment history →</a></div>

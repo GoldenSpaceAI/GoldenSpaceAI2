@@ -35,8 +35,9 @@
   <main class="shell">
     <section id="loginCard" class="login">
       <div class="brand"><div class="mark">G</div><div><h1>Income dashboard</h1><div class="sub">GoldenoAI administration</div></div></div>
-      <p class="sub">Use the same admin passkey as the other admin pages.</p>
-      <form id="loginForm"><input id="passkey" type="password" autocomplete="current-password" placeholder="Admin passkey" required><button class="primary">Unlock income</button></form>
+      <p class="sub">Enter your admin passkey and security PIN.</p>
+      <form id="loginForm"><input id="passkey" type="password" autocomplete="current-password" placeholder="Admin passkey" required>
+      <label for="adminPin">4-digit security PIN</label><input type="password" id="adminPin" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" placeholder="Security PIN" required><button class="primary">Unlock income</button></form>
       <div id="loginError" class="error"></div>
     </section>
 
@@ -77,7 +78,7 @@ async function load(){
  $('updated').textContent=`${s.customers||0} paying customers · ${s.approvedPayments||0} approved payments · Updated ${new Date(data.generatedAt).toLocaleString()}`;
  showDashboard();renderRows();
 }
-$('loginForm').addEventListener('submit',async e=>{e.preventDefault();$('loginError').textContent='';const response=await fetch('/api/admin/login',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify({passkey:$('passkey').value})});if(!response.ok){$('loginError').textContent='Wrong passkey.';return}await load().catch(err=>$('loginError').textContent=err.message)});
+$('loginForm').addEventListener('submit',async e=>{e.preventDefault();$('loginError').textContent='';const response=await fetch('/api/admin/login',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify({passkey:$('passkey').value,pin:$('adminPin').value})});$('adminPin').value='';if(!response.ok){const data=await response.json().catch(()=>({}));$('loginError').textContent=data.error||'Could not unlock admin.';return}await load().catch(err=>$('loginError').textContent=err.message)});
 $('search').addEventListener('input',renderRows);
 $('logout').addEventListener('click',async()=>{await fetch('/api/admin/logout',{method:'POST',credentials:'same-origin'});location.reload()});
 load().catch(err=>{$('loginError').textContent=err.message});

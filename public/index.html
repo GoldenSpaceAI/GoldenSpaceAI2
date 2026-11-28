@@ -7687,7 +7687,7 @@ textarea.writing-body { resize:none; border:0; background:transparent; color:inh
                 mergeActivityFromSnap();
                 const has = (activitySnap.sites && activitySnap.sites.length) ||
                     (activitySnap.thinking && activitySnap.thinking.trim()) ||
-                    activitySnap.searchQuery || activitySnap.processed;
+                    activitySnap.searchQuery || (!asDone && activitySnap.processed);
                 let panel = aiEl.querySelector('.activity-panel');
                 if (!has) {
                     if (panel) panel.remove();
@@ -8671,7 +8671,7 @@ textarea.writing-body { resize:none; border:0; background:transparent; color:inh
                 if (msg.model && !msg.isError) {
                     inner += '<div class="message-meta"><span class="message-mode-badge ' + config.badge + '">' + escapeHtmlRaw(config.desc) + '</span></div>';
                 }
-                if (!msg.isError && msg.activity && ((msg.activity.sites && msg.activity.sites.length) || (msg.activity.thinking && String(msg.activity.thinking).trim()) || msg.activity.searchQuery || msg.activity.processed)) {
+                if (!msg.isError && msg.activity && ((msg.activity.sites && msg.activity.sites.length) || (msg.activity.thinking && String(msg.activity.thinking).trim()) || msg.activity.searchQuery)) {
                     inner += buildActivityPanelHtml(msg.activity, { live: false, open: false });
                 }
                 if (msg.image) {
@@ -8838,8 +8838,8 @@ textarea.writing-body { resize:none; border:0; background:transparent; color:inh
                 const shown = thinking.length > 2500 ? ('…' + thinking.slice(-2500)) : thinking;
                 body += '<div class="activity-thinking" aria-label="Model reasoning">' + escapeHtmlRaw(shown) + '</div>';
             }
-            if (!sites.length && !thinking.trim() && !query) {
-                body += '<div class="activity-query">' + (live ? 'Working…' : 'No reasoning summary was provided for this reply.') + '</div>';
+            if (live && !sites.length && !thinking.trim() && !query) {
+                body += '<div class="activity-query">Working…</div>';
             }
             body += '</div>';
             return '<details class="activity-panel' + (live ? ' live' : '') + '"' + (open ? ' open' : '') + '>' +

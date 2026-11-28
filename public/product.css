@@ -762,3 +762,51 @@ html:not(.light) :is(.gsa-chat,.gsa-studio){--experience-shadow:0 22px 62px rgba
 }
 .gsa-chat .empty-state{width:100%;max-width:900px;box-sizing:border-box}
 @media(max-width:700px){.gsa-chat .messages-container{padding-left:12px;padding-right:12px}}
+
+/* Phone layouts for Chat and the shared site pages. */
+@media (max-width: 700px) {
+  .gsa-chat .chat-area, .gsa-chat .messages-container { min-height: 0; min-width: 0; }
+  .gsa-chat .messages-container .empty-state { min-height: 0; }
+  .gsa-chat .messages-container .chat-feature-card { min-height: 76px; }
+  .gsa-chat .composer-shell { padding-inline: 0; }
+  .gsa-chat .input-container {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    align-items: center;
+  }
+  .gsa-chat .input-container > .composer-inline { display: none !important; }
+  .gsa-chat .input-container > .message-input {
+    grid-area: 1 / 1 / 2 / -1;
+    width: 100%;
+    max-height: min(140px, 28dvh);
+    font-size: 16px !important;
+    padding: 8px 10px;
+  }
+  .gsa-chat .input-container > .input-actions { grid-area: 2 / 1; }
+  .gsa-chat .input-container > .composer-live-link { grid-area: 2 / 3; }
+  .gsa-chat .input-container > .send-btn { grid-area: 2 / 4; }
+  .gsa-chat .input-actions .input-btn, .gsa-chat .send-btn { min-width:44px; min-height:44px; }
+  .gsa-chat .top-bar .hamburger, .gsa-chat .composer-live-link, .gsa-chat .mobile-only .model-btn { min-height:44px; }
+  .gsa-chat #plusMenu { min-width:0; width:min(300px,calc(100vw - 48px)); max-height:48dvh; overflow-y:auto; }
+  .gsa-chat #plusMenu .plus-menu-item { min-height:44px; }
+  .gsa-chat .study-tool-dock button { min-height:40px; }
+  .gsa-chat .live-actions { display:flex; flex-wrap:wrap; }
+  .gsa-chat .live-actions .live-btn { min-height:46px; }
+  .gsa-chat .live-transcript { min-height:0; overflow-y:auto; }
+  .gsa-chat .settings-panel { max-height:calc(100dvh - 16px); }
+  .gsa-chat .settings-body { overscroll-behavior:contain; }
+  .gsa-chat :is(.settings-instr-area,.chat-search,.writing-body) { font-size:16px; }
+
+  .gsa-site-page:not(.gsa-upgrade) :is(.topnav, .topnav-actions) { flex-wrap:wrap; gap:8px; }
+  .gsa-site-page:not(.gsa-upgrade) .topnav :is(nav, .topnav-actions) { flex-wrap:wrap; gap:4px 12px; }
+  .gsa-site-page .topnav :is(a,button) { min-height:44px; display:inline-flex; align-items:center; }
+  .gsa-site-page:not(.gsa-upgrade) :is(main,.login-card,.wrap) { min-width:0; }
+  .gsa-site-page :is(.btn,.oauth-btn,.primary,.theme-toggle) { min-height:44px; }
+  .gsa-site-page :is(input:not([type="checkbox"]):not([type="radio"]),textarea,select) { min-width:0; max-width:100%; font-size:16px; }
+  .gsa-site-page :is(.card,.panel,.login-card) { overflow-wrap:anywhere; }
+  .gsa-login .login-card { width:min(100%,440px); box-sizing:border-box; }
+  .gsa-login .otp-actions, .gsa-my-plan .actions, .gsa-install .actions { flex-wrap:wrap; }
+  .gsa-my-plan :is(.meta-grid,.req-grid) { grid-template-columns:minmax(0,1fr); }
+  .gsa-admin .table-wrap { max-width:100%; overflow-x:auto; }
+  .gsa-legal pre { max-width:100%; overflow:auto; }
+}

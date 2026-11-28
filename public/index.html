@@ -5803,8 +5803,12 @@ textarea.writing-body { resize:none; border:0; background:transparent; color:inh
         }
         async function logoutAccount() {
             try {
-                await apiFetch('/api/auth/logout', { method: 'POST', body: '{}' });
-            } catch (e) {}
+                const response = await apiFetch('/api/auth/logout', { method: 'POST', body: '{}' });
+                if (!response.ok) throw new Error('Sign-out failed');
+            } catch (e) {
+                showToast('Could not sign out. Please try again.', 'err', 3200);
+                return;
+            }
             authState.user = null;
             authState.guest = true;
             closeSettingsPanel();

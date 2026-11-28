@@ -304,10 +304,11 @@
   <section id="login" class="card login-card">
     <div class="hero" style="margin-bottom:14px;">
       <h1>Admin unlock</h1>
-      <p>Enter ADMIN_PASSKEY to review upgrade requests.</p>
+      <p>Enter your admin passkey and security PIN to review upgrade requests.</p>
     </div>
     <form id="loginForm">
       <input type="password" id="passkey" autocomplete="current-password" placeholder="Passkey" required>
+      <label for="adminPin">4-digit security PIN</label><input type="password" id="adminPin" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" placeholder="Security PIN" required>
       <div style="margin-top:12px;">
         <button class="btn primary" type="submit">Unlock dashboard</button>
       </div>
@@ -540,11 +541,12 @@
     const { res, data } = await api('/api/admin/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ passkey })
+      body: JSON.stringify({ passkey, pin: document.getElementById('adminPin').value })
     });
+    document.getElementById('adminPin').value = '';
     if (!res.ok) {
       err.hidden = false;
-      err.textContent = data.error || 'Invalid passkey';
+      err.textContent = data.error || 'Could not unlock admin.';
       return;
     }
     document.getElementById('passkey').value = '';

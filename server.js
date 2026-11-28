@@ -7,8 +7,6 @@ const fs = require('fs');
 const crypto = require('crypto');
 const {
     createPlansStore,
-    adminTokenFromPasskey,
-    isAdminAuthed,
     OMT_DESTINATION
 } = require('./plans');
 const {
@@ -3545,6 +3543,35 @@ app.post('/api/email/unsubscribe', async (req, res) => {
     return result.ok ? res.status(204).end() : res.status(400).send('Invalid unsubscribe request.');
 });
 
+// Keep every admin endpoint behind the same session and origin checks.
+app.use('/api/admin', async (req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    const origin = req.get('Origin');
+    const fetchSite = req.get('Sec-Fetch-Site');
+    if ((fetchSite && !['same-origin', 'none'].includes(fetchSite)) ||
+        (origin && origin !== req.protocol + '://' + req.get('host'))) {
+        return res.status(403).json({ error: 'Open the admin page from GoldenoAI.' });
+    }
+    if (req.method === 'POST' && ['/login', '/logout'].includes(req.path)) return next();
+    if (!adminConfigured()) return res.status(503).json({ error: 'Admin authentication is unavailable.' });
+    const session = req.cookies?.[ADMIN_COOKIE], device = req.cookies?.[ADMIN_DEVICE_COOKIE];
+    if (!adminTokenValid(session) || !adminTokenValid(device)) {
+        return res.status(401).json({ error: 'Unauthorized' });
+    }
+    try {
+        const { rowCount } = await (await adminPool()).query(
+            'SELECT 1 FROM admin_device_sessions WHERE device_key = $1 AND session_hash = $2 AND expires_at > NOW()',
+            [adminDeviceKey(device), adminSessionHash(session)]
+        );
+        if (!rowCount) return res.status(401).json({ error: 'Admin session expired. Unlock again.' });
+        req.adminVerified = true;
+        return next();
+    } catch (error) {
+        console.error('Admin session check unavailable:', error.code || error.name);
+        return res.status(503).json({ error: 'Admin authentication is unavailable.' });
+    }
+});
+
 app.post('/api/admin/notifications/broadcast', async (req, res) => {
     if (!requireAdmin(req, res)) return;
     const title = String(req.body && req.body.title || '').trim();
@@ -3658,34 +3685,141 @@ app.post('/api/upgrade/request', async (req, res) => {
     });
 });
 
-app.post('/api/admin/login', (req, res) => {
-    if (!ADMIN_PASSKEY) {
-        return res.status(503).json({ error: 'ADMIN_PASSKEY is not configured on the server.' });
+const ADMIN_PIN = process.env.DIGITAL_PASSKEY_ADMIN || '';
+const ADMIN_COOKIE = '__Host-goldeno-admin';
+const ADMIN_DEVICE_COOKIE = '__Host-goldeno-admin-device';
+const ADMIN_SESSION_MS = 30 * 60 * 1000;
+const adminAttempts = new Map();
+let adminSchema;
+
+function adminConfigured() {
+    return !!ADMIN_PASSKEY && /^\d{4}$/.test(ADMIN_PIN) && ADMIN_PASSKEY !== ADMIN_PIN;
+}
+
+function adminSecretMatches(input, expected) {
+    if (typeof input !== 'string' || input.length > 1024) return false;
+    const digest = value => crypto.createHash('sha256').update(value).digest();
+    return crypto.timingSafeEqual(digest(input), digest(expected));
+}
+
+function adminSessionHash(session) {
+    return crypto.createHmac('sha256', JSON.stringify([ADMIN_PASSKEY, ADMIN_PIN])).update(session).digest('hex');
+}
+
+function adminDeviceKey(device) {
+    return crypto.createHash('sha256').update(device).digest('hex');
+}
+
+function adminTokenValid(value) {
+    return typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
+}
+
+function adminAttemptAllowed(key, max) {
+    const now = Date.now();
+    if (adminAttempts.size >= 4096) {
+        for (const [id, entry] of adminAttempts) if (entry.until <= now) adminAttempts.delete(id);
+        if (adminAttempts.size >= 4096 && !adminAttempts.has(key)) return false;
     }
-    const passkey = (req.body && req.body.passkey) || '';
-    if (!passkey || passkey !== ADMIN_PASSKEY) {
-        return res.status(401).json({ error: 'Invalid passkey' });
+    let entry = adminAttempts.get(key);
+    if (!entry || entry.until <= now) {
+        entry = { count: 0, until: now + 15 * 60 * 1000 };
+        adminAttempts.set(key, entry);
     }
-    const token = adminTokenFromPasskey(ADMIN_PASSKEY);
-    res.setHeader('Set-Cookie', `gsa_admin=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800`);
-    res.json({ ok: true });
+    return ++entry.count <= max;
+}
+
+async function adminPool() {
+    const pool = auth?.getPool();
+    if (!pool) throw new Error('Admin session database unavailable');
+    if (!adminSchema) {
+        adminSchema = pool.query(
+            'CREATE TABLE IF NOT EXISTS admin_device_sessions (device_key TEXT PRIMARY KEY, session_hash TEXT NOT NULL, expires_at TIMESTAMPTZ NOT NULL)'
+        ).catch(error => { adminSchema = null; throw error; });
+    }
+    await adminSchema;
+    return pool;
+}
+
+app.post('/api/admin/login', async (req, res) => {
+    if (!adminConfigured()) return res.status(503).json({ error: 'Admin authentication is unavailable.' });
+    if (!adminAttemptAllowed('ip:' + req.ip, 10)) {
+        res.set('Retry-After', '900');
+        return res.status(429).json({ error: 'Too many attempts. Try again later.' });
+    }
+    if (!adminSecretMatches(req.body?.passkey, ADMIN_PASSKEY)) {
+        return res.status(401).json({ error: 'Invalid admin credentials.' });
+    }
+    const pin = req.body?.pin;
+    if (typeof pin !== 'string' || !/^\d{4}$/.test(pin) || !adminSecretMatches(pin, ADMIN_PIN)) {
+        if (!adminAttemptAllowed('pin', 8)) {
+            res.set('Retry-After', '900');
+            return res.status(429).json({ error: 'Too many attempts. Try again later.' });
+        }
+        return res.status(401).json({ error: 'Invalid admin credentials.' });
+    }
+    // Apply the shared PIN limit to correct guesses too, after the first factor is verified.
+    if (!adminAttemptAllowed('pin', 8)) {
+        res.set('Retry-After', '900');
+        return res.status(429).json({ error: 'Too many attempts. Try again later.' });
+    }
+
+    const previousDevice = req.cookies?.[ADMIN_DEVICE_COOKIE];
+    const device = adminTokenValid(previousDevice) ? previousDevice : crypto.randomBytes(32).toString('hex');
+    const key = adminDeviceKey(device);
+    const session = crypto.randomBytes(32).toString('hex');
+    try {
+        const db = await (await adminPool()).connect();
+        try {
+            await db.query('BEGIN');
+            await db.query('LOCK TABLE admin_device_sessions IN EXCLUSIVE MODE');
+            await db.query('DELETE FROM admin_device_sessions WHERE expires_at <= NOW()');
+            const { rowCount } = await db.query('SELECT device_key FROM admin_device_sessions WHERE device_key <> $1', [key]);
+            if (rowCount >= 2) {
+                await db.query('ROLLBACK');
+                return res.status(409).json({ error: 'Two admin browsers are already active. Sign out on one or wait for its session to expire.' });
+            }
+            await db.query(
+                'INSERT INTO admin_device_sessions (device_key, session_hash, expires_at) VALUES ($1, $2, $3) ON CONFLICT (device_key) DO UPDATE SET session_hash = EXCLUDED.session_hash, expires_at = EXCLUDED.expires_at',
+                [key, adminSessionHash(session), new Date(Date.now() + ADMIN_SESSION_MS)]
+            );
+            await db.query('COMMIT');
+        } catch (error) {
+            await db.query('ROLLBACK');
+            throw error;
+        } finally {
+            db.release();
+        }
+        const options = { path: '/', secure: true, httpOnly: true, sameSite: 'strict' };
+        res.clearCookie('gsa_admin', { path: '/' });
+        res.cookie(ADMIN_COOKIE, session, { ...options, maxAge: ADMIN_SESSION_MS });
+        res.cookie(ADMIN_DEVICE_COOKIE, device, { ...options, maxAge: 30 * 86400000 });
+        return res.json({ ok: true });
+    } catch (error) {
+        console.error('Admin login storage unavailable:', error.code || error.name);
+        return res.status(503).json({ error: 'Admin authentication is unavailable.' });
+    }
 });
 
-app.post('/api/admin/logout', (req, res) => {
-    res.setHeader('Set-Cookie', 'gsa_admin=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0');
-    res.json({ ok: true });
+app.post('/api/admin/logout', async (req, res) => {
+    const session = req.cookies?.[ADMIN_COOKIE], device = req.cookies?.[ADMIN_DEVICE_COOKIE];
+    res.clearCookie(ADMIN_COOKIE, { path: '/', secure: true, httpOnly: true, sameSite: 'strict' });
+    res.clearCookie('gsa_admin', { path: '/' });
+    try {
+        if (adminConfigured() && adminTokenValid(session) && adminTokenValid(device)) {
+            await (await adminPool()).query('DELETE FROM admin_device_sessions WHERE device_key = $1 AND session_hash = $2',
+                [adminDeviceKey(device), adminSessionHash(session)]);
+        }
+        return res.json({ ok: true });
+    } catch (error) {
+        console.error('Admin logout storage unavailable:', error.code || error.name);
+        return res.status(503).json({ error: 'Local session cleared. The server session expires automatically.' });
+    }
 });
 
 function requireAdmin(req, res) {
-    if (!ADMIN_PASSKEY) {
-        res.status(503).json({ error: 'ADMIN_PASSKEY is not configured on the server.' });
-        return false;
-    }
-    if (!isAdminAuthed(req, ADMIN_PASSKEY)) {
-        res.status(401).json({ error: 'Unauthorized' });
-        return false;
-    }
-    return true;
+    if (req.adminVerified) return true;
+    res.status(401).json({ error: 'Unauthorized' });
+    return false;
 }
 
 app.get('/admin-income', (req, res) => {

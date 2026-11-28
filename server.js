@@ -2638,6 +2638,10 @@ function mergeJsonDeviceToUser(deviceId, userKey) {
 }
 
 auth = createAuth({ mergeJsonDeviceToUser });
+require('./studioGmail').mountGmailConnector(app, {
+    getUser: req => auth.readUserFromReq(req),
+    origin: 'https://www.goldenoai.com'
+});
 
 const conversationMemory = createConversationMemory({
     getPool: auth.getPool,

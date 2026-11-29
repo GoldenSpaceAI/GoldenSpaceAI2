@@ -159,6 +159,22 @@ function mountGmailConnector(app, { getUser, origin, fetcher = fetch, env = proc
         return res.json({ confirmation, recipient, subject, body });
     });
 
+    app.post('/api/studio/gmail/compose/preview', (req, res) => {
+        const connection = connections.get(req.gmailOwner);
+        if (!connection?.canSend) return res.status(409).json({ error: 'Reconnect Gmail and allow sending.' });
+        const field = name => typeof req.body?.[name] === 'string' ? req.body[name].trim() : '';
+        const recipient = field('recipient'), subject = field('subject'), body = field('body');
+        if (!/^[A-Z0-9.!#$%&'*+/=?^_\x60{|}~-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i.test(recipient) ||
+            recipient.length > 254 || !subject || subject.length > 160 || /[\x00-\x1f\x7f]/.test(subject) ||
+            !body || body.length > 12000) {
+            return res.status(400).json({ error: 'Enter one email address, a subject, and a message.' });
+        }
+        if (replies.size >= 500) return res.status(429).json({ error: 'Try again shortly.' });
+        const confirmation = crypto.randomBytes(32).toString('base64url');
+        replies.set(confirmation, { owner:req.gmailOwner, connection, recipient, subject, body, expires:Date.now()+120000 });
+        return res.json({ confirmation, recipient, subject, body });
+    });
+
     app.post('/api/studio/gmail/reply/send', async (req, res) => {
         const key = req.body?.confirmation;
         const reply = typeof key === 'string' && replies.get(key);
@@ -170,15 +186,16 @@ function mountGmailConnector(app, { getUser, origin, fetcher = fetch, env = proc
         const subject = '=?UTF-8?B?' + Buffer.from(reply.subject).toString('base64') + '?=';
         const encodedBody = Buffer.from(reply.body).toString('base64').match(/.{1,76}/g).join('\r\n');
         const raw = Buffer.from([
-            'To: ' + reply.recipient, 'Subject: ' + subject, 'In-Reply-To: ' + reply.messageId,
-            'References: ' + reply.messageId, 'MIME-Version: 1.0',
+            'To: ' + reply.recipient, 'Subject: ' + subject,
+            ...(reply.messageId ? ['In-Reply-To: ' + reply.messageId, 'References: ' + reply.messageId] : []),
+            'MIME-Version: 1.0',
             'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', encodedBody
         ].join('\r\n')).toString('base64url');
         try {
             const response = await fetcher('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', {
                 method:'POST', signal:AbortSignal.timeout(12000),
                 headers:{Authorization:'Bearer '+connection.token,'Content-Type':'application/json'},
-                body:JSON.stringify({threadId:reply.id,raw})
+                body:JSON.stringify(reply.id ? {threadId:reply.id,raw} : {raw})
             });
             if (response.ok) return res.json({ok:true});
             return res.status(502).json({error:'Gmail did not confirm the send. Check Sent in Gmail before trying again.'});

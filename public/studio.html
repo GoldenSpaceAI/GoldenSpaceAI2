@@ -860,7 +860,8 @@ else {load();loadStudioAccount();loadStudioProject();loadStudioChatList();if(new
 <form id="gmailSearch" hidden><input id="gmailQuery" type="search" required maxlength="250" aria-label="Search Gmail" placeholder="Search by subject, sender, or keyword"><button class="icon-btn">Search</button></form>
 <p id="gmailStatus" role="status"></p><ol id="gmailResults"></ol>
 <section id="gmailReply" hidden>
-<h3>Reply to selected thread</h3>
+<h3 id="gmailReplyHeading">Reply to selected thread</h3>
+<div id="gmailComposeFields" hidden><label>To <input id="gmailComposeTo" type="email" maxlength="254"></label><label>Subject <input id="gmailComposeSubject" maxlength="160"></label></div>
 <p>Ask Studio to draft a reply in chat, then paste it here to review and send.</p>
 <label for="gmailReplyBody">Reply text</label>
 <textarea id="gmailReplyBody" rows="5" maxlength="12000" style="width:100%;box-sizing:border-box;font:inherit"></textarea>
@@ -871,7 +872,7 @@ else {load();loadStudioAccount();loadStudioProject();loadStudioChatList();if(new
 <button class="icon-btn" type="button" id="gmailSendReply">Send via Gmail</button>
 </div>
 </section>
-<footer><button class="icon-btn" type="button" id="gmailConnect" hidden>Connect Gmail</button><button class="icon-btn" type="button" id="gmailDisconnect" hidden>Disconnect</button></footer>
+<footer><button class="icon-btn" type="button" id="gmailNew" hidden>New email</button><button class="icon-btn" type="button" id="gmailConnect" hidden>Connect Gmail</button><button class="icon-btn" type="button" id="gmailDisconnect" hidden>Disconnect</button></footer>
 </dialog>
 <script>
 (() => {
@@ -885,6 +886,7 @@ else {load();loadStudioAccount();loadStudioProject();loadStudioChatList();if(new
     const disconnect = document.getElementById('gmailDisconnect');
     let busy = false;
     let selectedThread = null;
+    let composing = false;
     let confirmation = null;
     const replyPanel = document.getElementById('gmailReply');
     const replyBody = document.getElementById('gmailReplyBody');
@@ -893,11 +895,26 @@ else {load();loadStudioAccount();loadStudioProject();loadStudioChatList();if(new
         confirmation = null;
         replyPreview.hidden = true;
     }
-    replyBody.addEventListener('input', clearReplyPreview);
+    const newEmail = document.getElementById('gmailNew');
+    const composeFields = document.getElementById('gmailComposeFields');
+    const to = document.getElementById('gmailComposeTo');
+    const subject = document.getElementById('gmailComposeSubject');
+    [replyBody, to, subject].forEach(field => field.addEventListener('input', clearReplyPreview));
+    newEmail.onclick = () => {
+        if (busy) return;
+        if (!composing) replyBody.value = '';
+        composing = true;
+        composeFields.hidden = false;
+        replyPanel.hidden = false;
+        document.getElementById('gmailReplyHeading').textContent = 'New email';
+        clearReplyPreview();
+        to.focus();
+    };
     document.getElementById('gmailReviewReply').onclick = () => perform(async () => {
         clearReplyPreview();
-        const data = await request('reply/preview', {id:selectedThread,body:replyBody.value});
-        if (data.body !== replyBody.value.trim()) throw new Error('Review the updated reply again.');
+        const data = await request(composing ? 'compose/preview' : 'reply/preview', composing ?
+            {recipient:to.value,subject:subject.value,body:replyBody.value} : {id:selectedThread,body:replyBody.value});
+        if (data.body !== replyBody.value.trim() || (composing && (data.recipient !== to.value.trim() || data.subject !== subject.value.trim()))) throw new Error('Review the updated reply again.');
         confirmation = data.confirmation;
         document.getElementById('gmailRecipient').textContent = 'To: ' + data.recipient;
         document.getElementById('gmailSubject').textContent = 'Subject: ' + data.subject;
@@ -911,7 +928,7 @@ else {load();loadStudioAccount();loadStudioProject();loadStudioChatList();if(new
         clearReplyPreview();
         await request('reply/send', {confirmation:key});
         replyBody.value = '';
-        status.textContent = 'Reply sent via Gmail.';
+        status.textContent = 'Email sent via Gmail.';
     });
     async function request(action, body) {
         const response = await fetch('/api/studio/gmail/' + action, body === undefined ? {cache:'no-store'} :
@@ -923,10 +940,13 @@ else {load();loadStudioAccount();loadStudioProject();loadStudioChatList();if(new
     function setConnection(connected) {
         form.hidden = disconnect.hidden = !connected;
         connect.hidden = connected;
-        replyPanel.hidden = !connected || !selectedThread;
+        newEmail.hidden = !connected;
+        replyPanel.hidden = !connected || (!selectedThread && !composing);
         if (!connected) {
             selectedThread = null;
-            replyBody.value = '';
+            composing = false;
+            composeFields.hidden = true;
+            to.value = subject.value = replyBody.value = '';
             clearReplyPreview();
         }
         list.replaceChildren();
@@ -976,10 +996,13 @@ else {load();loadStudioAccount();loadStudioProject();loadStudioChatList();if(new
                     if (!selected.text.trim()) throw new Error('This email has no readable text.');
                     studioAttachments.push({kind:'document',name:'Gmail · ' + selected.name,text:selected.text,gmail:true});
                     renderStudioAttachments();
-                    if (selectedThread !== thread.id) {
+                    if (composing || selectedThread !== thread.id) {
                         replyBody.value = '';
                         clearReplyPreview();
                     }
+                    composing = false;
+                    composeFields.hidden = true;
+                    document.getElementById('gmailReplyHeading').textContent = 'Reply to selected thread';
                     selectedThread = thread.id;
                     replyPanel.hidden = false;
                     dialog.close();

@@ -319,7 +319,7 @@
   <section id="app">
     <div class="hero">
       <h1>Upgrade requests</h1>
-      <p>Review OMT payment requests. Approve or decline with your admin session.</p>
+      <p>Review manual wallet transfers. Approve or decline with your admin session.</p>
     </div>
 
     <div class="pause-bar" id="pauseBar">
@@ -355,7 +355,7 @@
   <div class="modal">
     <h2 id="declineModalTitle">Decline request</h2>
     <p class="hint">Type a reason for the customer. This is included in the declined email.</p>
-    <textarea id="declineReasonInput" maxlength="2000" placeholder="e.g. OMT number does not match the request"></textarea>
+    <textarea id="declineReasonInput" maxlength="2000" placeholder="e.g. The wallet number does not match the request"></textarea>
     <p class="modal-err" id="declineReasonErr" hidden></p>
     <div class="modal-actions">
       <button type="button" class="btn ghost" id="declineCancelBtn">Cancel</button>
@@ -498,7 +498,7 @@
           '<div class="req-body">' +
             '<dl class="meta-grid meta">' +
               '<div><dt>Email</dt><dd>' + escapeHtml(p.email || '—') + '</dd></div>' +
-              '<div><dt>Phone (OMT)</dt><dd>' + escapeHtml(p.phone || '—') + '</dd></div>' +
+              '<div><dt>' + (p.paymentMethod === 'whish' ? 'Whish Money' : 'OMT Pay') + ' sender</dt><dd>' + escapeHtml(p.phone || '—') + '</dd></div>' +
               '<div><dt>Plan</dt><dd><span class="plan-flow">' +
                 '<span class="plan-pill" title="Current plan at request">' + escapeHtml(current) + '</span>' +
                 '<span class="plan-arrow">→</span>' +

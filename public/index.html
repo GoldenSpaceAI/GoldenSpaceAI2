@@ -4556,6 +4556,19 @@ textarea.writing-body { resize:none; border:0; background:transparent; color:inh
     .gsa-chat .study-notes-grid { grid-template-columns: minmax(0,1fr); }
 }
 </style>
+<style>
+.chat-runnable { width:100%; height:clamp(300px,56vh,620px); border:1px solid var(--border); border-radius:14px; background:#fff; margin-block:12px; }
+@media (pointer: coarse) and (max-width: 820px) {
+    body.gsa-chat { top:var(--chat-viewport-top,0px); height:var(--chat-viewport-height,100dvh); }
+    .gsa-chat .app-container { height:100%; min-height:0; }
+    .gsa-chat :is(.main-content,.chat-area,.messages-container) { min-height:0; }
+    .gsa-chat .composer-shell { flex:none; }
+    .gsa-chat .message-input { max-height:clamp(36px,24dvh,140px); max-height:clamp(36px,calc(var(--chat-viewport-height,100dvh) * .24),140px); overflow-y:auto; }
+    @supports (padding-bottom: env(safe-area-inset-bottom)) {
+        body.gsa-chat.chat-keyboard-open .composer-shell { padding-bottom:8px!important; margin-bottom:0!important; }
+    }
+}
+</style>
 <style>.chat-contact-link{display:flex;justify-content:center;align-items:center;min-height:44px;margin:6px 12px;border:1px solid var(--border);border-radius:10px;color:var(--text);font-weight:650;text-decoration:none}.chat-contact-link:hover{background:var(--gold-soft)}</style></head>
 <body class="gsa-polished gsa-chat">
     <script>
@@ -6578,15 +6591,21 @@ textarea.writing-body { resize:none; border:0; background:transparent; color:inh
         function syncStudyUi(){const study=!!(currentChatId&&chats[currentChatId]&&chats[currentChatId].mode==='study');document.body.classList.toggle('study-active',study);document.querySelectorAll('[data-study-only]').forEach(function(el){el.hidden=!study;});const sub=document.getElementById('topBarSub');if(sub){const cfg=MODELS[currentModel]||MODELS.normal;sub.textContent=(study?'Study chat · ':'')+cfg.label+(cfg.desc&&cfg.desc!==cfg.label?' · '+cfg.desc.replace(/^Expert - /,''):'');}}
         function studyTool(tool){const prompts={flashcards:'Create flashcards for the topic I provide.',notes:'Pin the most important facts as sticky notes.',graph:'Build an interactive graph for the topic I provide.',exam:'Create a timed interactive exam with mixed questions for the topic I provide.'};const input=document.getElementById('messageInput');if(input){input.value=prompts[tool]||'';autoGrow(input);input.focus();}const menu=document.getElementById('plusMenu');if(menu)menu.classList.remove('show');}
         function studyArtifactPayload(text) {
-            const source = String(text || '');
-            const fences = source.matchAll(/```(?:study-json|study|json)\s*([\s\S]*?)```/gi);
-            for (const match of fences) {
-            try {
-                const data = JSON.parse(match[1].trim());
-                const type = String(data && data.type || '').toLowerCase();
-                if (!['flashcards','notes','graph','exam'].includes(type)) continue;
-                return { data: { ...data, type }, raw: match[0], visible: source.replace(match[0], '').trim() };
-            } catch (_) {}
+            const source = String(text || '').trim();
+            const candidates = Array.from(source.matchAll(/\x60{3}(?:(?:study[- ]?)?-?json|study)?[ \t]*\r?\n([\s\S]*?)\x60{3}/gi),
+                match => ({ json: match[1], raw: match[0] }));
+            if (source.startsWith('{') && source.endsWith('}')) candidates.push({ json: source, raw: source });
+            for (const { json, raw } of candidates) {
+                try {
+                    const data = JSON.parse(json.trim());
+                    if (!data || typeof data !== 'object') continue;
+                    let type = String(data.type || '').toLowerCase();
+                    if (type === 'sticky_notes') type = 'notes';
+                    if (type === 'interactive_exam') type = 'exam';
+                    if (type === 'interactive_graph') type = 'graph';
+                    if (!['flashcards', 'notes', 'graph', 'exam'].includes(type)) continue;
+                    return { data: { ...data, type }, raw, visible: source.replace(raw, '').trim() };
+                } catch (_) {}
             }
             return null;
         }
@@ -7420,6 +7439,10 @@ textarea.writing-body { resize:none; border:0; background:transparent; color:inh
                     const messages = (extra && extra.messages) ? extra.messages : c.messages;
                     const latestUser = messages.slice().reverse().find(function(m) { return m && m.role === 'user'; });
                     if (!latestUser) return '';
+                    if (!liveModeActive && wantsRunnableChatPreview(latestUser.content) &&
+                        (c.mode === 'study' || (!isQuizGenerationRequest(latestUser.content) && !requestedDocumentFormats(latestUser.content)))) {
+                        return '\n\nBuild the requested browser preview. Return only one complete self-contained HTML document, starting with <!doctype html>, with embedded CSS and JavaScript. Use local code only, with no remote dependencies or network requests.';
+                    }
                     if (c.mode === 'study') return '';
                     const quizIntent = isQuizGenerationRequest(latestUser.content);
                     const formats = requestedDocumentFormats(latestUser.content);
@@ -7677,6 +7700,7 @@ textarea.writing-body { resize:none; border:0; background:transparent; color:inh
             const quizQuestionCount = isQuizReply ? requestedQuizQuestionCount(lastUserForQuiz.content) : 0;
             const documentFormats = !studyTurn && lastUserForQuiz ? requestedDocumentFormats(lastUserForQuiz.content) : null;
             const isDocumentReply = !!documentFormats;
+            const wantsPreview = !liveModeActive && !isDocumentReply && !isQuizReply && wantsRunnableChatPreview(lastUserForQuiz?.content);
             const thinkingId = showThinkingIndicator(initialThinkingStatus());
             streamAbort = new AbortController();
             let streamedText = '';
@@ -7797,7 +7821,7 @@ textarea.writing-body { resize:none; border:0; background:transparent; color:inh
             }
 
             function paintStream() {
-                if (isQuizReply || isDocumentReply) { setThinkingStatus(thinkingId, 'generating'); return; }
+                if (isQuizReply || isDocumentReply || wantsPreview) { setThinkingStatus(thinkingId, 'generating'); return; }
                 streamTargetText = studyTurn ? streamedText.split('```', 1)[0].replace(/`{1,2}$/, '') : streamedText;
                 if (liveModeActive) {
                     updateLiveAiTranscript(streamedText);
@@ -7925,6 +7949,7 @@ textarea.writing-body { resize:none; border:0; background:transparent; color:inh
                 let parsedArtifact = null;
                 let parsedVisualization = null;
                 let parsedStudy = null;
+                let runnablePreview = null;
                 if (isDocumentReply && String(finalText).trim()) {
                     parsedArtifact = parseDocumentArtifact(finalText, documentFormats);
                     finalText = parsedArtifact ? 'Your designed file is ready. Use the download button below to save it.' : 'I could not prepare the downloadable document this time. Please try asking for the PowerPoint or Word document again.';
@@ -7980,6 +8005,23 @@ textarea.writing-body { resize:none; border:0; background:transparent; color:inh
                     }
                     catch (studyError) { finalText = studyError.message || 'Could not create the study tool.'; }
                 }
+                if (studyTurn && !parsedStudy) {
+                    parsedVisualization = parseInteractiveVisualization(finalText);
+                    if (!parsedVisualization && lastUserForQuiz && isWaveSimulationRequest(lastUserForQuiz.content)) {
+                        parsedVisualization = createWaveSimulationFallback(lastUserForQuiz.content);
+                    }
+                    if (parsedVisualization) finalText = parsedVisualization.text;
+                    else if (/(?:\x60{3}[\w -]*\s*|^\s*)\{\s*["']type["']\s*:\s*["'](?:exam|interactive_exam|flashcards|notes|sticky_notes|graph|interactive_graph)["']/i.test(finalText)) {
+                        finalText = 'I could not open that study tool. Retry to regenerate it.';
+                    }
+                }
+                if (wantsPreview && !parsedStudy && !parsedVisualization && String(finalText).trim()) {
+                    runnablePreview = extractRunnableChatHtml(streamedText) || extractRunnableChatHtml(finalFull) || extractRunnableChatHtml(finalText);
+                    if (runnablePreview) finalText = 'Your interactive preview is ready below.';
+                    else if (/<(?:!doctype|html|body|script|canvas)\b|`{3}(?:html|css|javascript|js)\b/i.test(finalText)) {
+                        finalText = 'The preview came back incomplete. Retry to build a complete interactive preview.';
+                    }
+                }
                 if (!String(finalText).trim()) {
                     finalText = friendlyError(errMsg || 'empty reply');
                     if (!chromeReady) {
@@ -8011,17 +8053,18 @@ textarea.writing-body { resize:none; border:0; background:transparent; color:inh
                     if (parsedArtifact) chats[currentChatId].messages[chats[currentChatId].messages.length - 1].documentArtifact = parsedArtifact;
                     if (parsedVisualization) chats[currentChatId].messages[chats[currentChatId].messages.length - 1].visualizations = parsedVisualization.visualizations;
                     if (parsedStudy) chats[currentChatId].messages[chats[currentChatId].messages.length - 1].studyArtifact = parsedStudy.artifact;
+                    if (runnablePreview) chats[currentChatId].messages[chats[currentChatId].messages.length - 1].runnablePreview = runnablePreview;
                     persistActivityOnLastAi();
                     chats[currentChatId].updatedAt = new Date().toISOString();
                     saveChats();
-                    if (!parsedQuiz && !parsedArtifact && !parsedVisualization && !parsedStudy && contentEl) {
+                    if (!parsedQuiz && !parsedArtifact && !parsedVisualization && !parsedStudy && !runnablePreview && contentEl) {
                         if (streamPaintRaf) { cancelAnimationFrame(streamPaintRaf); streamPaintRaf = null; }
                         contentEl.setAttribute('data-text', finalText);
                         contentEl.innerHTML = formatMarkdown(finalText);
                         renderMathIn(contentEl);
                     }
                     // Collapse activity panel for preview (still openable)
-                    if (!parsedQuiz && !parsedArtifact && !parsedVisualization && !parsedStudy) mountActivityOnAi(false, true);
+                    if (!parsedQuiz && !parsedArtifact && !parsedVisualization && !parsedStudy && !runnablePreview) mountActivityOnAi(false, true);
                     else { loadChat(); refreshStudyExamTimers(); }
                 }
                 removeThinkingIndicator(thinkingId);
@@ -8421,6 +8464,29 @@ textarea.writing-body { resize:none; border:0; background:transparent; color:inh
         };
 
 
+        function wantsRunnableChatPreview(text) {
+            const request = String(text || '');
+            if (/\b(?:show me the code|code only|source code|explain|debug|review)\b/i.test(request)) return false;
+            if (isWaveSimulationRequest(request) && !/\b(?:html5?|code)\b/i.test(request)) return false;
+            return /\b(?:run|preview|play)\b.{0,45}\b(?:html|code|game|simulator|simulation)\b|\b(?:build|make|create|generate)\b.{0,70}\b(?:playable|runnable|html5?|mini[ -]?game|game|web app|interactive calculator|interactive demo|interactive sim(?:ulation|ulator))\b/i.test(request);
+        }
+
+        function extractRunnableChatHtml(text) {
+            const candidate = String(text || '');
+            if (candidate.length > 200000) return '';
+            const start = candidate.search(/<!doctype\s+html\s*>|<html(?:\s|>)/i);
+            const finish = candidate.search(/<\/html\s*>/i);
+            if (start < 0 || finish <= start) return '';
+            return candidate.slice(start, candidate.indexOf('>', finish) + 1);
+        }
+
+        function renderRunnableChatPreview(html) {
+            const policy = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; base-uri 'none'; form-action 'none'";
+            const documentHtml = '<!doctype html><meta http-equiv="Content-Security-Policy" content="' + policy + '">' +
+                html.replace(/^<!doctype\s+html\s*>/i, '');
+            return '<iframe class="chat-runnable" title="Interactive preview" sandbox="allow-scripts" referrerpolicy="no-referrer" srcdoc="' + escapeAttr(documentHtml) + '"></iframe>';
+        }
+
         function isWaveSimulationRequest(text) {
             const value = String(text || '');
             return /\b(?:wave|waves|wavelength)\b[^.!?]{0,70}\b(?:sim|simulation|simulator|graph|visualization|animation)\b|\b(?:sim|simulation|simulator|simulate|graph|visualize)\b[^.!?]{0,70}\b(?:wave|waves|wavelength)\b/i.test(value);
@@ -8745,6 +8811,8 @@ textarea.writing-body { resize:none; border:0; background:transparent; color:inh
                 if (msg.quiz) inner += renderQuizHtml(msg.quiz, typeof index === 'number' ? index : -1);
                 if (msg.documentArtifact) inner += renderDocumentArtifactHtml(msg.documentArtifact, typeof index === 'number' ? index : -1);
                 if (msg.visualizations) inner += renderInteractiveVisualizationHtml(msg.visualizations, typeof index === 'number' ? index : -1);
+                const preview = extractRunnableChatHtml(msg.runnablePreview);
+                if (preview) inner += renderRunnableChatPreview(preview);
                 if (msg.studyArtifact) inner += renderStudyArtifactHtml(msg.studyArtifact, typeof index === 'number' ? index : -1);
                 const tAi = formatMsgTime(msg.timestamp);
                 inner += (tAi ? '<div class="msg-time">' + escapeHtmlRaw(tAi) + '</div>' : '') +
@@ -10612,8 +10680,32 @@ textarea.writing-body { resize:none; border:0; background:transparent; color:inh
             return htmlOut;
         }
 
-        if ('visualViewport' in window) {
-            window.visualViewport.addEventListener('resize', function() { if (stickToBottom) scrollToBottom(true); });
+        if (window.visualViewport) {
+            const viewport = window.visualViewport;
+            const touchLayout = window.matchMedia('(pointer: coarse) and (max-width: 820px)');
+            let viewportFrame = 0;
+            function syncChatViewport() {
+                if (viewportFrame) cancelAnimationFrame(viewportFrame);
+                viewportFrame = requestAnimationFrame(function() {
+                    viewportFrame = 0;
+                    const body = document.body;
+                    const active = touchLayout.matches && Math.abs(viewport.scale - 1) < .02;
+                    if (active) {
+                        body.style.setProperty('--chat-viewport-height', Math.round(viewport.height) + 'px');
+                        body.style.setProperty('--chat-viewport-top', Math.round(viewport.offsetTop) + 'px');
+                    } else {
+                        body.style.removeProperty('--chat-viewport-height');
+                        body.style.removeProperty('--chat-viewport-top');
+                    }
+                    body.classList.toggle('chat-keyboard-open', active && window.innerHeight - viewport.height > 100);
+                    if (stickToBottom) scrollToBottom(true);
+                });
+            }
+            viewport.addEventListener('resize', syncChatViewport);
+            viewport.addEventListener('scroll', syncChatViewport);
+            window.addEventListener('resize', syncChatViewport);
+            window.addEventListener('pageshow', syncChatViewport);
+            syncChatViewport();
         }
 
 

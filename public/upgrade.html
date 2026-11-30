@@ -453,6 +453,18 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
   .gsa-upgrade .pay-row { flex-wrap:wrap; gap:5px 12px; }
 }
 </style>
+<style>
+  .plan-toolbar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-block-end:14px}
+  .gsa-upgrade .plan-toolbar .billing-switch{margin:0}
+  .comparison{margin-block:20px;padding:clamp(12px,3vw,24px);border:1px solid var(--border);border-radius:18px;background:var(--panel,var(--surface-1))}
+  .comparison h3{margin:0 0 6px}
+  .comparison p{color:var(--muted);margin:0 0 14px}
+  .comparison-scroll{overflow:auto}
+  .comparison table{width:100%;min-width:640px;border-collapse:collapse;font-size:.9rem}
+  .comparison th,.comparison td{text-align:start;padding:12px;border-block-end:1px solid var(--border);vertical-align:top}
+  .comparison thead th{background:rgba(184,138,33,.09)}
+  .transfer-check{margin-block:16px}
+</style>
 </head>
 <body class="gsa-polished gsa-site-page gsa-upgrade">
 <header class="topnav">
@@ -475,7 +487,7 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
 <main>
   <section class="hero">
     <span class="section-kicker">GOLDENOAI MEMBERSHIP</span><h1>More room for your ideas.</h1>
-    <p class="sub">Compare AI models, voice time, media, and document allowances. Choose monthly or yearly access with a one-time OMT Pay transfer.</p>
+    <p class="sub">Choose a plan for chat, Studio and media. Pay once by wallet transfer.</p>
     <div class="hero-meta">
       <div class="current-pill" id="currentPlan"><span class="dot" aria-hidden="true"></span><span id="currentPlanText">Loading your plan…</span></div>
       <a class="status-link" href="/my-plan">Payment status →</a>
@@ -495,9 +507,14 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
   </div>
 
   <section class="step active" id="step1">
-    <div class="section-heading"><div><h2>Find your plan</h2><p>Choose the tools and capacity that fit your day.</p></div><span class="payment-badge">OMT Pay · No auto-renewal</span></div>
-    <div class="billing-switch" role="group" aria-label="Billing period"><button type="button" class="billing-option active" data-period="monthly">Monthly</button><button type="button" class="billing-option" data-period="yearly">Yearly <span>Pay once · 12 months</span></button></div>
+    <div class="section-heading"><div><h2>Find your plan</h2><p>Choose the tools and capacity that fit your day.</p></div><span class="payment-badge">Manual payment · No auto-renewal</span></div>
+    <div class="plan-toolbar"><div class="billing-switch" role="group" aria-label="Billing period"><button type="button" class="billing-option active" data-period="monthly">Monthly</button><button type="button" class="billing-option" data-period="yearly">Yearly <span>Pay once · 12 months</span></button></div><button type="button" class="btn ghost" id="comparePlans" aria-expanded="false" aria-controls="planComparison">Compare plans &amp; details</button></div>
     <div class="plans" id="plans"></div>
+    <section class="comparison" id="planComparison" aria-labelledby="comparisonTitle" hidden>
+      <h3 id="comparisonTitle">Compare plan features</h3>
+      <p>Studio AI and Media have separate credit balances. The Free signup bonus is granted once.</p>
+      <div class="comparison-scroll" role="region" aria-label="Plan comparison table" tabindex="0"><table id="comparisonTable"></table></div>
+    </section>
     
     <div class="cta-row">
       <button class="btn primary" id="toStep2" disabled>Continue with selected plan</button>
@@ -512,8 +529,28 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
           <div class="panel credit-topup"><h3>Add usage credits</h3><p class="lead">Top-up credits never expire. Studio AI and Media balances remain separate; 1 credit represents $0.01 in API cost. Top-ups do not unlock premium models.</p><fieldset class="payment-picker">
       <legend>Payment method</legend>
       <label class="payment-card"><input type="radio" name="credits-payment" value="omt" checked><span class="payment-logo"><img src="https://ir-omt-s3-media.s3.eu-west-1.amazonaws.com/informative/services/9BCnyOLP6mO5eviJjGAGTxh02.jpg" alt=""></span><span class="payment-copy"><strong>OMT Pay</strong><small>Wallet-to-wallet transfer</small></span><span class="payment-indicator" aria-hidden="true"></span></label>
-      <label class="payment-card payment-unavailable"><input type="radio" name="credits-payment" value="whish" disabled><span class="payment-logo"><img src="https://upload.wikimedia.org/wikipedia/commons/e/e1/Logo_Whish_Money_%28Lebanon%29.png" alt=""></span><span class="payment-copy"><strong>Whish Pay</strong><small>Coming soon</small></span><span class="payment-indicator" aria-hidden="true"></span></label>
-    </fieldset><button type="button" class="btn primary" id="creditMethodContinue">Continue</button><div id="creditPaymentDetails" hidden><div class="credit-fields"><div><label class="field" for="creditAmount">Amount (USD, $2–$200)</label><input id="creditAmount" type="number" min="2" max="200" step="0.01" value="2"></div><div class="credit-allocation" id="creditSplit">$0.50 each: Chat · Studio · Media · Documents</div><div><label class="field" for="creditPhone">OMT Pay wallet number</label><input id="creditPhone" type="tel" inputmode="numeric" placeholder="e.g. 81xxxxxx"></div></div><button class="btn primary" type="button" id="creditRequest">Request credit top-up</button><p class="err" id="creditErr" hidden></p><p class="status" id="creditStatus" hidden></p></div></div>
+      <label class="payment-card payment-unavailable"><input type="radio" name="credits-payment" value="whish" disabled><span class="payment-logo"><img src="https://upload.wikimedia.org/wikipedia/commons/e/e1/Logo_Whish_Money_%28Lebanon%29.png" alt=""></span><span class="payment-copy"><strong>Whish Money</strong><small data-whish-caption>Manual transfer unavailable</small></span><span class="payment-indicator" aria-hidden="true"></span></label>
+    </fieldset>
+    <div id="creditPaymentDetails">
+      <div class="credit-fields">
+        <div><label class="field" for="creditAmount">Amount (USD, $2–$200)</label><input id="creditAmount" type="number" min="2" max="200" step="0.01" value="2"></div>
+        <div class="credit-allocation" id="creditSplit"></div>
+        <div><label class="field" for="creditPhone">Sender wallet number</label><input id="creditPhone" type="tel" inputmode="numeric" autocomplete="tel"></div>
+        <div><label class="field" for="creditPhoneConfirm">Confirm sender wallet number</label><input id="creditPhoneConfirm" type="tel" inputmode="numeric"></div>
+      </div>
+      <button type="button" class="btn ghost" id="creditMethodContinue">Review transfer</button>
+      <div class="pay-box" id="creditReview" hidden>
+        <p id="creditTransferSummary"></p>
+        <ol class="pay-steps">
+          <li>Open the wallet app named above and select a wallet-to-wallet transfer.</li>
+          <li>Check the recipient number, select USD, and pay the exact amount from the sender wallet above.</li>
+          <li>Wait for confirmation in the wallet app and save the receipt for your records.</li>
+        </ol>
+        <label class="check"><input type="checkbox" id="creditTransferConfirmed"><span>I checked the recipient, sender and USD amount, and my wallet shows a successful transfer.</span></label>
+        <button class="btn primary" type="button" id="creditRequest" disabled>Submit top-up for review</button>
+      </div>
+      <p class="err" id="creditErr" role="alert" hidden></p><p class="status" id="creditStatus" role="status" hidden></p>
+    </div></div>
 
     </details>
     <div class="plan-help"><span>Questions about your subscription?</span><a href="/my-plan">View your plan &amp; payment history →</a></div>
@@ -523,10 +560,12 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
   <section class="step" id="step3">
     <div class="panel">
       <h2>Review and accept</h2>
-      <p class="lead">Confirm the policies after entering your OMT Pay number.</p>
+      <p class="err" id="pendingPaymentError" role="alert" hidden>This plan already has a payment waiting for review. Check <a href="/my-plan">My Plan</a> before sending another transfer.</p>
+      <p class="err" id="paymentLookupError" role="alert" hidden>We could not check for an existing payment. Try again before sending money.</p>
+      <p class="lead">Confirm the policies before sending your transfer.</p>
       <label class="check">
         <input type="checkbox" id="acceptPolicies">
-        <span>I agree to the <a href="/terms" target="_blank" rel="noopener">Terms of Service</a>, <a href="/privacy" target="_blank" rel="noopener">Privacy Policy</a>, and <a href="/refund" target="_blank" rel="noopener">Refund Policy</a>. I will send the <strong>exact</strong> plan amount from my OMT Pay number to <strong>81056987</strong>. Wrong amounts are refunded minus fees. My plan starts 1–2 working days after confirmation. Plans do not auto-renew.</span>
+        <span>I agree to the <a href="/terms" target="_blank" rel="noopener">Terms of Service</a>, <a href="/privacy" target="_blank" rel="noopener">Privacy Policy</a>, and <a href="/refund" target="_blank" rel="noopener">Refund Policy</a>. I will send the <strong>exact</strong> plan amount in USD from the sender wallet I entered to the recipient shown in the next step. Wrong amounts are refunded minus fees. My plan starts 1–2 working days after confirmation. Plans do not auto-renew.</span>
       </label>
       <div class="actions">
         <button class="btn ghost" type="button" onclick="showStep(2)">Back</button>
@@ -540,19 +579,20 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
     <fieldset class="payment-picker">
       <legend>Payment method</legend>
       <label class="payment-card"><input type="radio" name="upgrade-payment" value="omt" checked><span class="payment-logo"><img src="https://ir-omt-s3-media.s3.eu-west-1.amazonaws.com/informative/services/9BCnyOLP6mO5eviJjGAGTxh02.jpg" alt=""></span><span class="payment-copy"><strong>OMT Pay</strong><small>Wallet-to-wallet transfer</small></span><span class="payment-indicator" aria-hidden="true"></span></label>
-      <label class="payment-card payment-unavailable"><input type="radio" name="upgrade-payment" value="whish" disabled><span class="payment-logo"><img src="https://upload.wikimedia.org/wikipedia/commons/e/e1/Logo_Whish_Money_%28Lebanon%29.png" alt=""></span><span class="payment-copy"><strong>Whish Pay</strong><small>Coming soon</small></span><span class="payment-indicator" aria-hidden="true"></span></label>
+      <label class="payment-card payment-unavailable"><input type="radio" name="upgrade-payment" value="whish" disabled><span class="payment-logo"><img src="https://upload.wikimedia.org/wikipedia/commons/e/e1/Logo_Whish_Money_%28Lebanon%29.png" alt=""></span><span class="payment-copy"><strong>Whish Money</strong><small data-whish-caption>Manual transfer unavailable</small></span><span class="payment-indicator" aria-hidden="true"></span></label>
     </fieldset>
+    <p id="methodError" class="err" role="alert" hidden>Payment details could not load. Refresh before sending money.</p>
     <div class="cta-row"><button type="button" class="btn ghost" onclick="showStep(1)">Back</button><button type="button" class="btn primary" id="paymentMethodContinue">Continue</button></div>
     </div>
   </section>
   <section class="step" id="step2">
     <div class="panel">
-      <h2>Your OMT Pay number</h2>
+      <h2>Your <span data-wallet-label>OMT Pay</span> number</h2>
       <p class="lead">Enter the wallet number you will send payment from. We use it to match your transfer.</p>
-      <label class="field" for="phone1">OMT Pay wallet number</label>
+      <label class="field" for="phone1">Sender wallet number</label>
       <input type="tel" id="phone1" inputmode="numeric" autocomplete="tel" placeholder="e.g. 81xxxxxx">
-      <label class="field" for="phone2">Confirm OMT Pay number</label>
-      <input type="password" id="phone2" inputmode="numeric" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="Re-enter the same number" aria-label="Confirm OMT Pay number">
+      <label class="field" for="phone2">Confirm sender wallet number</label>
+      <input type="password" id="phone2" inputmode="numeric" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="Re-enter the same number" aria-label="Confirm sender wallet number">
       <p class="hint">Must match exactly. Digits only; spaces are ignored.</p>
       <p class="hint" id="accountEmailHint">Status emails go to your signed-in account email.</p>
       <p class="err" id="phoneErr" hidden></p>
@@ -565,24 +605,26 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
 
   <section class="step" id="step4">
     <div class="panel">
-      <h2>Send payment via OMT Pay</h2>
-      <p class="lead">Wallet-to-wallet transfer. No screenshots required.</p>
+      <h2>Send payment via <span data-wallet-label>OMT Pay</span></h2>
+      <p class="lead">Transfer from your wallet app, then submit it here for manual review.</p>
       <div class="pay-box">
         <div class="pay-row"><span class="k">Amount</span><span class="v amt" id="payAmount">$0</span></div>
-        <div class="pay-row"><span class="k">Send to</span><span class="v" id="dest">81056987</span></div>
-        <div class="pay-row"><span class="k">From (your OMT)</span><span class="v" id="fromPhone">—</span></div>
+        <div class="pay-row"><span class="k">Send to</span><span class="v" id="dest">—</span></div>
+        <div class="pay-row"><span class="k">Sender wallet</span><span class="v" id="fromPhone">—</span></div>
         <div class="pay-row"><span class="k">Plan</span><span class="v" id="payPlan">—</span></div>
         <ol class="pay-steps">
-          <li>Open OMT Pay and start a wallet-to-wallet transfer.</li>
-          <li>Send the <strong>exact</strong> amount shown above to <strong>81056987</strong>.</li>
-          <li>Use the same number you entered above.</li>
-          <li>When the transfer is done, tap <strong>Amount sent</strong> below.</li>
+          <li>Open <strong data-wallet-label>OMT Pay</strong> and start a wallet-to-wallet transfer.</li>
+          <li>Check the recipient number in your wallet against the number above.</li>
+          <li>Select <strong>USD</strong> and send the exact amount from the sender wallet shown above.</li>
+          <li>Wait for a successful transfer and save the receipt for your records.</li>
         </ol>
       </div>
+      <label class="check transfer-check"><input type="checkbox" id="transferConfirmed"><span>I checked the recipient, sender and USD amount, and my wallet shows a successful transfer.</span></label>
+      <p class="hint">Already sent a transfer? Check <a href="/my-plan">My Plan</a> before paying again.</p>
       <p class="hint">We confirm matching transfers within 1–2 working days. You can keep using Free until then.</p>
       <div class="actions">
-        <button class="btn ghost" type="button" onclick="showStep(2)">Back</button>
-        <button class="btn primary" id="amountSent">Amount sent</button>
+        <button class="btn ghost" type="button" onclick="showStep(3)">Back</button>
+        <button class="btn primary" id="amountSent" disabled>Submit payment for review</button>
       </div>
       <p class="err" id="submitErr" hidden></p>
       <div class="status" id="waitingStatus" hidden>Status: <strong>Waiting</strong> — we will confirm within 1–2 working days. Track it anytime on <a href="/my-plan" style="color:var(--gold)">My Plan</a>. You can close this page and keep chatting on Free until then.</div>
@@ -649,7 +691,53 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
       ]
     }
   ];
+  const comparisonRows = [
+    ['AI models', 'Fast', ...PLANS.map(plan => plan.modes.filter(mode => mode.on).map(mode => mode.text).join(', '))],
+    ['Studio AI credits', '5 per week', '50 per period', '150 per period', '250 per period'],
+    ['Media credits', '2 per week + 8 at signup', '50 per period', '150 per period', '250 per period'],
+    ['Live and speak-aloud', '1 min/week', '5 min/period', '10 min/period', '20 min/period'],
+    ['AI images per UTC day', '5', '10', '20', '30'],
+    ['Imagine searches per day', '2', '10', '45', '75'],
+    ['Imagine image results per day', '20', '100', '300', '500'],
+    ['Imagine video results per day', '10', '50', '150', '250'],
+    ['Word and PowerPoint', '2 per 3 days', '5 per 3 days', '10 per 3 days', 'Unlimited']
+  ];
+  const compareButton = document.getElementById('comparePlans');
+  compareButton.onclick = () => {
+    const comparison = document.getElementById('planComparison');
+    comparison.hidden = !comparison.hidden;
+    compareButton.setAttribute('aria-expanded', String(!comparison.hidden));
+    compareButton.textContent = comparison.hidden ? 'Compare plans & details' : 'Hide plan comparison';
+  };
+  function renderComparison() {
+    const prices = ['Price (USD)', 'Free', ...PLANS.map(plan => '$' + priceFor(plan) + (billingPeriod === 'yearly' ? '/year' : '/30 days'))];
+    const rows = [prices, ...comparisonRows];
+    document.getElementById('comparisonTable').innerHTML =
+      '<thead><tr><th scope="col">Feature</th><th scope="col">Free</th><th scope="col">Plus</th><th scope="col">Pro</th><th scope="col">Max</th></tr></thead><tbody>' +
+      rows.map(([label, ...values]) => '<tr><th scope="row">' + label + '</th>' + values.map(value => '<td>' + value + '</td>').join('') + '</tr>').join('') + '</tbody>';
+  }
+
   let selected = null;
+  let manualMethods = {};
+  let checkoutMethod = 'omt';
+  function selectedMethod(flow) {
+    return document.querySelector('input[name="' + flow + '-payment"]:checked').value;
+  }
+  async function loadPaymentMethods() {
+    try {
+      const response = await fetch('/api/manual-payment-methods', { cache: 'no-store' });
+      if (response.ok) manualMethods = (await response.json()).methods || {};
+    } catch (_) {}
+    if (manualMethods.whish) {
+      document.querySelectorAll('input[value="whish"]').forEach(input => {
+        input.disabled = false;
+        input.closest('label').classList.remove('payment-unavailable');
+      });
+      document.querySelectorAll('[data-whish-caption]').forEach(label => {
+        label.textContent = 'Manual wallet transfer';
+      });
+    }
+  }
   let billingPeriod = 'monthly';
   let clientId = null;
   let planStatus = null;
@@ -731,12 +819,13 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
   function priceFor(plan) { return billingPeriod === 'yearly' ? plan.annualPrice : plan.price; }
 
   function renderPlans() {
+    renderComparison();
     const root = document.getElementById('plans');
     root.innerHTML = PLANS.map(p => {
-      const modes = (p.modes || []).map(m =>
+      const modes = (p.modes || []).filter(m => m.on).map(m =>
         '<span class="mode-pill' + (m.on ? '' : ' off') + '">' + m.text + '</span>'
       ).join('');
-      const lis = p.bullets.map(b =>
+      const lis = p.bullets.filter(b => b.ok).filter(b => /Studio AI credits|Talk|Word/.test(b.text)).map(b =>
         '<li class="' + (b.ok ? '' : 'muted') + '">' + b.text + '</li>'
       ).join('');
       return (
@@ -744,8 +833,8 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
           (p.featured ? '<span class="badge">Most popular</span>' : '') +
           '<div class="head"><h3>' + p.label + '</h3><span class="select-mark">Selected</span></div>' +
           '<div class="price"><span class="amt">$' + priceFor(p) + '</span><span class="per">USD</span></div>' +
-          '<div class="billing">' + (billingPeriod === 'yearly' ? 'per year · 12 months of access · monthly allowances renew' : 'per 30 days') + ' · OMT Pay · no auto-renew</div>' +
-          '<div class="mode-row" aria-hidden="true">' + modes + '</div>' +
+          '<div class="billing">' + (billingPeriod === 'yearly' ? 'per year · 12 months of access · monthly allowances renew' : 'per 30 days') + ' · no auto-renew</div>' +
+          '<div class="mode-row">' + modes + '</div>' +
           '<ul>' + lis + '</ul>' +
         '</button>'
       );
@@ -771,20 +860,66 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
     if (!(await ensureLoggedIn({ redirect: false }))) { redirectToLogin(true); return; }
     showStep(5);
   });
-  document.getElementById('paymentMethodContinue').onclick = () => showStep(2);
-  document.getElementById('creditMethodContinue').onclick = () => {
-    document.getElementById('creditPaymentDetails').hidden = false;
-    document.getElementById('creditMethodContinue').hidden = true;
-    document.getElementById('creditAmount').focus();
+  document.getElementById('paymentMethodContinue').onclick = () => {
+    checkoutMethod = selectedMethod('upgrade');
+    const method = manualMethods[checkoutMethod];
+    if (!method) {
+      document.getElementById('methodError').hidden = false;
+      return;
+    }
+    document.getElementById('methodError').hidden = true;
+    document.querySelectorAll('[data-wallet-label]').forEach(el => { el.textContent = method.label; });
+    document.getElementById('dest').textContent = method.destination;
+    showStep(2);
   };
 
   document.getElementById('acceptPolicies').addEventListener('change', (e) => {
     document.getElementById('toStep3').disabled = !e.target.checked;
   });
-  document.getElementById('toStep3').addEventListener('click', () => {
+  document.getElementById('toStep3').addEventListener('click', async event => {
+    const button = event.currentTarget;
     if (!document.getElementById('acceptPolicies').checked) return;
+    button.disabled = true;
+    const error = document.getElementById('pendingPaymentError');
+    error.hidden = true;
+    document.getElementById('paymentLookupError').hidden = true;
+    const plan = selected.id;
+    const billing = billingPeriod;
+    try {
+      if (await hasPendingPayment(plan, billing)) {
+        error.hidden = false;
+        return;
+      }
+    } catch (_) {
+      document.getElementById('paymentLookupError').hidden = false;
+      return;
+    } finally {
+      button.disabled = !document.getElementById('acceptPolicies').checked;
+    }
+    if (!document.getElementById('step3').classList.contains('active') ||
+        !document.getElementById('acceptPolicies').checked || selected.id !== plan || billingPeriod !== billing) return;
+    document.getElementById('transferConfirmed').checked = false;
+    const submit = document.getElementById('amountSent');
+    submit.disabled = true;
+    submit.textContent = 'Submit payment for review';
+    document.getElementById('waitingStatus').hidden = true;
+    document.getElementById('submitErr').hidden = true;
     showStep(4);
   });
+  document.getElementById('transferConfirmed').onchange = event => {
+    document.getElementById('amountSent').disabled = !event.target.checked;
+  };
+
+  async function hasPendingPayment(plan, billing) {
+    const response = await fetch('/api/my-plan', {
+      credentials: 'include', cache: 'no-store', headers: { 'X-Client-Id': ensureClientId() }
+    });
+    if (!response.ok) throw new Error('Could not check payment history.');
+    const data = await response.json();
+    if (!data.accountScoped || !Array.isArray(data.requests)) throw new Error('Could not check payment history.');
+    return data.requests.some(request => request.status === 'waiting' && request.plan === plan &&
+      (!billing || (request.billingPeriod || 'monthly') === billing));
+  }
 
   function digits(v) { return String(v || '').replace(/\D/g, ''); }
 
@@ -793,7 +928,7 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
     const b = digits(document.getElementById('phone2').value);
     const err = document.getElementById('phoneErr');
     if (a.length < 7 || a.length > 15) {
-      err.hidden = false; err.textContent = 'Enter a valid OMT Pay number.';
+      err.hidden = false; err.textContent = 'Enter a valid sender wallet number.';
       return;
     }
     if (a !== b) {
@@ -801,6 +936,8 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
       return;
     }
     err.hidden = true;
+    document.getElementById('acceptPolicies').checked = false;
+    document.getElementById('toStep3').disabled = true;
     document.getElementById('payAmount').textContent = '$' + priceFor(selected);
     document.getElementById('fromPhone').textContent = a;
     document.getElementById('payPlan').textContent = selected.label + ' · $' + priceFor(selected) + (billingPeriod === 'yearly' ? ' / year (12 months)' : ' / 30 days');
@@ -808,6 +945,7 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
   });
 
   document.getElementById('amountSent').addEventListener('click', async () => {
+    if (!document.getElementById('transferConfirmed').checked) return;
     const err = document.getElementById('submitErr');
     err.hidden = true;
     const btn = document.getElementById('amountSent');
@@ -827,6 +965,7 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
           plan: selected.id,
           billingPeriod: billingPeriod,
           phone: digits(document.getElementById('phone1').value),
+          paymentMethod: checkoutMethod,
           acceptedPolicies: true
         })
       });
@@ -851,15 +990,88 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
   const creditSplit = document.getElementById('creditSplit');
   function updateCreditSplit() { const n = Math.max(2, Math.min(200, Number(creditAmount.value) || 2)); creditSplit.textContent = '$' + (n / 4).toFixed(2) + ' each: Chat · Studio · Media · Documents'; }
   creditAmount.addEventListener('input', updateCreditSplit); updateCreditSplit();
-  document.getElementById('creditRequest').addEventListener('click', async function() {
-    const err = document.getElementById('creditErr'); const status = document.getElementById('creditStatus'); err.hidden = true; status.hidden = true;
-    try {
-      const res = await fetch('/api/credits/request', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', 'X-Client-Id': ensureClientId() }, body: JSON.stringify({ amount: Number(creditAmount.value), phone: digits(document.getElementById('creditPhone').value) }) });
-      const data = await res.json(); if (res.status === 401) { redirectToLogin(false); return; }
-      if (!res.ok || !data.ok) throw new Error(data.error || 'Could not create credit request.');
-      status.textContent = 'Request created. Send $' + Number(creditAmount.value).toFixed(2) + ' via OMT Pay to 81056987; credits are added after confirmation.'; status.hidden = false;
-    } catch (e) { err.textContent = e.message; err.hidden = false; }
+  const creditReview = document.getElementById('creditReview');
+  const creditConfirmed = document.getElementById('creditTransferConfirmed');
+  const creditSubmit = document.getElementById('creditRequest');
+  const creditError = document.getElementById('creditErr');
+  let creditTransfer = null;
+  function resetCreditReview() {
+    creditTransfer = null;
+    creditReview.hidden = true;
+    creditConfirmed.checked = false;
+    creditSubmit.disabled = true;
+    creditError.hidden = true;
+  }
+  document.querySelectorAll('[name="credits-payment"], #creditAmount, #creditPhone, #creditPhoneConfirm').forEach(input => {
+    input.addEventListener('input', resetCreditReview);
   });
+  creditConfirmed.onchange = () => { creditSubmit.disabled = !creditConfirmed.checked; };
+  document.getElementById('creditMethodContinue').onclick = async () => {
+    resetCreditReview();
+    const paymentMethod = selectedMethod('credits');
+    const method = manualMethods[paymentMethod];
+    const amount = Number(creditAmount.value);
+    const phone = digits(document.getElementById('creditPhone').value);
+    const confirmPhone = digits(document.getElementById('creditPhoneConfirm').value);
+    let error = '';
+    if (!method) error = 'Payment details could not load. Refresh before sending money.';
+    else if (!creditAmount.validity.valid || amount < 2 || amount > 200) error = 'Enter an amount from $2 to $200.';
+    else if (phone.length < 7 || phone.length > 15 || phone !== confirmPhone) error = 'Enter and confirm the same valid sender wallet number.';
+    if (error) {
+      creditError.textContent = error;
+      creditError.hidden = false;
+      return;
+    }
+    if (!(await ensureLoggedIn({ redirect: false }))) { redirectToLogin(false); return; }
+    if (paymentMethod !== selectedMethod('credits') || amount !== Number(creditAmount.value) ||
+        phone !== digits(document.getElementById('creditPhone').value) ||
+        confirmPhone !== digits(document.getElementById('creditPhoneConfirm').value)) return;
+    try {
+      if (await hasPendingPayment('credits')) {
+        throw new Error('A top-up is already waiting for review. Check My Plan before sending another transfer.');
+      }
+    } catch (error) {
+      creditError.textContent = error.message;
+      creditError.hidden = false;
+      return;
+    }
+    if (paymentMethod !== selectedMethod('credits') || amount !== Number(creditAmount.value) ||
+        phone !== digits(document.getElementById('creditPhone').value) ||
+        confirmPhone !== digits(document.getElementById('creditPhoneConfirm').value)) return;
+    creditTransfer = { paymentMethod, amount, phone };
+    document.getElementById('creditTransferSummary').textContent =
+      'Send $' + amount.toFixed(2) + ' USD via ' + method.label + ' to ' + method.destination + ' from ' + phone + '.';
+    document.getElementById('creditStatus').hidden = true;
+    creditReview.hidden = false;
+    creditConfirmed.focus();
+  };
+  creditSubmit.onclick = async () => {
+    if (!creditTransfer || !creditConfirmed.checked) return;
+    creditSubmit.disabled = true;
+    const transfer = creditTransfer;
+    const creditInputs = document.querySelectorAll('[name="credits-payment"]:enabled, #creditAmount, #creditPhone, #creditPhoneConfirm, #creditMethodContinue, #creditTransferConfirmed');
+    creditInputs.forEach(input => { input.disabled = true; });
+    creditError.hidden = true;
+    try {
+      const res = await fetch('/api/credits/request', {
+        method: 'POST', credentials: 'include',
+        headers: { 'Content-Type': 'application/json', 'X-Client-Id': ensureClientId() },
+        body: JSON.stringify(transfer)
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error || 'Could not submit your transfer for review.');
+      resetCreditReview();
+      const status = document.getElementById('creditStatus');
+      status.textContent = 'Top-up submitted. Track it on My Plan while we review your transfer.';
+      status.hidden = false;
+    } catch (error) {
+      creditError.textContent = error.message;
+      creditError.hidden = false;
+      creditSubmit.disabled = false;
+    } finally {
+      creditInputs.forEach(input => { input.disabled = false; });
+    }
+  };
 
   function redirectToLogin(continuePurchase) {
     let destination = '/upgrade';
@@ -908,6 +1120,7 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
     }
   }
 
+  loadPaymentMethods();
   ensureClientId();
   const upgradeParams = new URLSearchParams(window.location.search);
   if (upgradeParams.get('billing') === 'yearly') billingPeriod = 'yearly';

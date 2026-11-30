@@ -235,7 +235,7 @@
       <a class="btn primary" href="/upgrade">Upgrade / renew</a>
       <a class="btn ghost" href="/">Back to chat</a>
     </div>
-    <p class="note">Status updates after we review your OMT transfer (usually 1–2 working days). Refresh this page to check again.</p>
+    <p class="note">Status updates after we review your wallet transfer (usually 1–2 working days). Refresh this page to check again.</p>
   </div>
 </main>
 
@@ -294,7 +294,7 @@
         '<div class="req-grid">' +
           '<div><span class="k">Submitted</span> ' + fmtDate(r.createdAt) + '</div>' +
           '<div><span class="k">Decided</span> ' + fmtDate(r.decidedAt) + '</div>' +
-          '<div><span class="k">OMT from</span> ' + (r.phoneMasked || '—') + '</div>' +
+          '<div><span class="k">' + (r.paymentMethod === 'whish' ? 'Whish Money' : 'OMT Pay') + ' from</span> ' + (r.phoneMasked || '—') + '</div>' +
           '<div><span class="k">Request id</span> ' + (r.id || '—') + '</div>' +
           extra +
         '</div>' +

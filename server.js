@@ -3469,11 +3469,33 @@ app.get('/api/feature-usage', async (req, res) => {
     sendFreshJson(res, { ok: true, usage });
 });
 
+// Enable Whish only for a wallet that Whish has confirmed may receive manual sales.
+const manualWhishWallet = String(process.env.WHISH_MANUAL_WALLET || '').trim();
+const manualPaymentMethods = {
+    omt: { label: 'OMT Pay', destination: OMT_DESTINATION },
+    ...(/^[0-9]{8}$/.test(manualWhishWallet)
+        ? { whish: { label: 'Whish Money', destination: manualWhishWallet } }
+        : {})
+};
+
+app.get('/api/manual-payment-methods', (req, res) => {
+    sendFreshJson(res, { methods: manualPaymentMethods });
+});
+
+function resolveManualPaymentMethod(body, res) {
+    const method = body.paymentMethod === undefined ? 'omt' : body.paymentMethod;
+    if (typeof method === 'string' && Object.hasOwn(manualPaymentMethods, method)) return method;
+    res.status(400).json({ ok: false, error: 'Choose an available payment method.' });
+    return null;
+}
+
 app.post('/api/credits/request', (req, res) => {
     const user = auth && auth.readUserFromReq(req);
     if (!user || !user.id) return res.status(401).json({ ok: false, error: 'Log in before buying credits.', loginUrl: '/login?next=%2Fupgrade' });
     const body = req.body || {};
-    const result = plansStore.createCreditRequest({ deviceId: getClientId(req), userId: user.id, email: user.email, phone: body.phone, amount: body.amount, ip: clientIp(req) });
+    const paymentMethod = resolveManualPaymentMethod(body, res);
+    if (!paymentMethod) return;
+    const result = plansStore.createCreditRequest({ paymentMethod, deviceId: getClientId(req), userId: user.id, email: user.email, phone: body.phone, amount: body.amount, ip: clientIp(req) });
     return res.status(result.ok ? 200 : 400).json(result);
 });
 
@@ -3645,7 +3667,10 @@ app.post('/api/upgrade/request', async (req, res) => {
     const ownerKey = plansStore.accountOwnerKey(sessionUser.id);
     const currentPlan = (plansStore.getEffectivePlan(ownerKey).plan || 'free');
     const ip = clientIp(req);
+    const paymentMethod = resolveManualPaymentMethod(body, res);
+    if (!paymentMethod) return;
     const result = plansStore.createPaymentRequest({
+        paymentMethod,
         deviceId,
         plan: body.plan,
         billingPeriod: body.billingPeriod,
@@ -3683,7 +3708,8 @@ app.post('/api/upgrade/request', async (req, res) => {
             status: result.payment.status,
             createdAt: result.payment.createdAt,
             email: result.payment.email,
-            destination: OMT_DESTINATION
+            paymentMethod: result.payment.paymentMethod || 'omt',
+            destination: manualPaymentMethods[result.payment.paymentMethod || 'omt']?.destination || null
         },
         message: result.message || 'Payment request created. Status: Waiting.'
     });

@@ -464,6 +464,11 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
   .comparison th,.comparison td{text-align:start;padding:12px;border-block-end:1px solid var(--border);vertical-align:top}
   .comparison thead th{background:rgba(184,138,33,.09)}
   .transfer-check{margin-block:16px}
+  .recipient-value{display:inline-flex;flex-wrap:wrap;align-items:center;gap:8px}
+  .copy-recipient{font:inherit;font-size:.8rem;font-weight:700;color:var(--text);background:transparent;border:1px solid var(--border);border-radius:8px;padding:4px 9px;cursor:pointer}
+  .transfer-help{margin-block:12px;color:var(--muted);font-size:.9rem}
+  .transfer-help summary{cursor:pointer;font-weight:700}
+  .transfer-help p{margin:8px 0 0}
 </style>
 </head>
 <body class="gsa-polished gsa-site-page gsa-upgrade">
@@ -540,12 +545,16 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
       </div>
       <button type="button" class="btn ghost" id="creditMethodContinue">Review transfer</button>
       <div class="pay-box" id="creditReview" hidden>
-        <p id="creditTransferSummary"></p>
+        <div class="pay-row"><span class="k">Wallet app</span><span class="v" id="creditWallet"></span></div>
+        <div class="pay-row"><span class="k">Exact amount</span><span class="v amt" id="creditTotal"></span></div>
+        <div class="pay-row"><span class="k">Send to</span><span class="recipient-value"><bdi class="v" id="creditRecipient"></bdi><button class="copy-recipient" type="button" data-copy-recipient="creditRecipient">Copy number</button></span></div>
+        <div class="pay-row"><span class="k">Sender wallet</span><bdi class="v" id="creditSender"></bdi></div>
         <ol class="pay-steps">
-          <li>Open the wallet app named above and select a wallet-to-wallet transfer.</li>
-          <li>Check the recipient number, select USD, and pay the exact amount from the sender wallet above.</li>
-          <li>Wait for confirmation in the wallet app and save the receipt for your records.</li>
+          <li>In the wallet app, choose a wallet-to-wallet transfer and check the recipient number.</li>
+          <li>Send the exact USD amount from the sender number shown above.</li>
+          <li>Wait for a successful transfer, then submit it here for review.</li>
         </ol>
+        <details class="transfer-help"><summary>What if the transfer is pending or incorrect?</summary><p>Save the receipt and check your wallet history before trying again. If the amount or recipient is wrong, <a href="/contact">contact support</a> before sending another payment.</p></details>
         <label class="check"><input type="checkbox" id="creditTransferConfirmed"><span>I checked the recipient, sender and USD amount, and my wallet shows a successful transfer.</span></label>
         <button class="btn primary" type="button" id="creditRequest" disabled>Submit top-up for review</button>
       </div>
@@ -609,15 +618,15 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
       <p class="lead">Transfer from your wallet app, then submit it here for manual review.</p>
       <div class="pay-box">
         <div class="pay-row"><span class="k">Amount</span><span class="v amt" id="payAmount">$0</span></div>
-        <div class="pay-row"><span class="k">Send to</span><span class="v" id="dest">—</span></div>
+        <div class="pay-row"><span class="k">Send to</span><span class="recipient-value"><bdi class="v" id="dest">—</bdi><button class="copy-recipient" type="button" data-copy-recipient="dest">Copy number</button></span></div>
         <div class="pay-row"><span class="k">Sender wallet</span><span class="v" id="fromPhone">—</span></div>
         <div class="pay-row"><span class="k">Plan</span><span class="v" id="payPlan">—</span></div>
         <ol class="pay-steps">
-          <li>Open <strong data-wallet-label>OMT Pay</strong> and start a wallet-to-wallet transfer.</li>
-          <li>Check the recipient number in your wallet against the number above.</li>
-          <li>Select <strong>USD</strong> and send the exact amount from the sender wallet shown above.</li>
-          <li>Wait for a successful transfer and save the receipt for your records.</li>
+          <li>Open <strong data-wallet-label>OMT Pay</strong>, choose a wallet-to-wallet transfer, and check the recipient number.</li>
+          <li>Send the exact <strong>USD</strong> amount from the sender number shown above.</li>
+          <li>Wait for a successful transfer, then submit it here for review.</li>
         </ol>
+        <details class="transfer-help"><summary>What if the transfer is pending or incorrect?</summary><p>Save the receipt and check your wallet history before trying again. If the amount or recipient is wrong, <a href="/contact">contact support</a> before sending another payment.</p></details>
       </div>
       <label class="check transfer-check"><input type="checkbox" id="transferConfirmed"><span>I checked the recipient, sender and USD amount, and my wallet shows a successful transfer.</span></label>
       <p class="hint">Already sent a transfer? Check <a href="/my-plan">My Plan</a> before paying again.</p>
@@ -938,7 +947,7 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
     err.hidden = true;
     document.getElementById('acceptPolicies').checked = false;
     document.getElementById('toStep3').disabled = true;
-    document.getElementById('payAmount').textContent = '$' + priceFor(selected);
+    document.getElementById('payAmount').textContent = '$' + priceFor(selected).toFixed(2) + ' USD';
     document.getElementById('fromPhone').textContent = a;
     document.getElementById('payPlan').textContent = selected.label + ' · $' + priceFor(selected) + (billingPeriod === 'yearly' ? ' / year (12 months)' : ' / 30 days');
     showStep(3);
@@ -1039,8 +1048,10 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
         phone !== digits(document.getElementById('creditPhone').value) ||
         confirmPhone !== digits(document.getElementById('creditPhoneConfirm').value)) return;
     creditTransfer = { paymentMethod, amount, phone };
-    document.getElementById('creditTransferSummary').textContent =
-      'Send $' + amount.toFixed(2) + ' USD via ' + method.label + ' to ' + method.destination + ' from ' + phone + '.';
+    document.getElementById('creditWallet').textContent = method.label;
+    document.getElementById('creditTotal').textContent = '$' + amount.toFixed(2) + ' USD';
+    document.getElementById('creditRecipient').textContent = method.destination;
+    document.getElementById('creditSender').textContent = phone;
     document.getElementById('creditStatus').hidden = true;
     creditReview.hidden = false;
     creditConfirmed.focus();
@@ -1119,6 +1130,21 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
       updateStackPreview();
     }
   }
+
+  document.querySelectorAll('[data-copy-recipient]').forEach(button => {
+    button.addEventListener('click', async () => {
+      const number = document.getElementById(button.dataset.copyRecipient);
+      try {
+        await navigator.clipboard.writeText(number.textContent.trim());
+        button.textContent = 'Copied';
+      } catch (_) {
+        const selection = window.getSelection();
+        selection.selectAllChildren(number);
+        button.textContent = 'Number selected';
+      }
+      setTimeout(() => { button.textContent = 'Copy number'; }, 1800);
+    });
+  });
 
   loadPaymentMethods();
   ensureClientId();

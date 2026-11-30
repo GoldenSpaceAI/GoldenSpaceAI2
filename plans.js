@@ -2177,23 +2177,23 @@ function createPlansStore(dataDir, options = {}) {
         };
     }
 
-        function createCreditRequest({ deviceId, phone, email, userId, ip, amount } = {}) {
+    function createCreditRequest({ deviceId, phone, email, userId, ip, amount, paymentMethod = 'omt' } = {}) {
         const value = Math.round(Number(amount) * 100) / 100;
         if (!Number.isFinite(value) || value < 2 || value > 200) return { ok: false, error: 'Credit amount must be between $2 and $200.' };
         const normalized = normalizePhone(phone);
-        if (!isValidOmtPhone(normalized)) return { ok: false, error: 'Enter a valid OMT Pay wallet number.' };
+        if (!isValidOmtPhone(normalized)) return { ok: false, error: 'Enter a valid sender wallet number.' };
         const uid = userId != null ? String(userId) : '';
         const emailNorm = normalizeEmail(email);
         if (!uid || !emailNorm) return { ok: false, error: 'Log in with an account email before buying credits.' };
         const store = read();
         const ownerKey = accountOwnerKey(uid);
-        const payment = { id: 'credit_' + Date.now().toString(36) + '_' + crypto.randomBytes(3).toString('hex'), kind: 'credits', amount: value, creditAmount: value, plan: 'credits', phone: normalized, deviceId: deviceId || null, userId: uid, email: emailNorm, status: 'waiting', createdAt: new Date().toISOString(), decidedAt: null, ip: typeof ip === 'string' ? ip.trim().slice(0, 64) : null, ownerKey };
+        const payment = { id: 'credit_' + Date.now().toString(36) + '_' + crypto.randomBytes(3).toString('hex'), kind: 'credits', paymentMethod, amount: value, creditAmount: value, plan: 'credits', phone: normalized, deviceId: deviceId || null, userId: uid, email: emailNorm, status: 'waiting', createdAt: new Date().toISOString(), decidedAt: null, ip: typeof ip === 'string' ? ip.trim().slice(0, 64) : null, ownerKey };
         store.payments.unshift(payment); save(); flushSync();
         const each = roundUsd(value / 4);
         return { ok: true, payment, split: { chatUsd: each, studioUsd: each, mediaUsd: each, documentsUsd: each } };
     }
 
-    function createPaymentRequest({ deviceId, plan, billingPeriod, phone, email, userId, ip, currentPlan } = {}) {
+    function createPaymentRequest({ deviceId, plan, billingPeriod, phone, email, userId, ip, currentPlan, paymentMethod = 'omt' } = {}) {
         const planId = String(plan || '').toLowerCase();
         const def = PLAN_DEFS[planId];
         if (!def || planId === 'free') {
@@ -2203,7 +2203,7 @@ function createPlansStore(dataDir, options = {}) {
         const amount = billing === 'yearly' ? YEARLY_PRICES[planId] : def.priceUsd;
         const normalized = normalizePhone(phone);
         if (!isValidOmtPhone(normalized)) {
-            return { ok: false, error: 'Enter a valid OMT Pay wallet number.' };
+            return { ok: false, error: 'Enter a valid sender wallet number.' };
         }
         const uid = userId != null ? String(userId) : '';
         // Logged-in upgrades are account-scoped; guests (if allowed) stay device-local.
@@ -2231,6 +2231,9 @@ function createPlansStore(dataDir, options = {}) {
             return p.deviceId === deviceId;
         });
         if (existingWaiting) {
+            if ((existingWaiting.paymentMethod || 'omt') !== paymentMethod) {
+                return { ok: false, error: 'This plan already has a request waiting for review. Check My Plan before sending another payment.' };
+            }
             let emailAttached = false;
             let userAttached = false;
             if (emailNorm && !existingWaiting.email) {
@@ -2261,6 +2264,7 @@ function createPlansStore(dataDir, options = {}) {
         const payment = {
             id: 'pay_' + Date.now().toString(36) + '_' + crypto.randomBytes(3).toString('hex'),
             phone: normalized,
+            paymentMethod,
             plan: planId,
             amount,
             billingPeriod: billing,
@@ -2301,6 +2305,7 @@ function createPlansStore(dataDir, options = {}) {
             declineReason: p.declineReason || null,
             startsAt: p.startsAt || null,
             endsAt: p.endsAt || null,
+            paymentMethod: p.paymentMethod || 'omt',
             phoneMasked: maskPhone(p.phone)
         };
     }
@@ -2430,6 +2435,7 @@ function createPlansStore(dataDir, options = {}) {
         return {
             id: p.id,
             phone: p.phone || null,
+            paymentMethod: p.paymentMethod || 'omt',
             email: p.email || null,
             plan: p.plan,
             requestedPlan: p.plan,

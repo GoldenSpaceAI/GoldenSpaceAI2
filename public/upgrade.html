@@ -574,7 +574,7 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
       <p class="lead">Confirm the policies before sending your transfer.</p>
       <label class="check">
         <input type="checkbox" id="acceptPolicies">
-        <span>I agree to the <a href="/terms" target="_blank" rel="noopener">Terms of Service</a>, <a href="/privacy" target="_blank" rel="noopener">Privacy Policy</a>, and <a href="/refund" target="_blank" rel="noopener">Refund Policy</a>. I will send the <strong>exact</strong> plan amount in USD from the sender wallet I entered to the recipient shown in the next step. Wrong amounts are refunded minus fees. My plan starts 1–2 working days after confirmation. Plans do not auto-renew.</span>
+        <span>I agree to the <a href="/terms" target="_blank" rel="noopener">Terms of Service</a>, <a href="/privacy" target="_blank" rel="noopener">Privacy Policy</a>, and <a href="/refund" target="_blank" rel="noopener">Refund Policy</a>. I will send the <strong>exact</strong> plan amount in USD from the sender wallet I entered to the recipient shown in the next step. Wrong amounts are refunded minus fees. Review takes 1–24 hours after submission. My plan starts once the transfer is approved. Plans do not auto-renew.</span>
       </label>
       <div class="actions">
         <button class="btn ghost" type="button" onclick="showStep(2)">Back</button>
@@ -630,13 +630,13 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
       </div>
       <label class="check transfer-check"><input type="checkbox" id="transferConfirmed"><span>I checked the recipient, sender and USD amount, and my wallet shows a successful transfer.</span></label>
       <p class="hint">Already sent a transfer? Check <a href="/my-plan">My Plan</a> before paying again.</p>
-      <p class="hint">We confirm matching transfers within 1–2 working days. You can keep using Free until then.</p>
+      <p class="hint">Payment review takes 1–24 hours after submission. You can keep using Free until then.</p>
       <div class="actions">
         <button class="btn ghost" type="button" onclick="showStep(3)">Back</button>
         <button class="btn primary" id="amountSent" disabled>Submit payment for review</button>
       </div>
       <p class="err" id="submitErr" hidden></p>
-      <div class="status" id="waitingStatus" hidden>Status: <strong>Waiting</strong> — we will confirm within 1–2 working days. Track it anytime on <a href="/my-plan" style="color:var(--gold)">My Plan</a>. You can close this page and keep chatting on Free until then.</div>
+      <div class="status" id="waitingStatus" hidden>Status: <strong>Waiting</strong> — review takes 1–24 hours. Track it anytime on <a href="/my-plan" style="color:var(--gold)">My Plan</a>. You can close this page and keep chatting on Free until then.</div>
     </div>
   </section>
 </main>
@@ -821,7 +821,6 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
       document.getElementById('step' + i).classList.toggle('active', i === n);
     }
     updateRail(n);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
   }
   window.showStep = showStep;
 
@@ -1073,7 +1072,7 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
       if (!res.ok || !data.ok) throw new Error(data.error || 'Could not submit your transfer for review.');
       resetCreditReview();
       const status = document.getElementById('creditStatus');
-      status.textContent = 'Top-up submitted. Track it on My Plan while we review your transfer.';
+      status.textContent = 'Top-up submitted. Review takes 1–24 hours. Track it on My Plan.';
       status.hidden = false;
     } catch (error) {
       creditError.textContent = error.message;

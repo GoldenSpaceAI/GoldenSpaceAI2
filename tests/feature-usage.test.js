@@ -21,3 +21,21 @@ test('declined credits cannot be approved',()=>{
  const p=s.createCreditRequest({userId:'x',email:'x@example.com',deviceId:'device',phone:'81000000',amount:2}).payment;
  s.declinePayment(p.id,{reason:'No payment'});assert.equal(s.approvePayment(p.id).ok,false);assert.equal(s.getCredits('u_x').totalUsd,0);
 });
+
+test('manual payment method survives storage and appears in account and admin history', () => {
+ const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gsa-manual-payment-test-'));
+ const store = createPlansStore(dir);
+ const account = { userId: 'wallet-user', email: 'wallet@example.com', phone: '81000000' };
+ const subscription = store.createPaymentRequest({ ...account, plan: 'plus', paymentMethod: 'whish' });
+ const topUp = store.createCreditRequest({ ...account, amount: 2, paymentMethod: 'whish' });
+ assert.equal(subscription.ok, true);
+ assert.equal(topUp.ok, true);
+ assert.equal(store.createPaymentRequest({ ...account, plan: 'plus' }).ok, false);
+ const reloaded = createPlansStore(dir);
+ assert.deepEqual(reloaded.getMyPlan('u_wallet-user', account).requests.map(payment => payment.paymentMethod), ['whish', 'whish']);
+ assert.deepEqual(reloaded.listPaymentsAdmin().map(payment => payment.paymentMethod), ['whish', 'whish']);
+ assert.equal(reloaded.getEffectivePlan('u_wallet-user').plan, 'free');
+ assert.equal(reloaded.getCredits('u_wallet-user').totalUsd, 0);
+ assert.equal(reloaded.approvePayment(topUp.payment.id).ok, true);
+ assert.equal(reloaded.getCredits('u_wallet-user').totalUsd, 2);
+});

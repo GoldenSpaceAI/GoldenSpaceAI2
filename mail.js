@@ -179,13 +179,13 @@ async function sendPlanRequestReceivedEmail(payment) {
         (amount ? '\nAmount: ' + amount : '') +
         '\nStatus: Waiting for payment review\nSubmitted: ' + when +
         (requestId ? '\nRequest ID: ' + requestId : '') +
-        '\n\nOur team will review the ' + walletName + ' transfer and update your request. You can check its status at https://www.goldenoai.com/my-plan.' +
+        '\n\nOur team will review the ' + walletName + ' transfer within 1–24 hours of submission. You can check its status at https://www.goldenoai.com/my-plan.' +
         '\n\nSecurity: Never share your Request ID or request code. GoldenoAI staff will never ask you to send it in chat or on social media. If you did not make this request, ignore this email.' +
         '\n\nGoldenoAI Support';
     const html = renderBrandedEmail({
         preheader: 'Your plan request is in the review queue.',
         title: 'We received your request',
-        paragraphs: ['Hello,', 'We received your request for GoldenoAI ' + label + ' (' + term + '). Our team will review the ' + walletName + ' transfer and update its status.'],
+        paragraphs: ['Hello,', 'We received your request for GoldenoAI ' + label + ' (' + term + '). Our team will review the ' + walletName + ' transfer within 1–24 hours of submission.'],
         status: { label: 'Payment review pending', tone: 'warning' },
         details: [detail('Plan', label), detail('Term', term), detail('Amount', amount), detail('Submitted', when), detail('Request ID', requestId, 'code')],
         notice: { title: 'Keep your request code private', body: 'Never share your Request ID with anyone. GoldenoAI staff will never ask you to send it in chat or on social media. If you did not make this request, you can ignore this email.' },

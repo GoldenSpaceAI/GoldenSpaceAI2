@@ -5924,12 +5924,13 @@ textarea.writing-body { resize:none; border:0; background:transparent; color:inh
             loadChats();
             loadGlobalInstructions();
             await handleAuthQueryFlags();
+            // Plan and project requests do not depend on the chat history.
+            void loadPlanStatus();
+            const projectsReady = loadProjects();
             if (isLoggedIn()) {
-                // Always re-pull account chats so device B sees device A history.
                 await hydrateAccountChatsFromServer({ adoptGuest: false });
                 clearGuestChatSession();
             }
-            await loadProjects();
             if (Object.keys(chats).length === 0) createNewChat();
             else {
                 if (!currentChatId || !chats[currentChatId]) currentChatId = newestChatId();
@@ -5947,7 +5948,7 @@ textarea.writing-body { resize:none; border:0; background:transparent; color:inh
             bindMessagesScroll();
             stickToBottom = true;
             updateJumpLatestBtn();
-            loadPlanStatus();
+            void projectsReady;
             refreshPushStatus();
             document.addEventListener('visibilitychange', function() {
                 if (document.visibilityState === 'visible') loadPlanStatus();

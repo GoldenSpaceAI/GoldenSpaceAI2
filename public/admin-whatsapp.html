@@ -381,6 +381,17 @@
 <script src="/theme.js" defer></script>
   <link rel="stylesheet" href="/polish.css?v=1">
   <link rel="stylesheet" href="/product.css?v=20261123-2">
+<style>
+.whatsapp-workspace {max-width:840px;margin:24px auto}
+.whatsapp-workspace .hero {margin-bottom:20px}
+.whatsapp-workspace form {display:grid;gap:18px}
+.whatsapp-fields {display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.whatsapp-workspace label {display:block;margin-bottom:6px;font-weight:650}
+.whatsapp-workspace input,.whatsapp-workspace select {width:100%}
+.whatsapp-footer {display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding-top:14px;border-top:1px solid var(--border,#ccc)}
+#activationStatus {margin:0;overflow-wrap:anywhere}
+@media(max-width:560px){.whatsapp-fields{grid-template-columns:1fr}.whatsapp-footer .btn{width:100%}}
+</style>
 </head>
 <body class="gsa-polished gsa-site-page gsa-admin">
 <header class="topnav">
@@ -409,17 +420,19 @@
   </section>
 
   <section id="app" style="display:none">
-    <div class="card login-card">
+    <div class="card whatsapp-workspace">
       <div class="hero"><h1>WhatsApp payments</h1><p>Activate a subscription after you confirm the payment in WhatsApp.</p></div>
       <form id="activateForm">
-        <label for="customerEmail">GoldenoAI account email</label>
-        <input id="customerEmail" type="email" maxlength="254" required>
+        <div><label for="customerEmail">GoldenoAI account email</label>
+        <input id="customerEmail" type="email" maxlength="254" placeholder="customer@example.com" required></div>
+        <div class="whatsapp-fields"><div>
         <label for="customerPlan">Plan</label>
         <select id="customerPlan" required><option value="">Select a plan</option><option value="plus">Plus</option><option value="pro">Pro</option><option value="max">Max</option></select>
-        <label for="customerPeriod">Billing period</label>
+        </div><div><label for="customerPeriod">Billing period</label>
         <select id="customerPeriod" required><option value="">Select a billing period</option><option value="monthly">Monthly</option><option value="yearly">Yearly</option></select>
-        <div style="margin-top:12px"><button class="btn primary" type="submit">Upgrade account</button></div>
-        <p id="activationStatus" role="status"></p>
+        </div></div>
+        <div class="whatsapp-footer"><button class="btn primary" type="submit">Upgrade account</button>
+        <p id="activationStatus" role="status"></p></div>
       </form>
     </div>
   </section>

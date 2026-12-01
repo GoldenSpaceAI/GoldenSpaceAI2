@@ -42,6 +42,7 @@ const {
 
 const { searchStudioWeb } = require('./studioWeb');
 const app = express();
+app.disable('x-powered-by');
 // Render / reverse proxies set X-Forwarded-For
 app.set('trust proxy', 1);
 
@@ -49,6 +50,9 @@ app.set('trust proxy', 1);
 app.use((req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+    if (['/', '/index.html', '/chat', '/live', '/live.html'].includes(req.path)) {
+        res.setHeader('Content-Security-Policy', "frame-ancestors 'self'; object-src 'none'; base-uri 'self'");
+    }
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.setHeader('Permissions-Policy', 'camera=(), geolocation=(), payment=(self), usb=()');
     if (req.secure || req.headers['x-forwarded-proto'] === 'https') {

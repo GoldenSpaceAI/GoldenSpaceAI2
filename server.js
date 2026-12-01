@@ -313,9 +313,15 @@ if (process.env.DEEPSEEK_API_KEY) {
 
 // Recent raw turns sent to the model (summary + account memory cover older context).
 const HISTORY_WINDOW = RECENT_WINDOW;
-const CONFIGURED_DEEPSEEK_FAST_MODEL = String(process.env.DEEPSEEK_FAST_MODEL || 'deepseek-chat').trim();
-const DEEPSEEK_FAST_MODEL = CONFIGURED_DEEPSEEK_FAST_MODEL.toLowerCase() === 'deepseek-flash'
-    ? 'deepseek-chat'
+const CONFIGURED_DEEPSEEK_FAST_MODEL = String(process.env.DEEPSEEK_FAST_MODEL || 'deepseek-flash').trim().toLowerCase();
+const LEGACY_DEEPSEEK_MODELS = new Set([
+    'deepseek-chat',
+    'deepseek-reasoner',
+    'deepseek-v4-flash',
+    'deepseek-v4-flash-vision-exp'
+]);
+const DEEPSEEK_FAST_MODEL = LEGACY_DEEPSEEK_MODELS.has(CONFIGURED_DEEPSEEK_FAST_MODEL)
+    ? 'deepseek-flash'
     : CONFIGURED_DEEPSEEK_FAST_MODEL;
 const GROK_FAST_MODEL = 'grok-4.3';
 

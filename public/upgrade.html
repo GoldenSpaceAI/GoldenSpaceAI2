@@ -822,7 +822,19 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
     });
   }
 
+  let whatsappAccountEmail = '';
+  function updateWhatsAppPayment() {
+    const link = document.getElementById('whatsappPayment');
+    if (!link || !selected) return;
+    const period = billingPeriod === 'yearly' ? 'Yearly' : 'Monthly';
+    const message = 'Hello, please help me purchase my GoldenoAI subscription.\n\n' +
+      'GoldenoAI account email: ' + (whatsappAccountEmail || '[enter your email]') +
+      '\nSelected plan: ' + selected.label + ' (' + period + ')';
+    link.href = 'https://wa.me/96176806962?text=' + encodeURIComponent(message);
+  }
+
   function showStep(n) {
+    if (n === 5) updateWhatsAppPayment();
     for (let i = 1; i <= 5; i++) {
       document.getElementById('step' + i).classList.toggle('active', i === n);
     }
@@ -1102,10 +1114,8 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
       const res = await fetch('/api/auth/status', { credentials: 'include', cache: 'no-store' });
       const data = await res.json();
       if (data && data.user && data.user.id) {
-        const whatsappPayment = document.getElementById('whatsappPayment');
-        if (whatsappPayment && data.user.email) {
-          whatsappPayment.href = "https://wa.me/96176806962?text=" + encodeURIComponent("Hello, please help me purchase my GoldenoAI subscription.\n\nGoldenoAI account email: " + data.user.email);
-        }
+        whatsappAccountEmail = data.user.email || '';
+        updateWhatsAppPayment();
         const hint = document.getElementById('accountEmailHint');
         if (hint && data.user.email) {
           hint.textContent = 'Status emails go to your account: ' + data.user.email;

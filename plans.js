@@ -2476,6 +2476,32 @@ function createPlansStore(dataDir, options = {}) {
         return read().payments.find(p => p.id === id) || null;
     }
 
+    function activateWhatsAppPlan({ userId, email, plan, billingPeriod, requestId }) {
+        const id = 'wa_' + requestId;
+        const store = read();
+        const existing = store.payments.find(payment => payment.id === id);
+        if (existing) {
+            if (String(existing.userId) !== String(userId) || existing.plan !== plan || existing.billingPeriod !== billingPeriod) {
+                return { ok: false, error: 'This request was already used for another purchase.' };
+            }
+            return approvePayment(id);
+        }
+        const currentPlan = getEffectivePlan(accountOwnerKey(userId)).plan || 'free';
+        if (PLAN_RANK[currentPlan] > PLAN_RANK[plan]) {
+            return { ok: false, error: 'This account already has a higher plan.' };
+        }
+        const payment = {
+            id, userId: String(userId), email, plan, billingPeriod, currentPlan,
+            phone: null, paymentMethod: 'whatsapp',
+            amount: billingPeriod === 'yearly' ? YEARLY_PRICES[plan] : PLAN_DEFS[plan].priceUsd,
+            status: 'waiting', createdAt: new Date().toISOString()
+        };
+        store.payments.unshift(payment);
+        const result = approvePayment(id);
+        if (!result.ok) store.payments = store.payments.filter(item => item.id !== id);
+        return result;
+    }
+
     function approvePayment(id) {
         const store = read();
         const payment = store.payments.find(p => p.id === id);
@@ -2521,7 +2547,7 @@ function createPlansStore(dataDir, options = {}) {
         }
 
         // One OMT number = one active paid plan: clear previous holder if any
-        const prevOwner = store.phoneIndex[phone];
+        const prevOwner = phone ? store.phoneIndex[phone] : null;
         if (prevOwner && prevOwner !== ownerKey) {
             store.subscriptions[prevOwner] = {
                 plan: 'free',
@@ -2588,7 +2614,7 @@ function createPlansStore(dataDir, options = {}) {
             u.fastHalved = false;
             store.usage[ownerKey] = u;
         }
-        store.phoneIndex[phone] = ownerKey;
+        if (phone) store.phoneIndex[phone] = ownerKey;
 
         payment.status = 'approved';
         payment.decidedAt = new Date().toISOString();
@@ -2925,6 +2951,7 @@ function createPlansStore(dataDir, options = {}) {
         recordFeatureUsage,
         createCreditRequest,
         approvePayment,
+        activateWhatsAppPlan,
         declinePayment,
         getPauseState,
         isPaused,

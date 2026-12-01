@@ -187,6 +187,7 @@ const PAUSE_ASSET_EXEMPT = new Set([
 function isPauseExemptPath(pathname) {
     const p = String(pathname || '');
     if (p === '/admin-page' || p === '/admin-page.html') return true;
+    if (p === '/admin-whatsapp' || p === '/admin-whatsapp.html') return true;
     if (p === '/admin-users' || p === '/admin-users.html') return true;
     if (p === '/admin-income' || p === '/admin-income.html') return true;
     if (p.startsWith('/api/admin/')) return true;
@@ -4125,6 +4126,33 @@ app.post('/api/admin/pause', async (req, res) => {
     res.json({ ok: true, ...state });
 });
 
+app.get('/api/admin/whatsapp-payments', (req, res) => {
+    if (requireAdmin(req, res)) res.json({ ok: true });
+});
+app.post('/api/admin/whatsapp-payments', async (req, res) => {
+    if (!requireAdmin(req, res)) return;
+    const { email, plan, billingPeriod, requestId } = req.body || {};
+    const address = typeof email === 'string' ? email.trim().toLowerCase() : '';
+    if (address.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address) ||
+        !['plus', 'pro', 'max'].includes(plan) || !['monthly', 'yearly'].includes(billingPeriod) ||
+        typeof requestId !== 'string' || !/^[a-f0-9-]{36}$/.test(requestId)) {
+        return res.status(400).json({ error: 'Enter an exact account email and select a paid plan and billing period.' });
+    }
+    try {
+        const { rows } = await auth.getPool().query('SELECT id::text AS id, email FROM users WHERE lower(email) = $1 LIMIT 2', [address]);
+        if (!rows.length) return res.status(404).json({ error: 'No GoldenoAI account matches that email.' });
+        if (rows.length !== 1) return res.status(409).json({ error: 'More than one account matches. Resolve the duplicate before upgrading.' });
+        const user = rows[0];
+        const result = plansStore.activateWhatsAppPlan({ userId: user.id, email: user.email, plan, billingPeriod, requestId });
+        if (!result.ok) return res.status(409).json({ error: result.error });
+        await plansStore.flushAsync();
+        res.json({ ok: true, email: user.email, plan: result.payment.effectivePlan, already: !!result.already });
+    } catch (error) {
+        console.error('WhatsApp plan activation:', error.code || error.name);
+        res.status(503).json({ error: 'Could not confirm activation. Retry this same request.' });
+    }
+});
+
 app.get('/api/admin/users', async (req, res) => {
     if (!requireAdmin(req, res)) return;
     let accounts = [];
@@ -4255,6 +4283,10 @@ app.get('/admin-page.html', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'admin-page.html'));
 });
 
+app.get(['/admin-whatsapp', '/admin-whatsapp.html'], (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    res.sendFile(path.join(__dirname, 'public', 'admin-whatsapp.html'));
+});
 app.get('/admin-users', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'admin-users.html'));
 });

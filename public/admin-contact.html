@@ -35,8 +35,8 @@
   <main class="shell">
     <section id="loginCard" class="login">
       <div class="brand"><div class="mark">G</div><div><h1>Contact inbox</h1><div class="sub">GoldenoAI administration</div></div></div>
-      <p class="sub">Enter your admin passkey and security PIN.</p>
-      <form id="loginForm"><input id="passkey" type="password" autocomplete="current-password" placeholder="Admin passkey" required>
+      <p class="sub">Enter an approved admin email, your passkey, and the 4-digit security PIN.</p>
+      <form id="loginForm"><input id="adminEmail" type="email" autocomplete="username" placeholder="Approved admin email" required><input id="passkey" type="password" autocomplete="current-password" placeholder="Admin passkey" required>
       <label for="adminPin">4-digit security PIN</label><input type="password" id="adminPin" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" placeholder="Security PIN" required><button class="primary">Unlock inbox</button></form>
       <div id="loginError" class="error"></div>
     </section>
@@ -117,11 +117,12 @@ $('loginForm').addEventListener('submit', async event => {
     try {
         const response = await fetch('/api/admin/login', {
             method:'POST', headers:{'Content-Type':'application/json'},
-            body:JSON.stringify({passkey:$('passkey').value,pin:$('adminPin').value})
+            body:JSON.stringify({email:$('adminEmail').value,passkey:$('passkey').value,pin:$('adminPin').value})
         });
         const data = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(data.error || 'Could not unlock the inbox.');
         $('passkey').value = '';
+        $('adminEmail').value = '';
         await loadInbox();
     } catch (error) {
         $('loginError').textContent = error.message;

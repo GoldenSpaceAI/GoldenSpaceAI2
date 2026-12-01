@@ -304,9 +304,10 @@
   <section id="login" class="card login-card">
     <div class="hero" style="margin-bottom:14px;">
       <h1>Admin unlock</h1>
-      <p>Enter your admin passkey and security PIN to review upgrade requests.</p>
+      <p>Enter an approved admin email, your passkey, and the 4-digit security PIN.</p>
     </div>
     <form id="loginForm">
+      <input type="email" id="adminEmail" autocomplete="username" placeholder="Approved admin email" required>
       <input type="password" id="passkey" autocomplete="current-password" placeholder="Passkey" required>
       <label for="adminPin">4-digit security PIN</label><input type="password" id="adminPin" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" placeholder="Security PIN" required>
       <div style="margin-top:12px;">
@@ -537,11 +538,12 @@
     e.preventDefault();
     const err = document.getElementById('loginErr');
     err.hidden = true;
+    const email = document.getElementById('adminEmail').value;
     const passkey = document.getElementById('passkey').value;
     const { res, data } = await api('/api/admin/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ passkey, pin: document.getElementById('adminPin').value })
+      body: JSON.stringify({ email, passkey, pin: document.getElementById('adminPin').value })
     });
     document.getElementById('adminPin').value = '';
     if (!res.ok) {
@@ -550,6 +552,7 @@
       return;
     }
     document.getElementById('passkey').value = '';
+    document.getElementById('adminEmail').value = '';
     showApp(true);
     await Promise.all([loadPayments(), loadPause()]);
   });

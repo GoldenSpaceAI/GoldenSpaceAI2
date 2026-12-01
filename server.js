@@ -3585,11 +3585,13 @@ app.use('/api/admin', async (req, res, next) => {
         return res.status(401).json({ error: 'Unauthorized' });
     }
     try {
-        const { rowCount } = await (await adminPool()).query(
-            'SELECT 1 FROM admin_device_sessions WHERE device_key = $1 AND session_hash = $2 AND expires_at > NOW()',
+        const { rows } = await (await adminPool()).query(
+            'SELECT admin_email FROM admin_device_sessions WHERE device_key = $1 AND session_hash = $2 AND expires_at > NOW()',
             [adminDeviceKey(device), adminSessionHash(session)]
         );
-        if (!rowCount) return res.status(401).json({ error: 'Admin session expired. Unlock again.' });
+        if (!rows[0] || !adminAllowedEmails().has(String(rows[0].admin_email || '').trim().toLowerCase())) {
+            return res.status(401).json({ error: 'Admin session expired. Unlock again.' });
+        }
         req.adminVerified = true;
         return next();
     } catch (error) {
@@ -3722,8 +3724,18 @@ const ADMIN_SESSION_MS = 30 * 60 * 1000;
 const adminAttempts = new Map();
 let adminSchema;
 
+function adminAllowedEmails() {
+    const emails = new Set();
+    for (const [key, value] of Object.entries(process.env)) {
+        if (!/^ADMIN_EMAIL_\d+$/.test(key) || typeof value !== 'string') continue;
+        const email = value.trim().toLowerCase();
+        if (email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) emails.add(email);
+    }
+    return emails;
+}
+
 function adminConfigured() {
-    return !!ADMIN_PASSKEY && /^\d{4}$/.test(ADMIN_PIN) && ADMIN_PASSKEY !== ADMIN_PIN;
+    return !!ADMIN_PASSKEY && /^\d{4}$/.test(ADMIN_PIN) && ADMIN_PASSKEY !== ADMIN_PIN && adminAllowedEmails().size > 0;
 }
 
 function adminSecretMatches(input, expected) {
@@ -3763,8 +3775,10 @@ async function adminPool() {
     if (!pool) throw new Error('Admin session database unavailable');
     if (!adminSchema) {
         adminSchema = pool.query(
-            'CREATE TABLE IF NOT EXISTS admin_device_sessions (device_key TEXT PRIMARY KEY, session_hash TEXT NOT NULL, expires_at TIMESTAMPTZ NOT NULL)'
-        ).catch(error => { adminSchema = null; throw error; });
+            'CREATE TABLE IF NOT EXISTS admin_device_sessions (device_key TEXT PRIMARY KEY, session_hash TEXT NOT NULL, expires_at TIMESTAMPTZ NOT NULL, admin_email TEXT)'
+        ).then(() => pool.query(
+            'ALTER TABLE admin_device_sessions ADD COLUMN IF NOT EXISTS admin_email TEXT'
+        )).catch(error => { adminSchema = null; throw error; });
     }
     await adminSchema;
     return pool;
@@ -3776,6 +3790,7 @@ app.post('/api/admin/login', async (req, res) => {
         res.set('Retry-After', '900');
         return res.status(429).json({ error: 'Too many attempts. Try again later.' });
     }
+    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
     if (!adminSecretMatches(req.body?.passkey, ADMIN_PASSKEY)) {
         return res.status(401).json({ error: 'Invalid admin credentials.' });
     }
@@ -3792,6 +3807,9 @@ app.post('/api/admin/login', async (req, res) => {
         res.set('Retry-After', '900');
         return res.status(429).json({ error: 'Too many attempts. Try again later.' });
     }
+    if (!adminAllowedEmails().has(email)) {
+        return res.status(401).json({ error: 'Invalid admin credentials.' });
+    }
 
     const previousDevice = req.cookies?.[ADMIN_DEVICE_COOKIE];
     const device = adminTokenValid(previousDevice) ? previousDevice : crypto.randomBytes(32).toString('hex');
@@ -3801,16 +3819,10 @@ app.post('/api/admin/login', async (req, res) => {
         const db = await (await adminPool()).connect();
         try {
             await db.query('BEGIN');
-            await db.query('LOCK TABLE admin_device_sessions IN EXCLUSIVE MODE');
             await db.query('DELETE FROM admin_device_sessions WHERE expires_at <= NOW()');
-            const { rowCount } = await db.query('SELECT device_key FROM admin_device_sessions WHERE device_key <> $1', [key]);
-            if (rowCount >= 2) {
-                await db.query('ROLLBACK');
-                return res.status(409).json({ error: 'Two admin browsers are already active. Sign out on one or wait for its session to expire.' });
-            }
             await db.query(
-                'INSERT INTO admin_device_sessions (device_key, session_hash, expires_at) VALUES ($1, $2, $3) ON CONFLICT (device_key) DO UPDATE SET session_hash = EXCLUDED.session_hash, expires_at = EXCLUDED.expires_at',
-                [key, adminSessionHash(session), new Date(Date.now() + ADMIN_SESSION_MS)]
+                'INSERT INTO admin_device_sessions (device_key, session_hash, expires_at, admin_email) VALUES ($1, $2, $3, $4) ON CONFLICT (device_key) DO UPDATE SET session_hash = EXCLUDED.session_hash, expires_at = EXCLUDED.expires_at, admin_email = EXCLUDED.admin_email',
+                [key, adminSessionHash(session), new Date(Date.now() + ADMIN_SESSION_MS), email]
             );
             await db.query('COMMIT');
         } catch (error) {

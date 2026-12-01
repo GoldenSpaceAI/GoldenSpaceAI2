@@ -4353,7 +4353,9 @@ html:not(.light) .quiz-card{color:#f4f0e7}html.light .quiz-card{color:#201b12;ba
         .wave-path,.graph-path{fill:none;stroke:#d4af37;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
         .graph-path{stroke:#44c8b8;fill:none}
         .graph-card .graph-plot{overflow-x:auto;padding:6px 0}
-        .graph-card .graph-svg{min-width:560px;cursor:crosshair;touch-action:manipulation}
+        .graph-card .graph-svg{min-width:560px;cursor:crosshair;touch-action:none}
+        .graph-svg path:not(.inequality-shade):not(.graph-arrow),.graph-svg polyline,.graph-svg polygon{fill:none!important}
+        .graph-svg .inequality-shade{fill:rgba(68,188,174,.20)!important}
         .graph-card:has(.number-line-svg) .graph-svg{cursor:default}
         .graph-tick{font-size:11px;opacity:.68}
         .graph-points,.graph-legend{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
@@ -7993,11 +7995,16 @@ textarea.writing-body { resize:none; border:0; background:transparent; color:inh
                     }
                 }
                 if (!studyTurn && !isQuizReply && !isDocumentReply && String(finalText).trim()) {
-                    parsedVisualization = parseInteractiveVisualization(finalText);
-                    if (parsedVisualization) finalText = parsedVisualization.text || 'Here is an interactive visual to explore.';
-                    else if (lastUserForQuiz && isWaveSimulationRequest(lastUserForQuiz.content)) {
-                        parsedVisualization = createWaveSimulationFallback(lastUserForQuiz.content);
+                    if (lastUserForQuiz && isUserPlottedLineRequest(lastUserForQuiz.content)) {
+                        parsedVisualization = createUserPlottedLineFallback();
                         finalText = parsedVisualization.text;
+                    } else {
+                        parsedVisualization = parseInteractiveVisualization(finalText);
+                        if (parsedVisualization) finalText = parsedVisualization.text || 'Here is an interactive visual to explore.';
+                        else if (lastUserForQuiz && isWaveSimulationRequest(lastUserForQuiz.content)) {
+                            parsedVisualization = createWaveSimulationFallback(lastUserForQuiz.content);
+                            finalText = parsedVisualization.text;
+                        }
                     }
                 }
                 if (chats[currentChatId] && chats[currentChatId].mode === 'study' && String(finalText).trim()) {
@@ -8524,6 +8531,33 @@ textarea.writing-body { resize:none; border:0; background:transparent; color:inh
             };
         }
 
+        function isUserPlottedLineRequest(text) {
+            const value = String(text || '');
+            const xy = /\b(?:x\s*(?:\/|and)\s*y(?:\s*axes?)?|x[- ]?y\s+plane|coordinate\s+plane)\b/i.test(value);
+            const points = /\b(?:plot|add|place|click|drag)\b.{0,60}\bpoints?\b|\bpoints?\b.{0,60}\b(?:plot|add|place|line)\b/i.test(value);
+            const interactive = /\b(?:interactive|myself|my own|i can|i plot|on my own|make a line)\b/i.test(value);
+            return xy && points && interactive;
+        }
+        function createUserPlottedLineFallback() {
+            return {
+                text: 'Your coordinate plane is ready. Click to add points, drag a point to move it, or click a point to remove it. The line connects your points as you build it.',
+                visualizations: [{
+                    type: 'graph',
+                    graphType: 'coordinate',
+                    title: 'Plot your own line',
+                    description: 'Add at least two points on the X/Y plane to draw your line.',
+                    xLabel: 'x',
+                    yLabel: 'y',
+                    xMin: -10,
+                    xMax: 10,
+                    yMin: -10,
+                    yMax: 10,
+                    points: [],
+                    connect: true
+                }]
+            };
+        }
+
         function interactiveVisualizationInstruction() {
             return 'For educational visual requests, return one interactive_visualization JSON object and choose the visualization that matches the request; never reuse a generic rising line as a default. Available types: wave with amplitude/frequency/wavelength; graph with graphType "coordinate" for user-plotted X/Y points, "function" for one or more equations, "inequality" for a shaded 2D inequality, or "number_line" for one-dimensional inequalities. For coordinate plots, set xLabel/yLabel, sensible xMin/xMax/yMin/yMax, points [{x,y,label}], and connect=false unless the user explicitly asks to connect points. For function graphs, include series [{label,equation,points:[{x,y}]}] with 25–60 correctly sampled points per function; include distinct functions when requested and do not invent an angled line. For 2D inequalities, include relation, boundaryPoints sampled across the visible x-range, shade ("above","below","left","right"), and strict=true for < or > (dashed boundary), false for <= or >= (solid boundary). For number_line, include min, max, and inequalities [{operator:"<"|"<="|">"|">=",value,label}]; use open circles for strict inequalities and filled circles for inclusive ones, and shade the correct ray. For user requests to plot points, render a coordinate plane with clickable plotting and a point list. Set graph ranges and values from the request; do not add shading unless an inequality is requested. Return only numeric point data and these supported fields: no HTML, SVG, JavaScript, code, or Markdown. You may add a relevant visual proactively only when it clearly helps; otherwise answer normally. Quiz and downloadable-document requests keep their existing JSON formats.';
         }
@@ -8661,21 +8695,21 @@ textarea.writing-body { resize:none; border:0; background:transparent; color:inh
             return {xMin:xMin,xMax:xMax,yMin:yMin,yMax:yMax};
         }
         function graphSvg(sim, messageIndex, visualIndex) {
-            const vbW=760, vbH=300, left=64, right=738, top=24, bottom=252, width=right-left, height=bottom-top;
+            const left=64,right=738,top=24,bottom=252,width=right-left,height=bottom-top;
             const b=graphBounds(sim), sx=function(x){return left+(x-b.xMin)/(b.xMax-b.xMin)*width;}, sy=function(y){return bottom-(y-b.yMin)/(b.yMax-b.yMin)*height;};
             const parts=['<svg class="graph-svg" viewBox="0 0 760 300" role="img" aria-label="'+escapeAttr(sim.title||'Interactive graph')+'"'+((sim.graphType==='coordinate'||sim.graphType==='scatter')?' onclick="plotInteractivePoint(event,this)"':'')+'>'];
             parts.push('<rect x="'+left+'" y="'+top+'" width="'+width+'" height="'+height+'" rx="6" fill="transparent"></rect>');
             const tickCount=6;
             for(let i=0;i<=tickCount;i++){
                 const x=left+width*i/tickCount, value=b.xMin+(b.xMax-b.xMin)*i/tickCount;
-                parts.push('<path class="visual-grid" d="M'+x.toFixed(1)+' '+top+'V'+bottom+'"></path><text class="visual-label graph-tick" x="'+x.toFixed(1)+'" y="'+(bottom+18)+'" text-anchor="middle">'+value.toFixed(Math.abs(value%1)>0.001?1:0)+'</text>');
+                parts.push('<path class="visual-grid" d="M'+x.toFixed(1)+' '+top+'V'+bottom+'" fill="none"></path><text class="visual-label graph-tick" x="'+x.toFixed(1)+'" y="'+(bottom+18)+'" text-anchor="middle">'+value.toFixed(Math.abs(value%1)>0.001?1:0)+'</text>');
             }
             for(let i=0;i<=tickCount;i++){
                 const y=top+height*i/tickCount, value=b.yMax-(b.yMax-b.yMin)*i/tickCount;
-                parts.push('<path class="visual-grid" d="M'+left+' '+y.toFixed(1)+'H'+right+'"></path><text class="visual-label graph-tick" x="'+(left-9)+'" y="'+(y+4).toFixed(1)+'" text-anchor="end">'+value.toFixed(Math.abs(value%1)>0.001?1:0)+'</text>');
+                parts.push('<path class="visual-grid" d="M'+left+' '+y.toFixed(1)+'H'+right+'" fill="none"></path><text class="visual-label graph-tick" x="'+(left-9)+'" y="'+(y+4).toFixed(1)+'" text-anchor="end">'+value.toFixed(Math.abs(value%1)>0.001?1:0)+'</text>');
             }
             const axisX=(b.yMin<=0&&b.yMax>=0)?sy(0):bottom, axisY=(b.xMin<=0&&b.xMax>=0)?sx(0):left;
-            parts.push('<path class="visual-axis" d="M'+left+' '+axisX.toFixed(1)+'H'+right+' M'+axisY.toFixed(1)+' '+top+'V'+bottom+'"></path>');
+            parts.push('<path class="visual-axis" d="M'+left+' '+axisX.toFixed(1)+'H'+right+' M'+axisY.toFixed(1)+' '+top+'V'+bottom+'" fill="none"></path>');
             if(sim.graphType==='inequality'&&sim.boundaryPoints.length>=2){
                 const boundary=sim.boundaryPoints.slice().sort(function(a,c){return a.x-c.x;}), mapped=boundary.map(function(p){return [sx(p.x),sy(p.y)];});
                 let region='';
@@ -8685,17 +8719,17 @@ textarea.writing-body { resize:none; border:0; background:transparent; color:inh
                     const edgeX=sx(boundary.reduce(function(a,p){return a+p.x;},0)/boundary.length);
                     region=sim.shade==='left'?'M'+left+' '+top+' L'+edgeX+' '+top+' L'+edgeX+' '+bottom+' L'+left+' '+bottom+' Z':'M'+edgeX+' '+top+' L'+right+' '+top+' L'+right+' '+bottom+' L'+edgeX+' '+bottom+' Z';
                 }
-                parts.push('<path d="'+region+'" fill="rgba(68,188,174,.20)" stroke="none"></path>');
+                parts.push('<path class="inequality-shade" d="'+region+'" fill="rgba(68,188,174,.20)" stroke="none"></path>');
                 parts.push('<polyline points="'+mapped.map(p=>p[0].toFixed(1)+','+p[1].toFixed(1)).join(' ')+'" fill="none" stroke="'+sim.graphColor+'" stroke-width="3"'+(sim.strict?' stroke-dasharray="8 6"':'')+'></polyline>');
             }
             (sim.series||[]).forEach(function(series,i){
                 const color=['#44bcae','#c28b21','#7c6dd8','#e27461','#438dc5','#7d9b48'][i%6];
-                const points=series.points.map(function(p){return sx(p.x).toFixed(1)+','+sy(p.y).toFixed(1);}).join(' ');
-                parts.push('<polyline points="'+points+'" fill="none" stroke="'+color+'" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"></polyline>');
+                const pts=series.points.map(function(p){return sx(p.x).toFixed(1)+','+sy(p.y).toFixed(1);}).join(' ');
+                parts.push('<polyline points="'+pts+'" fill="none" stroke="'+color+'" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"></polyline>');
             });
             if(sim.points&&sim.points.length){
-                if(sim.connect) parts.push('<polyline points="'+sim.points.map(function(p){return sx(p.x).toFixed(1)+','+sy(p.y).toFixed(1);}).join(' ')+'" fill="none" stroke="'+sim.graphColor+'" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"></polyline>');
-                sim.points.forEach(function(p,i){parts.push('<circle cx="'+sx(p.x).toFixed(1)+'" cy="'+sy(p.y).toFixed(1)+'" r="5" fill="'+sim.graphColor+'" stroke="white" stroke-width="1.5"><title>'+escapeHtmlRaw(p.label||('('+p.x+', '+p.y+')'))+'</title></circle>');});
+                if(sim.connect) parts.push('<polyline class="graph-user-line" points="'+sim.points.map(function(p){return sx(p.x).toFixed(1)+','+sy(p.y).toFixed(1);}).join(' ')+'" fill="none" stroke="'+sim.graphColor+'" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"></polyline>');
+                sim.points.forEach(function(p,i){parts.push('<circle data-point-index="'+i+'" cx="'+sx(p.x).toFixed(1)+'" cy="'+sy(p.y).toFixed(1)+'" r="6" fill="'+sim.graphColor+'" stroke="white" stroke-width="2" style="cursor:grab;touch-action:none" onpointerdown="startGraphPointDrag(event,this)"><title>'+escapeHtmlRaw(p.label||('('+p.x+', '+p.y+')'))+'</title></circle>');});
             }
             parts.push('<text class="visual-label" x="'+((left+right)/2)+'" y="292" text-anchor="middle">'+escapeHtmlRaw(sim.xLabel||'x')+'</text><text class="visual-label" transform="translate(15 '+((top+bottom)/2)+') rotate(-90)" text-anchor="middle">'+escapeHtmlRaw(sim.yLabel||'y')+'</text></svg>');
             return parts.join('');
@@ -8711,7 +8745,7 @@ textarea.writing-body { resize:none; border:0; background:transparent; color:inh
                 const start=leftward?left:x,end=leftward?x:right;
                 parts.push('<path d="M'+start+' '+y+'H'+end+'" stroke="'+color+'" stroke-width="8" stroke-linecap="round"></path>');
                 const arrowX=leftward?left:right,dir=leftward?-1:1;
-                parts.push('<path d="M'+arrowX+' '+y+' l'+(-dir*10)+' -7 v14 z" fill="'+color+'"></path>');
+                parts.push('<path class="graph-arrow" d="M'+arrowX+' '+y+' l'+(-dir*10)+' -7 v14 z" fill="'+color+'"></path>');
                 if(val>=lo&&val<=hi) parts.push('<circle cx="'+x.toFixed(1)+'" cy="'+y+'" r="8" fill="'+(inclusive?color:'var(--surface-1,#fff)')+'" stroke="'+color+'" stroke-width="3"><title>'+escapeHtmlRaw(item.label||('x '+op+' '+val))+'</title></circle>');
                 parts.push('<text class="visual-label" x="'+Math.max(left,Math.min(right,x))+'" y="35" text-anchor="middle">'+escapeHtmlRaw(item.label||('x '+op+' '+val))+'</text>');
             });
@@ -8752,23 +8786,55 @@ textarea.writing-body { resize:none; border:0; background:transparent; color:inh
             }).join('');
             return '<div class="interactive-visuals">' + cards + '</div>';
         }
+        let activeGraphDrag = null;
+        function graphCoordsFromPointer(event,svg,sim) {
+            const rect=svg.getBoundingClientRect(),xv=(event.clientX-rect.left)/rect.width*760,yv=(event.clientY-rect.top)/rect.height*300,b=graphBounds(sim);
+            if(xv<64||xv>738||yv<24||yv>252)return null;
+            return {x:Number((b.xMin+(xv-64)/(738-64)*(b.xMax-b.xMin)).toFixed(2)),y:Number((b.yMax-(yv-24)/(252-24)*(b.yMax-b.yMin)).toFixed(2))};
+        }
+        function refreshGraphPointList(card,sim) {
+            const list=card&&card.querySelector('[data-graph-points]');
+            if(list)list.innerHTML=sim.points.length?sim.points.map(function(p){return '<span>('+p.x+', '+p.y+')</span>';}).join(''):'<span class="muted">No points plotted yet</span>';
+        }
+        window.startGraphPointDrag = function(event,circle) {
+            const svg=circle.ownerSVGElement,card=svg&&svg.closest('.graph-card'),mi=Number(card&&card.getAttribute('data-message-index')),vi=Number(card&&card.getAttribute('data-visual-index')),msg=chats[currentChatId]&&chats[currentChatId].messages[mi],sim=msg&&msg.visualizations&&msg.visualizations[vi];
+            if(!svg||!sim)return;
+            const index=Number(circle.getAttribute('data-point-index'));
+            activeGraphDrag={svg:svg,card:card,sim:sim,index:index,pointerId:event.pointerId,moved:false,startX:event.clientX,startY:event.clientY};
+            try{svg.setPointerCapture(event.pointerId);}catch(_){}
+            event.preventDefault();
+        };
+        document.addEventListener('pointermove',function(event){
+            const drag=activeGraphDrag;if(!drag||event.pointerId!==drag.pointerId)return;
+            if(Math.hypot(event.clientX-drag.startX,event.clientY-drag.startY)>3)drag.moved=true;
+            if(!drag.moved)return;
+            const pos=graphCoordsFromPointer(event,drag.svg,drag.sim);if(!pos)return;
+            drag.sim.points[drag.index]=pos;
+            const bounds=graphBounds(drag.sim),cx=64+(pos.x-bounds.xMin)/(bounds.xMax-bounds.xMin)*(738-64),cy=252-(pos.y-bounds.yMin)/(bounds.yMax-bounds.yMin)*(252-24);
+            const point=drag.svg.querySelector('[data-point-index="'+drag.index+'"]');if(point){point.setAttribute('cx',cx.toFixed(1));point.setAttribute('cy',cy.toFixed(1));}
+            const line=drag.svg.querySelector('.graph-user-line');
+            if(line)line.setAttribute('points',drag.sim.points.map(function(p){return (64+(p.x-bounds.xMin)/(bounds.xMax-bounds.xMin)*(738-64)).toFixed(1)+','+(252-(p.y-bounds.yMin)/(bounds.yMax-bounds.yMin)*(252-24)).toFixed(1);}).join(' '));
+        });
+        document.addEventListener('pointerup',function(event){
+            const drag=activeGraphDrag;if(!drag||event.pointerId!==drag.pointerId)return;
+            activeGraphDrag=null;
+            if(drag.moved){drag.sim._skipPointClick=true;refreshGraphPointList(drag.card,drag.sim);saveChats();setTimeout(function(){delete drag.sim._skipPointClick;},250);}
+        });
         window.plotInteractivePoint = function(event,svg) {
             const card=svg.closest('.graph-card'),mi=Number(card&&card.getAttribute('data-message-index')),vi=Number(card&&card.getAttribute('data-visual-index'));
             const msg=chats[currentChatId]&&chats[currentChatId].messages[mi],sim=msg&&msg.visualizations&&msg.visualizations[vi];
             if(!sim||!['coordinate','scatter'].includes(sim.graphType||'coordinate'))return;
-            const rect=svg.getBoundingClientRect(),xView=(event.clientX-rect.left)/rect.width*760,yView=(event.clientY-rect.top)/rect.height*300,b=graphBounds(sim);
-            if(xView<64||xView>738||yView<24||yView>252)return;
-            const x=b.xMin+(xView-64)/(738-64)*(b.xMax-b.xMin),y=b.yMax-(yView-24)/(252-24)*(b.yMax-b.yMin);
-            sim.points=sim.points||[];sim.points.push({x:Number(x.toFixed(2)),y:Number(y.toFixed(2))});
-            const plot=card.querySelector('.graph-plot');if(plot)plot.innerHTML=graphSvg(sim,mi,vi);
-            const list=card.querySelector('[data-graph-points]');if(list)list.innerHTML=sim.points.map(function(p){return '<span>('+p.x+', '+p.y+')</span>';}).join('');
-            saveChats();
+            if(sim._skipPointClick)return;
+            const existing=event.target&&event.target.closest&&event.target.closest('[data-point-index]');
+            if(existing){sim.points.splice(Number(existing.getAttribute('data-point-index')),1);const plot=card.querySelector('.graph-plot');if(plot)plot.innerHTML=graphSvg(sim,mi,vi);refreshGraphPointList(card,sim);saveChats();return;}
+            const pos=graphCoordsFromPointer(event,svg,sim);if(!pos)return;
+            sim.points=sim.points||[];sim.points.push(pos);
+            const plot=card.querySelector('.graph-plot');if(plot)plot.innerHTML=graphSvg(sim,mi,vi);refreshGraphPointList(card,sim);saveChats();
         };
         window.clearInteractivePoints = function(button) {
             const card=button.closest('.graph-card'),mi=Number(card&&card.getAttribute('data-message-index')),vi=Number(card&&card.getAttribute('data-visual-index'));
             const msg=chats[currentChatId]&&chats[currentChatId].messages[mi],sim=msg&&msg.visualizations&&msg.visualizations[vi];
-            if(!sim)return;sim.points=[];const plot=card.querySelector('.graph-plot');if(plot)plot.innerHTML=graphSvg(sim,mi,vi);
-            const list=card.querySelector('[data-graph-points]');if(list)list.innerHTML='<span class="muted">No points plotted yet</span>';saveChats();
+            if(!sim)return;sim.points=[];const plot=card.querySelector('.graph-plot');if(plot)plot.innerHTML=graphSvg(sim,mi,vi);refreshGraphPointList(card,sim);saveChats();
         };
 
         const activeWaveTimers = {};

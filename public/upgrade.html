@@ -403,9 +403,9 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
 <style>.payment-picker img{width:64px;height:38px;object-fit:contain;background:white;border-radius:6px}.payment-picker label{min-height:62px}#creditPaymentDetails[hidden],#creditMethodContinue[hidden]{display:none}#creditPaymentDetails{margin-top:16px}</style>
 <style>
 .payment-picker{display:grid;gap:10px;max-width:540px}
-.payment-picker label.payment-card{position:relative;display:grid;grid-template-columns:78px minmax(0,1fr) 20px;gap:14px;min-height:78px;padding:12px 16px;background:var(--panel,var(--surface-1));border-radius:14px;text-align:start}
+.payment-picker :is(label,a).payment-card{position:relative;display:grid;grid-template-columns:78px minmax(0,1fr) 20px;gap:14px;min-height:78px;padding:12px 16px;background:var(--panel,var(--surface-1));border-radius:14px;text-align:start}
 .payment-card:not(.payment-unavailable){cursor:pointer}
-.payment-picker label.payment-card:has(input:checked){border-color:var(--gold,#b88a21);background:rgba(184,138,33,.07)}
+.payment-picker :is(label,a).payment-card:has(input:checked){border-color:var(--gold,#b88a21);background:rgba(184,138,33,.07)}
 .payment-card:focus-within{outline:2px solid var(--gold,#b88a21);outline-offset:3px}
 .payment-picker .payment-card input{position:absolute;opacity:0}
 .payment-logo{display:grid;place-items:center;width:78px;height:48px;background:#fff;border:1px solid #ddd;border-radius:9px;overflow:hidden}
@@ -444,7 +444,7 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
   .gsa-upgrade .panel { min-width:0; padding:18px; overflow-wrap:anywhere; }
   .gsa-upgrade .panel input:not([type="radio"]):not([type="checkbox"]) { min-width:0; font-size:16px; box-sizing:border-box; }
   .gsa-upgrade .payment-picker { width:100%; max-width:none; }
-  .gsa-upgrade .payment-picker label.payment-card { grid-template-columns:64px minmax(0,1fr) 18px; gap:12px; min-height:72px; padding:12px; }
+  .gsa-upgrade .payment-picker :is(label,a).payment-card { grid-template-columns:64px minmax(0,1fr) 18px; gap:12px; min-height:72px; padding:12px; }
   .gsa-upgrade .payment-logo { width:64px; height:44px; }
   .gsa-upgrade .payment-picker .payment-logo img { max-width:54px; }
   .gsa-upgrade .actions, .gsa-upgrade .cta-row { display:grid; grid-template-columns:minmax(0,1fr); gap:8px; }
@@ -469,6 +469,11 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
   .transfer-help{margin-block:12px;color:var(--muted);font-size:.9rem}
   .transfer-help summary{cursor:pointer;font-weight:700}
   .transfer-help p{margin:8px 0 0}
+</style>
+<style>
+.payment-picker .whatsapp-payment{align-items:center;border:1px solid var(--border);color:inherit;text-decoration:none}
+.payment-picker .whatsapp-payment:hover{border-color:var(--gold,#b88a21)}
+.whatsapp-payment .whatsapp-icon{background:#e6f6ed;color:#14653d;font-size:24px;width:100%}
 </style>
 </head>
 <body class="gsa-polished gsa-site-page gsa-upgrade">
@@ -589,6 +594,7 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
       <legend>Payment method</legend>
       <label class="payment-card"><input type="radio" name="upgrade-payment" value="omt" checked><span class="payment-logo"><img src="https://ir-omt-s3-media.s3.eu-west-1.amazonaws.com/informative/services/9BCnyOLP6mO5eviJjGAGTxh02.jpg" alt=""></span><span class="payment-copy"><strong>OMT Pay</strong><small>Wallet-to-wallet transfer</small></span><span class="payment-indicator" aria-hidden="true"></span></label>
       <label class="payment-card payment-unavailable"><input type="radio" name="upgrade-payment" value="whish" disabled><span class="payment-logo"><img src="https://upload.wikimedia.org/wikipedia/commons/e/e1/Logo_Whish_Money_%28Lebanon%29.png" alt=""></span><span class="payment-copy"><strong>Whish Money</strong><small data-whish-caption>Manual transfer unavailable</small></span><span class="payment-indicator" aria-hidden="true"></span></label>
+      <a class="payment-card whatsapp-payment" id="whatsappPayment" href="https://wa.me/96176806962?text=Hello%2C%20please%20help%20me%20purchase%20my%20GoldenoAI%20subscription.%0A%0AGoldenoAI%20account%20email%3A%20%5Benter%20your%20email%5D" target="_blank" rel="noopener noreferrer"><span class="payment-logo whatsapp-icon" aria-hidden="true">☎</span><span class="payment-copy"><strong>Pay with WhatsApp</strong><small>Chat with us to arrange your subscription</small></span><span aria-hidden="true">↗</span></a>
     </fieldset>
     <p id="methodError" class="err" role="alert" hidden>Payment details could not load. Refresh before sending money.</p>
     <div class="cta-row"><button type="button" class="btn ghost" onclick="showStep(1)">Back</button><button type="button" class="btn primary" id="paymentMethodContinue">Continue</button></div>
@@ -1096,6 +1102,10 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
       const res = await fetch('/api/auth/status', { credentials: 'include', cache: 'no-store' });
       const data = await res.json();
       if (data && data.user && data.user.id) {
+        const whatsappPayment = document.getElementById('whatsappPayment');
+        if (whatsappPayment && data.user.email) {
+          whatsappPayment.href = "https://wa.me/96176806962?text=" + encodeURIComponent("Hello, please help me purchase my GoldenoAI subscription.\n\nGoldenoAI account email: " + data.user.email);
+        }
         const hint = document.getElementById('accountEmailHint');
         if (hint && data.user.email) {
           hint.textContent = 'Status emails go to your account: ' + data.user.email;

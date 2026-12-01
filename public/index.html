@@ -4351,7 +4351,16 @@ html:not(.light) .quiz-card{color:#f4f0e7}html.light .quiz-card{color:#201b12;ba
         .visual-grid{stroke:rgba(145,145,145,.2);stroke-width:1}
         .visual-axis{stroke:rgba(145,145,145,.55);stroke-width:1.2}
         .wave-path,.graph-path{fill:none;stroke:#d4af37;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
-        .graph-path{stroke:#44c8b8}
+        .graph-path{stroke:#44c8b8;fill:none}
+        .graph-card .graph-plot{overflow-x:auto;padding:6px 0}
+        .graph-card .graph-svg{min-width:560px;cursor:crosshair;touch-action:manipulation}
+        .graph-card:has(.number-line-svg) .graph-svg{cursor:default}
+        .graph-tick{font-size:11px;opacity:.68}
+        .graph-points,.graph-legend{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+        .graph-points span,.graph-legend span{display:inline-flex;align-items:center;gap:6px;padding:5px 9px;border:1px solid var(--border,#ddd);border-radius:999px;font-size:12px}
+        .graph-legend i{width:9px;height:9px;border-radius:50%;display:inline-block}
+        .graph-actions{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:10px;color:var(--text-muted);font-size:13px}
+        .graph-actions button{border:1px solid var(--border,#ddd);border-radius:9px;padding:6px 10px;background:var(--surface-1,#fff);color:inherit;font:inherit;cursor:pointer}
         .visual-label{fill:currentColor;font-size:12px;opacity:.72}
         .wave-readouts{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
         .wave-readout{padding:7px 10px;border:1px solid var(--border,#333);border-radius:10px;font-size:12px}
@@ -8516,7 +8525,7 @@ textarea.writing-body { resize:none; border:0; background:transparent; color:inh
         }
 
         function interactiveVisualizationInstruction() {
-            return 'For education, math, or science, decide whether an interactive visual would make this answer clearer. If the user explicitly asks for a graph/simulation, return exactly one JSON object {"type":"interactive_visualization","text":"short helpful explanation","visualizations":[...]}. For a wave simulation use type "wave" with title, description, numeric amplitude, frequency, wavelength, and units. For a function/data graph use type "graph" with xLabel, yLabel, and 20–60 numeric points [{x,y}]. Do not return HTML, SVG markup, JavaScript, code, or markdown fences. You may also add a visual proactively when it clearly helps. If no visual helps, answer normally in text. Quiz and downloadable document requests keep their existing JSON formats.';
+            return 'For educational visual requests, return one interactive_visualization JSON object and choose the visualization that matches the request; never reuse a generic rising line as a default. Available types: wave with amplitude/frequency/wavelength; graph with graphType "coordinate" for user-plotted X/Y points, "function" for one or more equations, "inequality" for a shaded 2D inequality, or "number_line" for one-dimensional inequalities. For coordinate plots, set xLabel/yLabel, sensible xMin/xMax/yMin/yMax, points [{x,y,label}], and connect=false unless the user explicitly asks to connect points. For function graphs, include series [{label,equation,points:[{x,y}]}] with 25–60 correctly sampled points per function; include distinct functions when requested and do not invent an angled line. For 2D inequalities, include relation, boundaryPoints sampled across the visible x-range, shade ("above","below","left","right"), and strict=true for < or > (dashed boundary), false for <= or >= (solid boundary). For number_line, include min, max, and inequalities [{operator:"<"|"<="|">"|">=",value,label}]; use open circles for strict inequalities and filled circles for inclusive ones, and shade the correct ray. For user requests to plot points, render a coordinate plane with clickable plotting and a point list. Set graph ranges and values from the request; do not add shading unless an inequality is requested. Return only numeric point data and these supported fields: no HTML, SVG, JavaScript, code, or Markdown. You may add a relevant visual proactively only when it clearly helps; otherwise answer normally. Quiz and downloadable-document requests keep their existing JSON formats.';
         }
 
         function parseInteractiveVisualization(text) {
@@ -8527,10 +8536,10 @@ textarea.writing-body { resize:none; border:0; background:transparent; color:inh
                 const data = JSON.parse(raw);
                 if (!data || data.type !== 'interactive_visualization' || !Array.isArray(data.visualizations)) return null;
                 const visuals = data.visualizations.map(function(v) {
-                    if (!v || (v.type !== 'wave' && v.type !== 'graph')) return null;
+                    if (!v || (v.type !== 'wave' && v.type !== 'graph' && v.type !== 'number_line')) return null;
                     const clean = {
-                        type: v.type,
-                        title: String(v.title || (v.type === 'wave' ? 'Wave simulation' : 'Interactive graph')).slice(0, 160),
+                        type: v.type === 'number_line' ? 'graph' : v.type,
+                        title: String(v.title || (v.type === 'wave' ? 'Wave simulation' : v.type === 'number_line' ? 'Number line' : 'Interactive graph')).slice(0, 160),
                         description: String(v.description || '').slice(0, 500)
                     };
                     if (v.type === 'wave') {
@@ -8542,12 +8551,44 @@ textarea.writing-body { resize:none; border:0; background:transparent; color:inh
                         clean.wavelengthUnit = String(v.wavelengthUnit || 'm').slice(0, 16);
                         clean.time = 0;
                     } else {
-                        clean.xLabel = String(v.xLabel || 'x').slice(0, 40);
+                        clean.graphType = v.type === 'number_line' ? 'number_line' : String(v.graphType || (Array.isArray(v.inequalities) ? 'number_line' : 'coordinate')).toLowerCase();
+                        if (!['coordinate', 'scatter', 'function', 'inequality', 'number_line'].includes(clean.graphType)) clean.graphType = 'coordinate';
+                        clean.xLabel = String(v.xLabel || (clean.graphType === 'number_line' ? 'Number' : 'x')).slice(0, 40);
                         clean.yLabel = String(v.yLabel || 'y').slice(0, 40);
-                        clean.points = (Array.isArray(v.points) ? v.points : []).slice(0, 100).map(function(p) {
-                            return { x: Number(p && p.x), y: Number(p && p.y) };
-                        }).filter(function(p) { return Number.isFinite(p.x) && Number.isFinite(p.y); });
-                        if (clean.points.length < 2) return null;
+                        clean.xMin = v.xMin != null && v.xMin !== '' && Number.isFinite(Number(v.xMin)) ? Math.max(-1000000, Math.min(1000000, Number(v.xMin))) : null;
+                        clean.xMax = v.xMax != null && v.xMax !== '' && Number.isFinite(Number(v.xMax)) ? Math.max(-1000000, Math.min(1000000, Number(v.xMax))) : null;
+                        clean.yMin = v.yMin != null && v.yMin !== '' && Number.isFinite(Number(v.yMin)) ? Math.max(-1000000, Math.min(1000000, Number(v.yMin))) : null;
+                        clean.yMax = v.yMax != null && v.yMax !== '' && Number.isFinite(Number(v.yMax)) ? Math.max(-1000000, Math.min(1000000, Number(v.yMax))) : null;
+                        function cleanPoints(list, limit) {
+                            return (Array.isArray(list) ? list : []).slice(0, limit || 100).map(function(p) {
+                                return { x: Number(p && p.x), y: Number(p && p.y), label: String(p && p.label || '').slice(0, 48) };
+                            }).filter(function(p) { return Number.isFinite(p.x) && Number.isFinite(p.y) && Math.abs(p.x) <= 1000000 && Math.abs(p.y) <= 1000000; });
+                        }
+                        clean.points = cleanPoints(v.points, 200);
+                        clean.series = (Array.isArray(v.series) ? v.series : []).slice(0, 8).map(function(s) {
+                            return { label: String(s && (s.label || s.equation) || 'Function').slice(0, 80), equation: String(s && s.equation || '').slice(0, 100), points: cleanPoints(s && s.points, 120) };
+                        }).filter(function(s) { return s.points.length >= 2; });
+                        clean.connect = v.connect === true;
+                        clean.relation = String(v.relation || '').slice(0, 100);
+                        clean.strict = typeof v.strict === 'boolean' ? v.strict : /\s(?:<|>)\s/.test(clean.relation);
+                        clean.shade = ['above', 'below', 'left', 'right'].includes(String(v.shade)) ? String(v.shade) : 'above';
+                        clean.boundaryPoints = cleanPoints(v.boundaryPoints, 200);
+                        clean.inequalities = (Array.isArray(v.inequalities) ? v.inequalities : []).slice(0, 8).map(function(item) {
+                            const operator = String(item && item.operator || '');
+                            const value = Number(item && item.value);
+                            if (!['<', '<=', '>', '>='].includes(operator) || !Number.isFinite(value)) return null;
+                            return { operator: operator, value: Math.max(-1000000, Math.min(1000000, value)), label: String(item.label || '').slice(0, 48) };
+                        }).filter(Boolean);
+                        clean.min = v.min != null && v.min !== '' && Number.isFinite(Number(v.min)) ? Math.max(-1000000, Math.min(1000000, Number(v.min))) : null;
+                        clean.max = v.max != null && v.max !== '' && Number.isFinite(Number(v.max)) ? Math.max(-1000000, Math.min(1000000, Number(v.max))) : null;
+                        clean.graphColor = /^#[0-9a-f]{3,8}$/i.test(String(v.color || '')) ? String(v.color) : '#44bcae';
+                        if (clean.graphType === 'number_line') {
+                            if (!clean.inequalities.length) return null;
+                        } else if (clean.graphType === 'function') {
+                            if (!clean.series.length && clean.points.length < 2) return null;
+                        } else if (clean.graphType === 'inequality') {
+                            if (clean.boundaryPoints.length < 2) return null;
+                        } else if (!['coordinate', 'scatter'].includes(clean.graphType) && clean.points.length < 1) return null;
                     }
                     return clean;
                 }).filter(Boolean);
@@ -8603,6 +8644,79 @@ textarea.writing-body { resize:none; border:0; background:transparent; color:inh
             }
             return d.trim();
         }
+        function graphBounds(sim) {
+            const all = (sim.points || []).concat(sim.boundaryPoints || []);
+            (sim.series || []).forEach(function(s){ all.push.apply(all, s.points || []); });
+            let xs=all.map(function(p){return p.x;}), ys=all.map(function(p){return p.y;});
+            if (!xs.length) { xs=[-10,10]; ys=[-10,10]; }
+            let xMin=sim.xMin == null ? Math.min.apply(null,xs) : sim.xMin;
+            let xMax=sim.xMax == null ? Math.max.apply(null,xs) : sim.xMax;
+            let yMin=sim.yMin == null ? Math.min.apply(null,ys) : sim.yMin;
+            let yMax=sim.yMax == null ? Math.max.apply(null,ys) : sim.yMax;
+            if (xMin===xMax) { xMin-=5; xMax+=5; }
+            if (yMin===yMax) { yMin-=5; yMax+=5; }
+            let xp=(xMax-xMin)*0.12, yp=(yMax-yMin)*0.12;
+            if (sim.xMin==null) { xMin-=xp || 1; xMax+=xp || 1; }
+            if (sim.yMin==null) { yMin-=yp || 1; yMax+=yp || 1; }
+            return {xMin:xMin,xMax:xMax,yMin:yMin,yMax:yMax};
+        }
+        function graphSvg(sim, messageIndex, visualIndex) {
+            const vbW=760, vbH=300, left=64, right=738, top=24, bottom=252, width=right-left, height=bottom-top;
+            const b=graphBounds(sim), sx=function(x){return left+(x-b.xMin)/(b.xMax-b.xMin)*width;}, sy=function(y){return bottom-(y-b.yMin)/(b.yMax-b.yMin)*height;};
+            const parts=['<svg class="graph-svg" viewBox="0 0 760 300" role="img" aria-label="'+escapeAttr(sim.title||'Interactive graph')+'"'+((sim.graphType==='coordinate'||sim.graphType==='scatter')?' onclick="plotInteractivePoint(event,this)"':'')+'>'];
+            parts.push('<rect x="'+left+'" y="'+top+'" width="'+width+'" height="'+height+'" rx="6" fill="transparent"></rect>');
+            const tickCount=6;
+            for(let i=0;i<=tickCount;i++){
+                const x=left+width*i/tickCount, value=b.xMin+(b.xMax-b.xMin)*i/tickCount;
+                parts.push('<path class="visual-grid" d="M'+x.toFixed(1)+' '+top+'V'+bottom+'"></path><text class="visual-label graph-tick" x="'+x.toFixed(1)+'" y="'+(bottom+18)+'" text-anchor="middle">'+value.toFixed(Math.abs(value%1)>0.001?1:0)+'</text>');
+            }
+            for(let i=0;i<=tickCount;i++){
+                const y=top+height*i/tickCount, value=b.yMax-(b.yMax-b.yMin)*i/tickCount;
+                parts.push('<path class="visual-grid" d="M'+left+' '+y.toFixed(1)+'H'+right+'"></path><text class="visual-label graph-tick" x="'+(left-9)+'" y="'+(y+4).toFixed(1)+'" text-anchor="end">'+value.toFixed(Math.abs(value%1)>0.001?1:0)+'</text>');
+            }
+            const axisX=(b.yMin<=0&&b.yMax>=0)?sy(0):bottom, axisY=(b.xMin<=0&&b.xMax>=0)?sx(0):left;
+            parts.push('<path class="visual-axis" d="M'+left+' '+axisX.toFixed(1)+'H'+right+' M'+axisY.toFixed(1)+' '+top+'V'+bottom+'"></path>');
+            if(sim.graphType==='inequality'&&sim.boundaryPoints.length>=2){
+                const boundary=sim.boundaryPoints.slice().sort(function(a,c){return a.x-c.x;}), mapped=boundary.map(function(p){return [sx(p.x),sy(p.y)];});
+                let region='';
+                if(sim.shade==='above') region='M'+left+' '+top+' L'+right+' '+top+' '+mapped.slice().reverse().map(p=>'L'+p[0].toFixed(1)+' '+p[1].toFixed(1)).join(' ')+' Z';
+                else if(sim.shade==='below') region='M'+left+' '+bottom+' L'+right+' '+bottom+' '+mapped.slice().reverse().map(p=>'L'+p[0].toFixed(1)+' '+p[1].toFixed(1)).join(' ')+' Z';
+                else {
+                    const edgeX=sx(boundary.reduce(function(a,p){return a+p.x;},0)/boundary.length);
+                    region=sim.shade==='left'?'M'+left+' '+top+' L'+edgeX+' '+top+' L'+edgeX+' '+bottom+' L'+left+' '+bottom+' Z':'M'+edgeX+' '+top+' L'+right+' '+top+' L'+right+' '+bottom+' L'+edgeX+' '+bottom+' Z';
+                }
+                parts.push('<path d="'+region+'" fill="rgba(68,188,174,.20)" stroke="none"></path>');
+                parts.push('<polyline points="'+mapped.map(p=>p[0].toFixed(1)+','+p[1].toFixed(1)).join(' ')+'" fill="none" stroke="'+sim.graphColor+'" stroke-width="3"'+(sim.strict?' stroke-dasharray="8 6"':'')+'></polyline>');
+            }
+            (sim.series||[]).forEach(function(series,i){
+                const color=['#44bcae','#c28b21','#7c6dd8','#e27461','#438dc5','#7d9b48'][i%6];
+                const points=series.points.map(function(p){return sx(p.x).toFixed(1)+','+sy(p.y).toFixed(1);}).join(' ');
+                parts.push('<polyline points="'+points+'" fill="none" stroke="'+color+'" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"></polyline>');
+            });
+            if(sim.points&&sim.points.length){
+                if(sim.connect) parts.push('<polyline points="'+sim.points.map(function(p){return sx(p.x).toFixed(1)+','+sy(p.y).toFixed(1);}).join(' ')+'" fill="none" stroke="'+sim.graphColor+'" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"></polyline>');
+                sim.points.forEach(function(p,i){parts.push('<circle cx="'+sx(p.x).toFixed(1)+'" cy="'+sy(p.y).toFixed(1)+'" r="5" fill="'+sim.graphColor+'" stroke="white" stroke-width="1.5"><title>'+escapeHtmlRaw(p.label||('('+p.x+', '+p.y+')'))+'</title></circle>');});
+            }
+            parts.push('<text class="visual-label" x="'+((left+right)/2)+'" y="292" text-anchor="middle">'+escapeHtmlRaw(sim.xLabel||'x')+'</text><text class="visual-label" transform="translate(15 '+((top+bottom)/2)+') rotate(-90)" text-anchor="middle">'+escapeHtmlRaw(sim.yLabel||'y')+'</text></svg>');
+            return parts.join('');
+        }
+        function numberLineSvg(sim) {
+            const w=760,left=52,right=730,y=106,min=sim.min==null?-10:sim.min,max=sim.max==null?10:sim.max;
+            let lo=Math.min(min,max),hi=Math.max(min,max);if(lo===hi){lo-=5;hi+=5;}
+            const sx=function(v){return left+(v-lo)/(hi-lo)*(right-left);}, parts=['<svg class="graph-svg number-line-svg" viewBox="0 0 760 170" role="img" aria-label="'+escapeAttr(sim.title||'Number line inequalities')+'">'];
+            parts.push('<path class="visual-axis" d="M'+left+' '+y+'H'+right+'"></path>');
+            for(let i=0;i<=10;i++){const x=left+(right-left)*i/10,val=lo+(hi-lo)*i/10;parts.push('<path class="visual-axis" d="M'+x.toFixed(1)+' '+(y-7)+'V'+(y+7)+'"></path><text class="visual-label graph-tick" x="'+x.toFixed(1)+'" y="'+(y+28)+'" text-anchor="middle">'+val.toFixed(Math.abs(val%1)>0.001?1:0)+'</text>');}
+            (sim.inequalities||[]).forEach(function(item,i){
+                const op=item.operator,val=item.value,x=sx(val),leftward=op[0]==='<',inclusive=op.indexOf('=')>=0,color=['#44bcae','#c28b21','#7c6dd8','#e27461'][i%4];
+                const start=leftward?left:x,end=leftward?x:right;
+                parts.push('<path d="M'+start+' '+y+'H'+end+'" stroke="'+color+'" stroke-width="8" stroke-linecap="round"></path>');
+                const arrowX=leftward?left:right,dir=leftward?-1:1;
+                parts.push('<path d="M'+arrowX+' '+y+' l'+(-dir*10)+' -7 v14 z" fill="'+color+'"></path>');
+                if(val>=lo&&val<=hi) parts.push('<circle cx="'+x.toFixed(1)+'" cy="'+y+'" r="8" fill="'+(inclusive?color:'var(--surface-1,#fff)')+'" stroke="'+color+'" stroke-width="3"><title>'+escapeHtmlRaw(item.label||('x '+op+' '+val))+'</title></circle>');
+                parts.push('<text class="visual-label" x="'+Math.max(left,Math.min(right,x))+'" y="35" text-anchor="middle">'+escapeHtmlRaw(item.label||('x '+op+' '+val))+'</text>');
+            });
+            parts.push('</svg>');return parts.join('');
+        }
         function renderInteractiveVisualizationHtml(visuals, messageIndex) {
             if (!Array.isArray(visuals) || !visuals.length) return '';
             const cards = visuals.map(function(sim, visualIndex) {
@@ -8628,19 +8742,35 @@ textarea.writing-body { resize:none; border:0; background:transparent; color:inh
                         '<label class="wave-control"><span>Wavelength <b>' + l.toFixed(1) + '</b></span><input type="range" min="0.2" max="10" step="0.1" value="' + l + '" aria-label="Control wavelength" oninput="handleWaveControl(this,\'wavelength\')"></label>' +
                         '</div><button type="button" class="wave-play" onclick="toggleWavePlayback(this)">▶ Play wave</button></section>';
                 }
-                const pts = sim.points || [];
-                const xs = pts.map(p => p.x), ys = pts.map(p => p.y);
-                let minX=Math.min.apply(null,xs), maxX=Math.max.apply(null,xs), minY=Math.min.apply(null,ys), maxY=Math.max.apply(null,ys);
-                if (minX===maxX) { minX-=1; maxX+=1; } if (minY===maxY) { minY-=1; maxY+=1; }
-                const padY=(maxY-minY)*.08, left=55, top=24, width=670, height=165;
-                const path=pts.map((p,i)=>((i?'L':'M')+(left+(p.x-minX)/(maxX-minX)*width).toFixed(1)+' '+(top+height-(p.y-minY+padY)/(maxY-minY+2*padY)*height).toFixed(1))).join(' ');
-                return '<section class="visualization-card"><h3 class="visualization-title">'+title+'</h3>'+desc+
-                    '<svg class="graph-svg" viewBox="0 0 760 230" role="img" aria-label="'+escapeAttr(sim.title||'Graph')+'">'+
-                    '<path class="visual-grid" d="M55 24H725 M55 65H725 M55 106H725 M55 147H725 M55 189H725"></path><path class="visual-axis" d="M55 24V189H725"></path>'+
-                    '<path class="graph-path" d="'+path+'"></path><text class="visual-label" x="360" y="220">'+escapeHtmlRaw(sim.xLabel||'x')+'</text><text class="visual-label" transform="translate(15 125) rotate(-90)">'+escapeHtmlRaw(sim.yLabel||'y')+'</text></svg></section>';
+                const graphType=sim.graphType||'coordinate', isPoints=graphType==='coordinate'||graphType==='scatter';
+                const plot=graphType==='number_line'?numberLineSvg(sim):graphSvg(sim,messageIndex,visualIndex);
+                let legend='';
+                if(graphType==='function'&&sim.series&&sim.series.length) legend='<div class="graph-legend">'+sim.series.map(function(series,i){return '<span><i style="background:'+['#44bcae','#c28b21','#7c6dd8','#e27461','#438dc5','#7d9b48'][i%6]+'"></i>'+escapeHtmlRaw(series.label)+'</span>';}).join('')+'</div>';
+                const pointList=isPoints?'<div class="graph-points" data-graph-points>'+((sim.points||[]).map(function(p){return '<span>('+p.x+', '+p.y+')</span>';}).join('')||'<span class="muted">No points plotted yet</span>')+'</div>':'';
+                const plotHint=isPoints?'<div class="graph-actions"><span>Click the plane to add a point.</span><button type="button" onclick="clearInteractivePoints(this)">Clear points</button></div>':'';
+                return '<section class="visualization-card graph-card" data-message-index="'+messageIndex+'" data-visual-index="'+visualIndex+'"><h3 class="visualization-title">'+title+'</h3>'+desc+'<div class="graph-plot">'+plot+'</div>'+legend+pointList+plotHint+'</section>';
             }).join('');
             return '<div class="interactive-visuals">' + cards + '</div>';
         }
+        window.plotInteractivePoint = function(event,svg) {
+            const card=svg.closest('.graph-card'),mi=Number(card&&card.getAttribute('data-message-index')),vi=Number(card&&card.getAttribute('data-visual-index'));
+            const msg=chats[currentChatId]&&chats[currentChatId].messages[mi],sim=msg&&msg.visualizations&&msg.visualizations[vi];
+            if(!sim||!['coordinate','scatter'].includes(sim.graphType||'coordinate'))return;
+            const rect=svg.getBoundingClientRect(),xView=(event.clientX-rect.left)/rect.width*760,yView=(event.clientY-rect.top)/rect.height*300,b=graphBounds(sim);
+            if(xView<64||xView>738||yView<24||yView>252)return;
+            const x=b.xMin+(xView-64)/(738-64)*(b.xMax-b.xMin),y=b.yMax-(yView-24)/(252-24)*(b.yMax-b.yMin);
+            sim.points=sim.points||[];sim.points.push({x:Number(x.toFixed(2)),y:Number(y.toFixed(2))});
+            const plot=card.querySelector('.graph-plot');if(plot)plot.innerHTML=graphSvg(sim,mi,vi);
+            const list=card.querySelector('[data-graph-points]');if(list)list.innerHTML=sim.points.map(function(p){return '<span>('+p.x+', '+p.y+')</span>';}).join('');
+            saveChats();
+        };
+        window.clearInteractivePoints = function(button) {
+            const card=button.closest('.graph-card'),mi=Number(card&&card.getAttribute('data-message-index')),vi=Number(card&&card.getAttribute('data-visual-index'));
+            const msg=chats[currentChatId]&&chats[currentChatId].messages[mi],sim=msg&&msg.visualizations&&msg.visualizations[vi];
+            if(!sim)return;sim.points=[];const plot=card.querySelector('.graph-plot');if(plot)plot.innerHTML=graphSvg(sim,mi,vi);
+            const list=card.querySelector('[data-graph-points]');if(list)list.innerHTML='<span class="muted">No points plotted yet</span>';saveChats();
+        };
+
         const activeWaveTimers = {};
         function getWaveState(card) {
             const messageIndex = Number(card && card.getAttribute('data-message-index'));

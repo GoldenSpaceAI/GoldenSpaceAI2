@@ -4580,7 +4580,13 @@ textarea.writing-body { resize:none; border:0; background:transparent; color:inh
     }
 }
 </style>
-<style>.chat-contact-link{display:flex;justify-content:center;align-items:center;min-height:44px;margin:6px 12px;border:1px solid var(--border);border-radius:10px;color:var(--text);font-weight:650;text-decoration:none}.chat-contact-link:hover{background:var(--gold-soft)}</style></head>
+<style>.chat-contact-link{display:flex;justify-content:center;align-items:center;min-height:44px;margin:6px 12px;border:1px solid var(--border);border-radius:10px;color:var(--text);font-weight:650;text-decoration:none}.chat-contact-link:hover{background:var(--gold-soft)}</style><style>
+#chatCommandMenu{position:fixed;z-index:1200;box-sizing:border-box;max-height:min(280px,38dvh);overflow:auto;padding:6px;border:1px solid var(--border);border-radius:16px;background:var(--surface-1);box-shadow:0 12px 36px #0002}
+#chatCommandMenu[hidden]{display:none}
+#chatCommandMenu button{display:flex;align-items:center;gap:12px;width:100%;min-height:44px;padding:8px 12px;border:0;border-radius:10px;background:none;color:var(--text);font:inherit;text-align:start;cursor:pointer}
+#chatCommandMenu button[aria-current=true],#chatCommandMenu button:hover{background:var(--surface-2)}
+#chatCommandMenu small{color:var(--text-muted)}
+</style></head>
 <body class="gsa-polished gsa-chat">
     <script>
       (function removeStrayNewlineToken(){
@@ -4793,7 +4799,7 @@ textarea.writing-body { resize:none; border:0; background:transparent; color:inh
                             <button class="input-btn mic-dictate" id="micBtn" type="button" onclick="toggleVoiceInput()" aria-label="Dictate" title="Dictate" aria-pressed="false"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="11" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><path d="M12 17v4M8 21h8"/></svg><span class="mic-dictate-label">Dictate</span></button>
                         </div>
                         
-                        <textarea class="message-input" id="messageInput" placeholder="Message GoldenoAI…" rows="1" onkeydown="handleKeyPress(event)" oninput="autoGrow(this)"></textarea>
+                        <div id="chatCommandMenu" aria-label="Chat tools" hidden></div><textarea aria-controls="chatCommandMenu" aria-expanded="false" class="message-input" id="messageInput" placeholder="Message GoldenoAI…" rows="1" onkeydown="handleKeyPress(event)" oninput="autoGrow(this)"></textarea>
                         
                         <a class="composer-live-link" href="/live" aria-label="Open Live voice chat">Live</a><button class="send-btn" onclick="onSendOrStop()" id="sendBtn" aria-label="Send" title="Send"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M3.4 20.6l17.5-7.4c.8-.3.8-1.4 0-1.8L3.4 3.9c-.7-.3-1.4.3-1.2 1l1.7 6.5c.1.3.3.5.6.6l8.1.7-8.1.7c-.3.1-.5.3-.6.6L2.2 19.6c-.2.7.5 1.3 1.2 1z"/></svg></button>
                     </div>
@@ -6626,6 +6632,10 @@ textarea.writing-body { resize:none; border:0; background:transparent; color:inh
 
         function artifactRequestLabel(text, studyMode, wantsPreview) {
             const prompt = String(text || '');
+            const command = chatCommand(prompt);
+            if (command === 'stickynotes') return 'sticky notes';
+            if (command === 'flashcards') return 'flashcards';
+            if (command === 'interactive') return 'interactive visual';
             if (studyMode && /\bsticky notes?\b/i.test(prompt)) return 'sticky notes';
             if (studyMode && /\bflashcards?\b/i.test(prompt)) return 'flashcards';
             if (studyMode && /\b(?:practice|interactive|timed) exam\b/i.test(prompt)) return 'exam';
@@ -6673,9 +6683,9 @@ textarea.writing-body { resize:none; border:0; background:transparent; color:inh
                 };
             }).filter(function(q) { return q.prompt; });
         }
-        async function materializeStudyArtifact(text) {
+        async function materializeStudyArtifact(text, command) {
             const parsed = studyArtifactPayload(text);
-            if (!parsed || !currentChatId || !chats[currentChatId] || chats[currentChatId].mode !== 'study') return null;
+            if (!parsed || !currentChatId || !chats[currentChatId] || (chats[currentChatId].mode !== 'study' && parsed.data.type !== ({stickynotes:'notes',flashcards:'flashcards'})[command])) return null;
             const data = parsed.data;
             const visible = parsed.visible || ({
                 flashcards: 'I made a flashcard deck for this topic.',
@@ -7483,6 +7493,8 @@ textarea.writing-body { resize:none; border:0; background:transparent; color:inh
                     const messages = (extra && extra.messages) ? extra.messages : c.messages;
                     const latestUser = messages.slice().reverse().find(function(m) { return m && m.role === 'user'; });
                     if (!latestUser) return '';
+                    const command = chatCommand(latestUser.content);
+                    if (command) return '\n\n' + chatCommands[command][1] + (command === 'interactive' ? '\n' + interactiveVisualizationInstruction() : '');
                     if (!liveModeActive && wantsRunnableChatPreview(latestUser.content) &&
                         (c.mode === 'study' || (!isQuizGenerationRequest(latestUser.content) && !requestedDocumentFormats(latestUser.content)))) {
                         return '\n\nBuild the requested browser preview. Return only one complete self-contained HTML document, starting with <!doctype html>, with embedded CSS and JavaScript. Use local code only, with no remote dependencies or network requests.';
@@ -7497,7 +7509,7 @@ textarea.writing-body { resize:none; border:0; background:transparent; color:inh
                 })(),
                 mode: MODELS[currentModel].apiMode,
                 agents: MODELS[currentModel].agents || 4,
-                webSearch: webSearchEnabled,
+                webSearch: webSearchEnabled || chatCommand(((extra && extra.messages) || c.messages).slice().reverse().find(m => m.role === 'user')?.content) === 'search',
                 image: (extra && extra.image !== undefined) ? extra.image : undefined,
                 quizQuestionCount: (function() {
                     const messages = (extra && extra.messages) ? extra.messages : c.messages;
@@ -7746,6 +7758,7 @@ textarea.writing-body { resize:none; border:0; background:transparent; color:inh
             const isDocumentReply = !!documentFormats;
             const wantsPreview = !liveModeActive && !isDocumentReply && !isQuizReply && wantsRunnableChatPreview(lastUserForQuiz?.content);
             const requestedArtifact = artifactRequestLabel(lastUserForQuiz?.content, studyTurn, wantsPreview);
+            closeCommandMenu();
             const thinkingId = showThinkingIndicator(requestedArtifact ? 'Generating your ' + requestedArtifact : initialThinkingStatus());
             streamAbort = new AbortController();
             let streamedText = '';
@@ -8051,7 +8064,8 @@ textarea.writing-body { resize:none; border:0; background:transparent; color:inh
                         }
                     }
                 }
-                if (chats[currentChatId] && chats[currentChatId].mode === 'study' && String(finalText).trim()) {
+                const command = chatCommand(lastUserForQuiz?.content);
+                if ((studyTurn || ['stickynotes','flashcards'].includes(command)) && String(finalText).trim()) {
                     try {
                         const pending = studyArtifactPayload(finalText);
                         if (pending && contentEl) {
@@ -8060,7 +8074,7 @@ textarea.writing-body { resize:none; border:0; background:transparent; color:inh
                             status.textContent = pending.data.type === 'exam' ? 'Preparing your exam…' : 'Preparing your study tool…';
                             contentEl.after(status);
                         }
-                        parsedStudy = await materializeStudyArtifact(finalText);
+                        parsedStudy = await materializeStudyArtifact(finalText, command);
                         if (parsedStudy) finalText = parsedStudy.text;
                     }
                     catch (studyError) { finalText = studyError.message || 'Could not create the study tool.'; }
@@ -9327,7 +9341,75 @@ textarea.writing-body { resize:none; border:0; background:transparent; color:inh
         function showTypingIndicator() { return showThinkingIndicator(initialThinkingStatus()); }
         function removeTypingIndicator(id) { removeThinkingIndicator(id); }
 
+        const chatCommands = {
+            search: ['Search the web', 'Use web search for this request and cite sources.'],
+            explain: ['Explain step by step', 'Explain the requested topic clearly, step by step, with an example.'],
+            interactive: ['Create an interactive visual', 'Create the interactive visual requested by the user.'],
+            stickynotes: ['Create sticky notes', 'Return concise notes as a fenced study-json block: {"type":"notes","notes":[{"text":"...","color":"gold"}]}.'],
+            flashcards: ['Create a flashcard deck', 'Return a fenced study-json block: {"type":"flashcards","cards":[{"front":"...","back":"..."}]}.']
+        };
+        function chatCommand(text) {
+            const match = String(text || '').match(/(?:^|\s)@(search|explain|interactive|stickynotes|flashcards)(?=\s|$)/i);
+            return match ? match[1].toLowerCase() : '';
+        }
+        const commandInput = document.getElementById('messageInput');
+        const commandMenu = document.getElementById('chatCommandMenu');
+        let commandIndex = 0;
+        function closeCommandMenu() {
+            commandMenu.hidden = true;
+            commandInput.setAttribute('aria-expanded', 'false');
+        }
+        function renderCommandMenu(reset = false) {
+            const caret = commandInput.selectionStart;
+            const token = commandInput.value.slice(0, caret).match(/(?:^|\s)@([a-z]*)$/i);
+            if (!token || /^[\w@]/.test(commandInput.value.slice(caret))) return closeCommandMenu();
+            const choices = Object.keys(chatCommands).filter(key => key.startsWith(token[1].toLowerCase()));
+            if (!choices.length) return closeCommandMenu();
+            commandIndex = reset ? 0 : (commandIndex + choices.length) % choices.length;
+            commandMenu.replaceChildren();
+            choices.forEach((key, index) => {
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.setAttribute('aria-current', String(index === commandIndex));
+                const title = document.createElement('strong');
+                title.textContent = '@' + key;
+                const description = document.createElement('small');
+                description.textContent = chatCommands[key][0];
+                button.append(title, description);
+                button.onpointerdown = event => event.preventDefault();
+                button.onclick = () => {
+                    commandInput.setRangeText('@' + key + ' ', caret - token[1].length - 1, caret, 'end');
+                    commandInput.dispatchEvent(new Event('input', { bubbles: true }));
+                    closeCommandMenu();
+                    commandInput.focus();
+                };
+                commandMenu.append(button);
+            });
+            const rect = (commandInput.closest('.composer-shell') || commandInput).getBoundingClientRect();
+            commandMenu.style.left = Math.max(8, rect.left) + 'px';
+            commandMenu.style.width = Math.min(rect.width, window.innerWidth - 16) + 'px';
+            commandMenu.style.bottom = Math.max(8, window.innerHeight - rect.top + 8) + 'px';
+            commandMenu.hidden = false;
+            commandInput.setAttribute('aria-expanded', 'true');
+        }
+        commandInput.addEventListener('input', () => renderCommandMenu(true));
+        document.addEventListener('pointerdown', event => {
+            if (event.target !== commandInput && !commandMenu.contains(event.target)) closeCommandMenu();
+        });
+        window.addEventListener('resize', closeCommandMenu);
         function handleKeyPress(e) {
+            if (e.isComposing) return;
+            if (!commandMenu.hidden && ['ArrowUp','ArrowDown','Enter','Tab','Escape'].includes(e.key) && !e.shiftKey) {
+                e.preventDefault();
+                if (e.key === 'Escape') closeCommandMenu();
+                else if (e.key === 'Enter' || e.key === 'Tab') commandMenu.children[commandIndex]?.click();
+                else {
+                    commandIndex += e.key === 'ArrowUp' ? -1 : 1;
+                    renderCommandMenu();
+                    commandMenu.children[commandIndex]?.scrollIntoView({block:'nearest'});
+                }
+                return;
+            }
             if(e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (!isSending) sendMessage(); }
         }
 

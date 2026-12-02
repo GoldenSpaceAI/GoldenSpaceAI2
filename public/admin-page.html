@@ -295,7 +295,7 @@
 <header class="topnav">
   <a class="brand" href="/"><img src="/icon-192.png" alt="">GoldenoAI Admin</a>
   <div class="topnav-actions">
-    <a class="btn ghost" href="/admin-users" style="padding:8px 12px;">Users</a> <a href="/admin-income.html">Income</a> <a href="/admin-contact">Contact inbox</a>
+    <a class="btn ghost" href="/admin-users" style="padding:8px 12px;">Users</a> <a href="/admin-income.html">Income</a> <a href="/admin-contact">Contact inbox</a> <a href="/admin-fraud">Fraud &amp; abuse</a>
     <button type="button" class="theme-toggle btn ghost" data-theme-toggle aria-label="Toggle color theme">Light</button>
     <button class="btn ghost" id="logoutBtn" type="button" hidden>Log out</button>
   </div>
@@ -347,6 +347,11 @@
       <button type="button" class="chip" data-filter="declined">Declined</button>
     </div>
 
+    <section id="fraudReview" hidden>
+      <h2>Fraud &amp; abuse review</h2>
+      <p id="fraudStatus" role="status"></p>
+      <div id="fraudAccounts"></div>
+    </section>
     <div id="rows"></div>
     <p id="empty" hidden>No payment requests yet.</p>
   </section>
@@ -477,10 +482,11 @@
     empty.hidden = list.length > 0;
     tbody.innerHTML = list.map(p => {
       const st = p.status || 'waiting';
+      const labels = p.restrictionLabels || [];
       const canDecide = st === 'waiting';
       const actions = canDecide
         ? ('<div class="row-actions">' +
-           '<button class="btn ok" data-act="approve" data-id="' + escapeHtml(p.id) + '">Approve</button>' +
+           '<button class="btn ok"' + (labels.length ? ' disabled title="Review this account before approving"' : '') + ' data-act="approve" data-id="' + escapeHtml(p.id) + '">Approve</button>' +
            '<button class="btn bad" data-act="decline" data-id="' + escapeHtml(p.id) + '">Decline</button>' +
            '</div>')
         : '<span class="when">No action needed</span>';
@@ -494,7 +500,7 @@
               '<span class="req-id-label">Request ID</span>' +
               '<div class="req-id" title="Request ID">' + escapeHtml(p.id) + '</div>' +
             '</div>' +
-            '<span class="badge ' + st + '">' + escapeHtml(st) + '</span>' +
+            '<span class="badge ' + st + '">' + escapeHtml([st, ...labels].join(' · ')) + '</span>' +
           '</div>' +
           '<div class="req-body">' +
             '<dl class="meta-grid meta">' +
@@ -523,6 +529,60 @@
     }).join('');
   }
 
+  async function loadFraudReview() {
+    const panel = document.getElementById('fraudReview');
+    panel.hidden = false;
+    const status = document.getElementById('fraudStatus');
+    const list = document.getElementById('fraudAccounts');
+    const { res, data } = await api('/api/admin/account-restrictions');
+    if (!res.ok) {
+      status.textContent = data.error || 'Could not load account restrictions.';
+      return;
+    }
+    status.textContent = data.accounts.length ? '' : 'No restricted accounts.';
+    list.replaceChildren();
+    for (const account of data.accounts) {
+      const row = document.createElement('article');
+      row.className = 'req-card';
+      const heading = document.createElement('h3');
+      heading.textContent = account.email || account.userId;
+      const details = document.createElement('p');
+      details.textContent = [
+        account.banned && 'Permanent view-only ban',
+        account.alert && 'Priority review: payment abuse and AI spam',
+        account.flagged && 'Flagged for payments',
+        account.spam && 'Spam suspension'
+      ].filter(Boolean).join(' · ');
+      row.append(heading, details);
+      const actions = [
+        [account.flagged, 'unflag', 'Unflag'],
+        [account.spam, 'unspam', 'Remove spam suspension'],
+        [account.alert && !account.banned, 'ban', 'Permanently ban']
+      ];
+      for (const [visible, action, label] of actions) {
+        if (!visible) continue;
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'btn ' + (action === 'ban' ? 'bad' : 'ghost');
+        button.textContent = label;
+        button.onclick = async () => {
+          if (action === 'ban' && !confirm('Permanently restrict this account to view-only access?')) return;
+          button.disabled = true;
+          try {
+            const result = await api('/api/admin/account-restrictions/' + encodeURIComponent(account.userId), {
+              method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({action})
+            });
+            if (!result.res.ok) throw new Error(result.data.error || 'Could not update account.');
+            await loadPayments();
+          } catch (error) { status.textContent = error.message; }
+          finally { button.disabled = false; }
+        };
+        row.append(button);
+      }
+      list.append(row);
+    }
+  }
+
   async function loadPayments() {
     const { res, data } = await api('/api/admin/payments');
     if (!res.ok) {
@@ -532,6 +592,7 @@
     cache = data.payments || [];
     renderStats(cache);
     renderRows();
+    if (location.pathname === '/admin-fraud') await loadFraudReview();
   }
 
   document.getElementById('loginForm').addEventListener('submit', async (e) => {

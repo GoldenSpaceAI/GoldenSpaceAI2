@@ -393,6 +393,7 @@ function emptyStore() {
         phoneIndex: {},
         usage: {},
         payments: [],
+        accountRestrictions: {},
         credits: {},
         feedback: [],
         geoCache: {},
@@ -496,6 +497,7 @@ function createPlansStore(dataDir, options = {}) {
             phoneIndex: src.phoneIndex && typeof src.phoneIndex === 'object' ? src.phoneIndex : {},
             usage: src.usage && typeof src.usage === 'object' ? src.usage : {},
             payments: Array.isArray(src.payments) ? src.payments : [],
+            accountRestrictions: src.accountRestrictions && typeof src.accountRestrictions === 'object' ? src.accountRestrictions : {},
             credits: src.credits && typeof src.credits === 'object' ? src.credits : {},
             feedback: Array.isArray(src.feedback) ? src.feedback : [],
             geoCache: src.geoCache && typeof src.geoCache === 'object' ? src.geoCache : {},
@@ -2177,6 +2179,53 @@ function createPlansStore(dataDir, options = {}) {
         };
     }
 
+    function accountRestriction(userId) {
+        return userId ? read().accountRestrictions[accountOwnerKey(userId)] || {} : {};
+    }
+
+    function updateAccountRestriction(userId, email, action, adminEmail) {
+        const store = read();
+        const key = accountOwnerKey(userId);
+        const entry = { ...accountRestriction(userId), userId, email };
+        const now = new Date().toISOString();
+        if (action === 'flag' && !entry.flagged) entry.flagged = now;
+        else if (action === 'spam' && !entry.spam) entry.spam = now;
+        else if (action === 'unflag' && entry.flagged) {
+            entry.flagged = null;
+            entry.paymentReset = now;
+        } else if (action === 'unspam' && entry.spam) entry.spam = null;
+        else if (action === 'ban' && entry.flagged && entry.spam && !entry.banned) entry.banned = now;
+        else return null;
+        if (entry.flagged && entry.spam && !entry.alert) entry.alert = now;
+        if (!entry.flagged || !entry.spam) entry.alert = null;
+        entry.updatedAt = now;
+        entry.updatedBy = adminEmail || 'automatic';
+        store.accountRestrictions[key] = entry;
+        save();
+        return entry;
+    }
+
+    function flagExcessivePayments(userId, email) {
+        if (!userId) return null;
+        const restriction = accountRestriction(userId);
+        if (restriction.flagged) return null;
+        const dayStart = new Date().toISOString().slice(0, 10) + 'T00:00:00.000Z';
+        const cutoff = Math.max(Date.parse(dayStart), Date.parse(restriction.paymentReset || dayStart));
+        let requested = 0, completed = 0;
+        for (const payment of read().payments) {
+            if (String(payment.userId) !== String(userId)) continue;
+            if (Date.parse(payment.createdAt) >= cutoff) requested++;
+            if (payment.status === 'approved' && Date.parse(payment.decidedAt) >= cutoff) completed++;
+            if (requested > 5 || completed > 5) return updateAccountRestriction(userId, email, 'flag');
+        }
+        return null;
+    }
+
+    function listAccountRestrictions() {
+        return Object.values(read().accountRestrictions).filter(entry => entry.flagged || entry.spam || entry.banned)
+            .sort((a,b) => Number(Boolean(b.alert)) - Number(Boolean(a.alert)) || b.updatedAt.localeCompare(a.updatedAt));
+    }
+
     function createCreditRequest({ deviceId, phone, email, userId, ip, amount, paymentMethod = 'omt' } = {}) {
         const value = Math.round(Number(amount) * 100) / 100;
         if (!Number.isFinite(value) || value < 2 || value > 200) return { ok: false, error: 'Credit amount must be between $2 and $200.' };
@@ -2434,6 +2483,7 @@ function createPlansStore(dataDir, options = {}) {
         const geo = p.geo || cached || null;
         return {
             id: p.id,
+            userId: p.userId || null,
             phone: p.phone || null,
             paymentMethod: p.paymentMethod || 'omt',
             email: p.email || null,
@@ -2486,6 +2536,8 @@ function createPlansStore(dataDir, options = {}) {
             }
             return approvePayment(id);
         }
+        const restriction = accountRestriction(userId);
+        if (restriction.flagged || restriction.spam || restriction.banned) return { ok: false, error: 'This account is restricted.' };
         const currentPlan = getEffectivePlan(accountOwnerKey(userId)).plan || 'free';
         if (PLAN_RANK[currentPlan] > PLAN_RANK[plan]) {
             return { ok: false, error: 'This account already has a higher plan.' };
@@ -2508,6 +2560,10 @@ function createPlansStore(dataDir, options = {}) {
         if (!payment) return { ok: false, error: 'Not found' };
         if (payment.status === 'approved') {
             return { ok: true, payment, already: true };
+        }
+        const restriction = accountRestriction(payment.userId);
+        if (restriction.flagged || restriction.spam || restriction.banned) {
+            return { ok: false, error: 'This account is restricted. Review it before approving payment.' };
         }
         if (payment.status !== 'waiting') return { ok: false, error: 'Only waiting payment requests can be approved.' };
 
@@ -2943,6 +2999,7 @@ function createPlansStore(dataDir, options = {}) {
         getMyPlan,
         getPayment,
         getCredits,
+        accountRestriction, updateAccountRestriction, flagExcessivePayments, listAccountRestrictions,
         consumeCredits,
         refundCredits,
         recordMessageFeedback,

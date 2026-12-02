@@ -35,6 +35,7 @@ const {
 } = contextPack;
 const {
     sendPlanRequestReceivedEmail,
+    sendResendEmail,
     sendPlanApprovedEmail,
     sendPlanDeclinedEmail,
     normalizeEmail: normalizeNotifyEmail
@@ -261,15 +262,54 @@ const AI_RATE_LIMIT_SIGNED_IN = 60;
 const AI_RATE_LIMIT_GUEST = 20;
 const RATE_WINDOW_MS = 60 * 1000;
 
+function notifyPaymentRestriction(entry, restored = false) {
+    if (!entry?.email) return;
+    const subject = restored ? 'GoldenoAI purchasing restriction lifted' : 'GoldenoAI purchasing restricted';
+    const text = restored
+        ? 'We lifted the payment flag on your GoldenoAI account. Any separate account restrictions still apply.'
+        : 'We detected more than five checkout requests or completed purchases in a UTC day. Your account cannot make more purchases until it is reviewed. Contact GoldenoAI support if you need help.';
+    sendResendEmail({ to: entry.email, subject, text }).then(result => {
+        if (!result.ok) console.error('Payment restriction email:', result.error);
+    }).catch(error => console.error('Payment restriction email:', error.message));
+}
+
+function reviewPaymentActivity(result) {
+    if (result.ok && !result.already && result.payment) {
+        const { userId, email } = result.payment;
+        notifyPaymentRestriction(plansStore.flagExcessivePayments(userId, email));
+    }
+}
+
+app.use('/api', (req, res, next) => {
+    if (/^\/admin(?:\/|$)/.test(req.path) || /^\/auth\/(?:logout|otp\/(?:request|verify)|google\/(?:start|callback))\/?$/.test(req.path)) return next();
+    const user = auth?.readUserFromReq(req);
+    if (!user?.id) return next();
+    const restriction = plansStore.accountRestriction(user.id);
+    const readOnly = ['GET','HEAD'].includes(req.method) && !/^\/(?:imagine\/search|studio\/gmail\/(?:connect|search|callback))(?:\/|$)/.test(req.path);
+    const checkout = /^\/(?:upgrade|credits)\/request\/?$/.test(req.path);
+    const error = restriction.banned && !readOnly ? 'This account has view-only access.'
+        : restriction.spam && !readOnly ? 'Account requests are suspended pending spam review.'
+        : restriction.flagged && checkout ? 'Purchases are paused pending account review.' : '';
+    if (!error) return next();
+    res.status(403).json({ error, reply: error, code: 'account_restricted' });
+});
+
+app.get('/api/account-restriction', (req, res) => {
+    const user = auth?.readUserFromReq(req);
+    const state = plansStore.accountRestriction(user?.id);
+    res.set('Cache-Control', 'no-store').json({ viewOnly: Boolean(state.spam || state.banned), banned: Boolean(state.banned) });
+});
+
 function chatRateLimit(req, res, next) {
     const isGeneration = req.method === 'POST' && (req.path === '/api/chat' || req.path === '/api/chat/stream');
     if (!isGeneration) return next();
 
     const ip = req.headers['x-forwarded-for']?.split(',')[0]?.trim() || req.ip || 'unknown';
-    let userId = '';
+    let userId = '', userEmail = '';
     try {
         const user = auth && typeof auth.readUserFromReq === 'function' ? auth.readUserFromReq(req) : null;
         userId = user && user.id ? String(user.id) : '';
+        userEmail = user?.email || '';
     } catch (_) {}
     const key = userId ? 'user:' + userId : 'guest:' + ip;
     const limit = userId ? AI_RATE_LIMIT_SIGNED_IN : AI_RATE_LIMIT_GUEST;
@@ -278,6 +318,11 @@ function chatRateLimit(req, res, next) {
     if (!bucket || now - bucket.start >= RATE_WINDOW_MS) bucket = { start: now, count: 0 };
     bucket.count += 1;
     rateBuckets.set(key, bucket);
+    if (userId && bucket.count >= limit + 15) {
+        plansStore.updateAccountRestriction(userId, userEmail, 'spam');
+        plansStore.flushAsync().catch(error => console.error('Spam restriction persistence:', error.message));
+        return res.status(403).json({ error: 'Account requests are suspended pending spam review.', reply: 'Account requests are suspended pending spam review.', code: 'account_restricted' });
+    }
     if (bucket.count > limit) {
         return res.status(429).json({ reply: '⏳ Too many AI messages at once. Please wait a moment and try again.', model: 'Error' });
     }
@@ -3500,13 +3545,15 @@ function resolveManualPaymentMethod(body, res) {
     return null;
 }
 
-app.post('/api/credits/request', (req, res) => {
+app.post('/api/credits/request', async (req, res) => {
     const user = auth && auth.readUserFromReq(req);
     if (!user || !user.id) return res.status(401).json({ ok: false, error: 'Log in before buying credits.', loginUrl: '/login?next=%2Fupgrade' });
     const body = req.body || {};
     const paymentMethod = resolveManualPaymentMethod(body, res);
     if (!paymentMethod) return;
     const result = plansStore.createCreditRequest({ paymentMethod, deviceId: getClientId(req), userId: user.id, email: user.email, phone: body.phone, amount: body.amount, ip: clientIp(req) });
+    reviewPaymentActivity(result);
+    if (result.ok) await plansStore.flushAsync().catch(error => console.error('Credit request persistence:', error.message));
     return res.status(result.ok ? 200 : 400).json(result);
 });
 
@@ -3604,6 +3651,7 @@ app.use('/api/admin', async (req, res, next) => {
             return res.status(401).json({ error: 'Admin session expired. Unlock again.' });
         }
         req.adminVerified = true;
+        req.adminEmail = rows[0].admin_email;
         return next();
     } catch (error) {
         console.error('Admin session check unavailable:', error.code || error.name);
@@ -3696,6 +3744,7 @@ app.post('/api/upgrade/request', async (req, res) => {
     if (!result.ok) {
         return res.status(400).json(result);
     }
+    reviewPaymentActivity(result);
     try { await plansStore.flushAsync(); } catch (e) {
         console.error('plans flush after upgrade request:', e.message);
     }
@@ -4072,13 +4121,36 @@ app.get('/api/admin/payments', async (req, res) => {
         }));
         try { await plansStore.flushAsync(); } catch (_) {}
     }
-    res.json({ payments });
+    res.json({ payments: payments.map(payment => {
+        const { flagged, spam, banned } = plansStore.accountRestriction(payment.userId);
+        return { ...payment, restrictionLabels: [flagged && 'Flagged', spam && 'Spam', banned && 'View only'].filter(Boolean) };
+    }) });
 });
+
+app.get('/api/admin/account-restrictions', (req, res) => {
+    if (requireAdmin(req, res)) res.json({ accounts: plansStore.listAccountRestrictions() });
+});
+app.post('/api/admin/account-restrictions/:id', async (req, res) => {
+    if (!requireAdmin(req, res)) return;
+    const { id } = req.params;
+    const { action } = req.body || {};
+    const account = plansStore.accountRestriction(id);
+    if (!account.userId || !['unflag','unspam','ban'].includes(action)) return res.status(400).json({ error: 'Invalid account or action.' });
+    const entry = plansStore.updateAccountRestriction(id, account.email, action, req.adminEmail);
+    if (!entry) return res.status(409).json({ error: 'This action is unavailable for the current account status.' });
+    try { await plansStore.flushAsync(); }
+    catch (error) { return res.status(503).json({ error: 'Could not verify durable storage for this change.' }); }
+    if (action === 'unflag') notifyPaymentRestriction(entry, true);
+    if (action === 'unspam') rateBuckets.delete('user:' + id);
+    res.json({ ok: true, account: entry });
+});
+app.get('/admin-fraud', (req, res) => res.sendFile(path.join(__dirname, 'public', 'admin-page.html')));
 
 app.post('/api/admin/payments/:id/approve', async (req, res) => {
     if (!requireAdmin(req, res)) return;
     const result = plansStore.approvePayment(req.params.id);
     if (!result.ok) return res.status(404).json(result);
+    reviewPaymentActivity(result);
     try { await plansStore.flushAsync(); } catch (e) {
         console.error('plans flush after approve:', e.message);
     }
@@ -4149,6 +4221,7 @@ app.post('/api/admin/whatsapp-payments', async (req, res) => {
         const user = rows[0];
         const result = plansStore.activateWhatsAppPlan({ userId: user.id, email: user.email, plan, billingPeriod, requestId });
         if (!result.ok) return res.status(409).json({ error: result.error });
+        reviewPaymentActivity(result);
         await plansStore.flushAsync();
         res.json({ ok: true, email: user.email, plan: result.payment.effectivePlan, already: !!result.already });
     } catch (error) {

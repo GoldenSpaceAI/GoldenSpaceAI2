@@ -1,0 +1,42 @@
+.writing-draft {
+  margin-block: .75rem;
+  border: 1px solid var(--product-line, currentColor);
+  border-radius: 14px;
+  background: var(--product-surface);
+  overflow: hidden;
+}
+.writing-draft > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  padding: .55rem .8rem;
+  background: var(--product-raised);
+  border-bottom: 1px solid var(--product-line);
+}
+.writing-draft-copy {
+  border: 1px solid var(--product-line);
+  border-radius: 8px;
+  background: var(--product-surface);
+  color: var(--product-ink);
+  padding: .35rem .7rem;
+  cursor: pointer;
+}
+.writing-draft > textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 6rem;
+  padding: .8rem;
+  border: 0;
+  background: transparent;
+  color: var(--product-ink);
+  font: inherit;
+  line-height: 1.55;
+  resize: vertical;
+}
+.writing-draft > small:not(:empty) {
+  display: block;
+  padding: 0 .8rem .5rem;
+  color: var(--product-muted);
+}

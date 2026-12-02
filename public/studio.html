@@ -69,7 +69,8 @@ button,input,textarea{font:inherit}.app{height:100dvh;display:grid;grid-template
 #studioGmailDialog input{min-width:0;flex:1;padding:10px;background:var(--panel2);color:inherit;border:1px solid var(--line);border-radius:8px}
 #studioGmailDialog ol{display:grid;gap:8px;padding:0;list-style:none}
 #studioGmailDialog li button{width:100%;overflow-wrap:anywhere;text-align:start}
-</style><script defer src="/studio-commands.js"></script><link rel="stylesheet" href="/studio-layout.css?v=3"></head>
+</style><script defer src="/studio-commands.js"></script><link rel="stylesheet" href="/studio-layout.css?v=3"><link rel="stylesheet" href="/writing-drafts.css"><script src="/writing-drafts.js"></script>
+</head>
 <body class="gsa-polished gsa-studio">
 <script>
 const studioAgent=navigator.userAgent||'';
@@ -301,7 +302,7 @@ function renderStudioReply(text){
 function renderMessages(){
  $('empty').style.display=messages.length?'none':'grid';
  $('messages').innerHTML=messages.map((m,i)=>{
-  const copy='<div class="message-copy">'+(m.role==='assistant'?renderStudioReply(m.text):esc(m.text))+'</div>'+(m.role==='assistant'?studioSourcesHtml(m.sources):'')+(m.role==='user'&&m.attachments?.length?'<div class="studio-message-attachments">'+m.attachments.map(a=>'<span> '+(a.kind==='image'?'▧':'▤')+' '+esc(a.name)+'</span>').join('')+'</div>':'');
+  const copy='<div class="message-copy">'+(m.role==='assistant'?(window.WritingDrafts?.render(m.text,renderStudioReply)??renderStudioReply(m.text)):esc(m.text))+'</div>'+(m.role==='assistant'?studioSourcesHtml(m.sources):'')+(m.role==='user'&&m.attachments?.length?'<div class="studio-message-attachments">'+m.attachments.map(a=>'<span> '+(a.kind==='image'?'▧':'▤')+' '+esc(a.name)+'</span>').join('')+'</div>':'');
   const quick=m.quick&&m.quick.length?'<div class="quick-answers">'+m.quick.map(q=>'<button data-quick="'+esc(q)+'">'+esc(q)+'</button>').join('')+'</div>':'';
   const artifact=m.artifact?artifactCardHtml(m.artifact,i):'';
   if(m.role==='user'){const mode=m.mode?'<span class="message-mode">'+esc(toolLabels[m.mode]||m.mode)+'</span>':'';return '<article class="message user">'+mode+'<div class="message-body">'+copy+'</div></article>'};
@@ -512,9 +513,9 @@ async function editCurrentArtifact(request,redesign=false){
 }
 async function generalChat(){
  thinking(true);
- let reply=await apiChat('Reply as GoldenoAI Studio. Be concise, polished, and highly organized. Use short paragraphs, meaningful bold labels, and real Markdown lists when useful. Never print escaped Markdown such as \\*\\*bold\\*\\*. Do not repeat greetings, do not offer unnecessary options, and do not ask a follow-up question unless the missing answer materially changes the result.');
+ let reply=await apiChat((window.WritingDrafts?.instruction||'')+'\nReply as GoldenoAI Studio. Be concise, polished, and highly organized. Use short paragraphs, meaningful bold labels, and real Markdown lists when useful. Never print escaped Markdown such as \\*\\*bold\\*\\*. Do not repeat greetings, do not offer unnecessary options, and do not ask a follow-up question unless the missing answer materially changes the result.');
  if(!String(reply||'').trim()||/^(?:no response generated\.?|empty response)$/i.test(String(reply).trim())){
-  reply=await apiChat('Give the user a complete direct answer now. If they accepted an earlier offer, perform the requested work instead of discussing it. Do not return an empty response.')
+  reply=await apiChat((window.WritingDrafts?.instruction||'')+'\nGive the user a complete direct answer now. If they accepted an earlier offer, perform the requested work instead of discussing it. Do not return an empty response.')
  }
  if(!String(reply||'').trim())throw new Error('GoldenoAI did not return a response. Press Retry.');
  add('assistant',reply)

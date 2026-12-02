@@ -4587,7 +4587,8 @@ textarea.writing-body { resize:none; border:0; background:transparent; color:inh
 #chatCommandMenu button{display:flex;align-items:center;gap:12px;width:100%;min-height:44px;padding:8px 12px;border:0;border-radius:10px;background:none;color:var(--text);font:inherit;text-align:start;cursor:pointer}
 #chatCommandMenu button[aria-current=true],#chatCommandMenu button:hover{background:var(--surface-2)}
 #chatCommandMenu small{color:var(--text-muted)}
-</style></head>
+</style><link rel="stylesheet" href="/writing-drafts.css"><script src="/writing-drafts.js"></script>
+</head>
 <body class="gsa-polished gsa-chat">
     <script>
       (function removeStrayNewlineToken(){
@@ -7490,7 +7491,7 @@ textarea.writing-body { resize:none; border:0; background:transparent; color:inh
                 chatMode: c.mode === 'study' ? 'study' : 'normal',
                 rollingSummary: c.rollingSummary || '',
                 summaryMessageCount: Number(c.summaryMessageCount) || 0,
-                customInstructions: liveAwareInstructions() + (function() {
+                customInstructions: liveAwareInstructions() + (liveModeActive ? '' : window.WritingDrafts?.instruction || '') + (function() {
                     const messages = (extra && extra.messages) ? extra.messages : c.messages;
                     const latestUser = messages.slice().reverse().find(function(m) { return m && m.role === 'user'; });
                     if (!latestUser) return '';
@@ -7901,7 +7902,7 @@ textarea.writing-body { resize:none; border:0; background:transparent; color:inh
                     streamPaintRaf = null;
                     if (!contentEl) return;
                     contentEl.setAttribute('data-text', streamTargetText);
-                    contentEl.innerHTML = formatMarkdown(streamTargetText) + '<span class="stream-caret" aria-hidden="true"></span>';
+                    contentEl.innerHTML = (window.WritingDrafts?.render(streamTargetText, formatMarkdown, true) ?? formatMarkdown(streamTargetText)) + '<span class="stream-caret" aria-hidden="true"></span>';
                     renderMathIn(contentEl);
                     scrollToBottom();
                 });
@@ -8139,7 +8140,7 @@ textarea.writing-body { resize:none; border:0; background:transparent; color:inh
                     if (!parsedQuiz && !parsedArtifact && !parsedVisualization && !parsedStudy && !runnablePreview && contentEl) {
                         if (streamPaintRaf) { cancelAnimationFrame(streamPaintRaf); streamPaintRaf = null; }
                         contentEl.setAttribute('data-text', finalText);
-                        contentEl.innerHTML = formatMarkdown(finalText);
+                        contentEl.innerHTML = (window.WritingDrafts?.render(finalText, formatMarkdown) ?? formatMarkdown(finalText));
                         renderMathIn(contentEl);
                     }
                     // Collapse activity panel for preview (still openable)
@@ -8170,7 +8171,7 @@ textarea.writing-body { resize:none; border:0; background:transparent; color:inh
                             saveChats();
                             if (contentEl) {
                                 contentEl.setAttribute('data-text', last.content);
-                                contentEl.innerHTML = formatMarkdown(last.content);
+                                contentEl.innerHTML = (window.WritingDrafts?.render(last.content, formatMarkdown) ?? formatMarkdown(last.content));
                             }
                             mountActivityOnAi(false, true);
                         }
@@ -9066,7 +9067,7 @@ textarea.writing-body { resize:none; border:0; background:transparent; color:inh
                         '</div></div>';
                     div.innerHTML = inner;
                 } else {
-                inner += '<div class="ai-content" data-text="' + escapeAttr(rawText) + '">' + formatMarkdown(rawText) + '</div>';
+                inner += '<div class="ai-content" data-text="' + escapeAttr(rawText) + '">' + (window.WritingDrafts?.render(rawText, formatMarkdown) ?? formatMarkdown(rawText)) + '</div>';
                 if (msg.quiz) inner += renderQuizHtml(msg.quiz, typeof index === 'number' ? index : -1);
                 if (msg.documentArtifact) inner += renderDocumentArtifactHtml(msg.documentArtifact, typeof index === 'number' ? index : -1);
                 if (msg.visualizations) inner += renderInteractiveVisualizationHtml(msg.visualizations, typeof index === 'number' ? index : -1);

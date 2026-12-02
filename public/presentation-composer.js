@@ -11,6 +11,13 @@ function normalize(s){
  s.title=clean(s.title,110)||'Untitled';s.subtitle=clean(s.subtitle,180);s.body=clean(s.body,270);s.eyebrow=clean(s.eyebrow,55);
  s.bullets=list(s.bullets);s.leftBullets=list(s.leftBullets,3);s.rightBullets=list(s.rightBullets,3);
  s.leftTitle=clean(s.leftTitle,65);s.rightTitle=clean(s.rightTitle,65);s.stat=clean(s.stat,35);s.quote=clean(s.quote,250);s.attribution=clean(s.attribution,90);
+ const design=s.design||{};
+ s.design={
+  cover:['left','right','center','band'].includes(design.cover)?design.cover:'',
+  surface:['base','tint'].includes(design.surface)?design.surface:'',
+  emphasis:['primary','secondary'].includes(design.emphasis)?design.emphasis:'',
+  headline:['serif','sans'].includes(design.headline)?design.headline:''
+ };
  s.imageQuery=clean(s.imageQuery,90);s.image=image(s.image);s.highlights=Design.highlights(s);
  s.diagram=s.diagram&&typeof s.diagram==='object'?{kind:s.diagram.kind==='hub'?'hub':'flow',center:clean(s.diagram.center,50),nodes:(Array.isArray(s.diagram.nodes)?s.diagram.nodes:[]).slice(0,4).map(x=>({label:clean(x.label,48),detail:clean(x.detail,120)})).filter(x=>x.label)}:null;
  s.milestones=(Array.isArray(s.milestones)?s.milestones:[]).slice(0,4).map(x=>({label:clean(x.label,30),detail:clean(x.detail,140)})).filter(x=>x.label&&x.detail);
@@ -30,15 +37,40 @@ function choose(s,i,total){
  if(s.layout==='closing'&&i===total-1)return 'closing';
  return 'editorial';
 }
+// Keep the design deterministic so preview, editing and PowerPoint share it.
+const contentLayouts=['cards','split','stack','columns'];
+function designSeed(deck){
+ if(deck.designSeed!=null && Number.isInteger(Number(deck.designSeed)))return Math.abs(Number(deck.designSeed))%96;
+ const key=deck.title||deck.slides?.[0]?.title||'Presentation';
+ let hash=0;
+ for(const character of key)hash=(Math.imul(hash,31)+character.codePointAt(0))>>>0;
+ return hash%96;
+}
+function layoutFor(deck,slides,index){
+ const seed=designSeed(deck);
+ let previous='',ordinal=0;
+ for(let i=0;i<=index;i++){
+  const base=choose(normalize(slides[i]),i,slides.length);
+  if(base!=='editorial'){previous=base;continue}
+  const fallback=(seed+(seed%2?-ordinal:ordinal)+ordinal*4)%4;
+  const preferred=deck.designOffset?-1:contentLayouts.indexOf(slides[i]?.layout);
+  const candidate=preferred<0?fallback:preferred;
+  previous=contentLayouts[candidate]===previous?contentLayouts[(candidate+1)%4]:contentLayouts[candidate];
+  ordinal++;
+ }
+ return previous;
+}
 function same(a,b){return clean(a).toLowerCase().replace(/[^\p{L}\p{N}]/gu,'')===clean(b).toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');}
 function lines(text,width,size){
  let used=0,count=1;for(const word of String(text).split(/\s+/)){const ww=Array.from(word).reduce((n,c)=>n+(c.charCodeAt(0)>1500?.66:/[MW@]/.test(c)?.85:/[il.,'!]/.test(c)?.27:.53),0)*size;if(used&&used+ww>width){count++;used=ww;}else used+=ww+size*.3;}return count;
 }
 function compose(deck,index,palette){
  const p={bg:hex(palette.bg),alt:hex(palette.alt||palette.bg),card:hex(palette.card||palette.alt||palette.bg),accent:hex(palette.accent),accent2:hex(palette.accent2||palette.accent),text:hex(palette.text),body:hex(palette.body||palette.text),muted:hex(palette.muted||palette.body||palette.text)};
- const all=Array.isArray(deck.slides)?deck.slides:[],s=normalize(all[index]),layout=choose(s,index,all.length),els=[];
- const serif=['heritage','editorial','royal'].includes(deck.theme),font=serif?'Georgia':'Arial',bodyFont='Arial',rtl=/[\u0600-\u06ff]/.test(s.title+s.body),align=rtl?'r':'l';
- const bg=p.bg,ink=p.text;let n=0;
+ const all=Array.isArray(deck.slides)?deck.slides:[],s=normalize(all[index]),layout=layoutFor(deck,all,index),els=[];
+ const serif=s.design.headline?s.design.headline==='serif':['heritage','editorial','royal'].includes(deck.theme),font=serif?'Georgia':'Arial',bodyFont='Arial',rtl=/[\u0600-\u06ff]/.test(s.title+s.body),align=rtl?'r':'l';
+ const seed=designSeed(deck),coverChoice=['left','right','center','band'].indexOf(s.design.cover);
+ const variant=coverChoice>=0&&!deck.designOffset?coverChoice:Math.floor(seed/4)%4;
+ const bg=s.design.surface==='tint'||layout==='split'?p.alt:p.bg,ink=p.text;let n=0;
  function txt(text,x,y,w,h,size=24,opts={}){
   if(!text)return;let actual=size;const value=String(text);while(actual>(opts.min||size*.8)&&lines(value,w,actual)*actual*1.16>h)actual-=1;
   els.push({type:'text',id:++n,text:value,x,y,w,h,size:actual,font:opts.display?font:bodyFont,color:opts.color||p.body,bold:!!opts.bold,align:opts.align||align,marks:opts.marks===false?[]:s.highlights,field:opts.field||'',role:opts.role||'',rtl});
@@ -56,12 +88,20 @@ function compose(deck,index,palette){
   else txt(text,xx,y,w-(xx-x),h,27,{field,color:p.body});
  }
  if(layout==='cover'){
-  const has=!!s.image,tw=has?630:960;
-  if(has)img(s.image,760,0,520,H);
-  if(s.eyebrow)txt(s.eyebrow,64,70,tw,30,16,{color:p.accent,bold:true,field:'eyebrow'});
-  txt(s.title||deck.title,64,158,tw,280,76,{display:true,bold:true,color:ink,field:'title',role:'title',min:54});
-  const sub=s.subtitle||deck.subtitle||s.body;if(sub)txt(sub,68,475,has?610:900,105,27,{color:p.muted,field:s.subtitle?'subtitle':'body'});
-  line(68,628,has?610:1140,1,p.accent);
+  const mirrored=variant===1||variant===3;
+  const wide=variant>=2&&!s.image;
+  const textX=s.image&&mirrored?590:68;
+  const tw=s.image?610:wide?1060:900;
+  const alignCover=wide?'ctr':align;
+  if(s.image)img(s.image,mirrored?0:760,0,520,H);
+  else if(wide)rect(0,92,W,512,p.alt);
+  else {rect(1010,0,270,H,p.alt);rect(1010,0,10,H,p.accent);}
+  const x=wide?110:textX;
+  if(s.eyebrow)txt(s.eyebrow,x,110,tw,36,17,{color:p.accent,bold:true,field:'eyebrow',align:alignCover});
+  txt(s.title||deck.title,x,175,tw,245,wide?84:76,{display:true,bold:true,color:ink,field:'title',role:'title',min:48,align:alignCover});
+  const sub=s.subtitle||deck.subtitle||s.body;
+  if(sub)txt(sub,x,458,tw,115,28,{color:p.body,field:s.subtitle?'subtitle':'body',align:alignCover});
+  line(wide?525:x,620,wide?230:Math.min(tw,345),1,p.accent);
  }else if(layout==='image'){
   img(s.image,720,0,560,H);if(s.eyebrow)txt(s.eyebrow,64,42,600,26,15,{color:p.accent,bold:true,field:'eyebrow'});
   txt(s.title,64,101,600,170,50,{display:true,bold:true,color:ink,field:'title',role:'title'});
@@ -102,15 +142,52 @@ function compose(deck,index,palette){
   heading();const body=s.body||s.subtitle;txt(body,64,232,980,110,32,{color:p.muted,field:s.body?'body':'subtitle'});
   s.bullets.slice(0,3).forEach((v,i)=>{line(64,381+i*83,1146,1,p.muted);point(v,64,401+i*83,1146,65,'bullets.'+i,p.accent,i+1);});
  }else{
-  heading();const points=s.bullets;
-  const introText=s.subtitle||s.body;
-  if(((points.length&&!points.some(v=>same(v,introText)))||(!points.length&&s.subtitle&&s.body&&!same(s.subtitle,s.body)))&&introText)intro(215);
-  if(points.length>1){
-   points.forEach((v,i)=>{const two=points.length>2,x=two?64+(i%2)*610:64,y=two?345+Math.floor(i/2)*143:340+i*131,w=two?540:1140;line(x,y-16,w,1,p.muted);point(v,x,y,w,two?112:100,'bullets.'+i,i%2?p.accent2:p.accent,i+1);});
-  }else if(points.length)txt(points[0],64,352,1140,225,42,{field:'bullets.0',display:true,color:ink});
-  else if(s.body||s.stat||s.subtitle)txt(s.body||s.stat||s.subtitle,64,330,1140,260,35,{field:s.body?'body':s.stat?'stat':'subtitle',color:ink});
+  const points=s.bullets;
+  const summary=s.subtitle||s.body;
+  if(layout==='split'){
+   rect(0,0,492,H,p.card);
+   rect(0,0,8,H,p.accent);
+   txt(s.eyebrow,60,56,368,36,16,{color:p.accent,field:'eyebrow'});
+   txt(s.title,60,126,365,250,48,{display:true,bold:true,color:ink,field:'title',role:'title'});
+   if(points.length&&!points.some(v=>same(v,summary)))txt(summary,60,425,365,170,23,{field:s.subtitle?'subtitle':'body'});
+   if(points.length)points.forEach((v,i)=>{
+    const y=92+i*136;
+    line(552,y,650,1,p.muted);
+    point(v,554,y+18,646,106,'bullets.'+i,p.accent);
+   });
+   else {
+    if(s.subtitle&&s.body&&!same(s.subtitle,s.body))txt(s.subtitle,60,425,365,170,23,{field:'subtitle'});
+    txt(s.body||s.subtitle,552,190,645,340,38,{field:s.body?'body':'subtitle',display:true});
+   }
+  }else{
+   heading();
+   if(points.length&&!points.some(v=>same(v,summary)))intro(212);
+   if(!points.length){
+    if(s.subtitle&&s.body&&!same(s.subtitle,s.body))intro(207);
+    rect(64,272,1152,322,p.card);
+    txt(s.body||s.subtitle||s.stat,104,324,1072,220,38,{field:s.body?'body':s.subtitle?'subtitle':'stat',display:true,color:ink});
+   }else{
+    points.forEach((v,i)=>{
+     const count=points.length;
+     const columns=layout==='cards'?Math.min(2,count):layout==='columns'?count:1;
+     const tall=layout==='columns';
+     const w=(1152-(columns-1)*16)/columns;
+     const x=64+(i%columns)*(w+16);
+     const h=tall?308:Math.min(150,Math.floor(340/Math.ceil(count/columns))-12);
+     const y=288+Math.floor(i/columns)*(h+12);
+     rect(x,y,w,h,layout==='stack'?p.alt:p.card);
+     rect(x,y,tall?w:4,tall?4:h,(i+Number(s.design.emphasis==='secondary'))%2?p.accent2:p.accent);
+     txt(v,x+20,y+(tall?36:10),w-40,h-(tall?62:20),tall?28:layout==='stack'?22:25,
+      {field:'bullets.'+i,min:layout==='stack'?15:18,color:p.body});
+    });
+   }
+  }
  }
- if(s.image&&['cover','image'].includes(layout)&&s.image.credit){const x=layout==='cover'?760:720;rect(x,655,1280-x,65,p.bg);txt('Pexels / '+s.image.credit,x+20,675,320,20,12,{color:p.muted,marks:false});}
+ if(s.image&&['cover','image'].includes(layout)&&s.image.credit){
+  const x=layout==='image'?720:(variant===1||variant===3)?0:760;
+  rect(x,655,layout==='image'?560:520,65,p.bg);
+  txt('Pexels / '+s.image.credit,x+20,675,320,20,12,{color:p.muted,marks:false});
+ }
  txt(String(index+1).padStart(2,'0')+' / '+String(all.length).padStart(2,'0'),1120,675,96,24,13,{color:p.muted,align:'r',marks:false});
  return {width:W,height:H,background:bg,layout,elements:els};
 }
@@ -124,10 +201,10 @@ function html(scene){
  return '<div class="scene-object scene-text" '+(e.field?'data-field="'+escape(e.field)+'" contenteditable="false"':'')+' data-prefix="'+escape(e.prefix||'')+'" data-role="'+escape(e.role)+'" dir="'+(e.rtl?'rtl':'ltr')+'" style="'+pos+'font-size:'+e.size/12.8+'cqw;font-family:'+escape(e.font)+';color:'+e.color+';font-weight:'+(e.bold?700:400)+';text-align:'+(e.align==='ctr'?'center':e.align==='r'?'right':'left')+'">'+runs+'</div>';
  }).join('')+'</div>';
 }
-const prompt='Create a complete PowerPoint presentation. Act as a presentation designer and subject specialist. Plan a clear story, then choose a useful visual structure for every slide. Return ONLY valid JSON shaped as {\"title\":\"...\",\"subtitle\":\"...\",\"theme\":\"science\",\"slides\":[{\"layout\":\"cover\",\"title\":\"...\"}]}. Each slide supports: layout (cover, editorial, image, compare, diagram, timeline, process, chart, stat, quote, closing), title, eyebrow, subtitle, body, bullets, titleHighlight, highlights, imageQuery, leftTitle/leftBullets/rightTitle/rightBullets, stat, quote/attribution, diagram:{kind:"hub|flow",center:"...",nodes:[{label:"...",detail:"..."}]}, milestones:[{label:"date or step",detail:"..."}], chart:{unit:"...",source:"...",items:[{label:"...",value:0}]}. Use only the fields that suit that slide. A deck is a narrative, not a stack of bullet lists: use at least 3 appropriate layout types for decks of 5 or more slides and never repeat an interior layout consecutively. Prefer a relationship diagram for mechanisms or concentrations of influence, a timeline for real dated developments, a comparison for meaningful alternatives, and a chart only for supplied or sourced numeric data. Do not fabricate numbers, quotations, citations, dates, or percentages for visual effect. Never turn qualitative claims into numeric charts. Keep each slide to one idea: title under 9 words, at most 4 short supporting points, body one sentence maximum. Do not repeat the same sentence in subtitle, body, and bullets. Label diagram nodes in 1-4 words with a short explanation. Use 3-4 nodes maximum. Give cover and at most one image slide a literal 2-5 word imageQuery suitable for finding relevant stock photography. Do not request generic AI art. Choose one coherent theme: heritage for history, science for science/AI, forest for environment, corporate for business, editorial for humanities, creative for art, ocean for health. Use exact text in titleHighlight and highlights with accent/secondary tones. Match exactly the requested slide count, including cover and ending. Do not add empty or filler slides. All content must be accurate, specific, readable, and useful to its intended audience. Avoid template filler, excessive labels, giant paragraphs, and raw Markdown. The website renders the visual design. Never return HTML.';
+const prompt='Create a complete PowerPoint presentation. Act as a presentation designer and subject specialist. Plan a clear story, then choose a useful visual structure for every slide. Return ONLY valid JSON shaped as {\"title\":\"...\",\"subtitle\":\"...\",\"theme\":\"science\",\"slides\":[{\"layout\":\"cover\",\"title\":\"...\"}]}. Each slide supports: layout (cover, cards, split, stack, columns, image, compare, diagram, timeline, process, chart, stat, quote, closing), title, eyebrow, subtitle, body, bullets, titleHighlight, highlights, imageQuery, leftTitle/leftBullets/rightTitle/rightBullets, stat, quote/attribution, diagram:{kind:"hub|flow",center:"...",nodes:[{label:"...",detail:"..."}]}, milestones:[{label:"date or step",detail:"..."}], chart:{unit:"...",source:"...",items:[{label:"...",value:0}]}. Set the visual design yourself. For every slide return a design object with surface (base or tint), emphasis (primary or secondary), and headline (serif or sans). On the cover also set design.cover to left, right, center, or band. Cards group distinct ideas, split pairs a dominant headline with evidence, stack reads in order, and columns present parallel ideas. Use only the fields that suit that slide. Build the narrative around a specific question, finding, or decision. Vary the information itself: explain a mechanism with labelled parts, contrast concrete examples, or show a sequence with a clear outcome. Write each title as a takeaway when possible. Avoid generic titles such as Introduction or Key Takeaways unless explicitly requested. A deck is a narrative, not a stack of bullet lists: use at least 3 appropriate layout types for decks of 5 or more slides and never repeat an interior layout consecutively. Prefer a relationship diagram for mechanisms or concentrations of influence, a timeline for real dated developments, a comparison for meaningful alternatives, and a chart only for supplied or sourced numeric data. Do not fabricate numbers, quotations, citations, dates, or percentages for visual effect. Never turn qualitative claims into numeric charts. Keep each slide to one idea: title under 9 words, at most 4 short supporting points, body one sentence maximum. Do not repeat the same sentence in subtitle, body, and bullets. Label diagram nodes in 1-4 words with a short explanation. Use 3-4 nodes maximum. Give cover and at most one image slide a literal 2-5 word imageQuery suitable for finding relevant stock photography. Do not request generic AI art. Choose one coherent theme: heritage for history, science for science/AI, forest for environment, corporate for business, editorial for humanities, creative for art, ocean for health. Use exact text in titleHighlight and highlights with accent/secondary tones. Match exactly the requested slide count, including cover and ending. Do not add empty or filler slides. All content must be accurate, specific, readable, and useful to its intended audience. Avoid template filler, excessive labels, giant paragraphs, and raw Markdown. The website renders the visual design. Never return HTML.';
 if(typeof document!=='undefined'){
  const labels=()=>{const ar=document.documentElement.lang==='ar',count=document.getElementById('designCount'),restyle=document.getElementById('remixDesign');if(count)count.textContent=ar?'تصميم يتكيّف مع المحتوى':'Adaptive slide design';if(restyle)restyle.textContent=ar?'تغيير الأسلوب':'Restyle deck';};
  new MutationObserver(labels).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',labels);else labels();
 }
-return {compose,html,normalize,choose,prompt,image};
+return {compose,html,normalize,choose,prompt,image,designSeed};
 });

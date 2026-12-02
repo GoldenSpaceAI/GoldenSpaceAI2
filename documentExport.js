@@ -82,7 +82,7 @@ function normalizeArtifact(artifact) {
             attribution: safeText(s.attribution, 160),
             visual: safeText(s.visual, 300),
             highlights: Design.highlights(s),
-            diagram: s.diagram, milestones: s.milestones, chart: s.chart, image: Composer.image(s.image)
+            design: s.design, diagram: s.diagram, milestones: s.milestones, chart: s.chart, image: Composer.image(s.image)
         };
     });
     if (normalized.some((s) => !s)) throw new Error('Each slide needs a title.');
@@ -90,7 +90,8 @@ function normalizeArtifact(artifact) {
         title: safeText(artifact.title, 180) || 'GoldenoAI Presentation',
         subtitle: safeText(artifact.subtitle, 400),
         theme: Object.prototype.hasOwnProperty.call(THEMES, artifact.theme) ? artifact.theme : Design.chooseTheme(artifact.title),
-        designSeed: Math.max(0, Math.min(95, Number(artifact.designSeed) || 0)),
+        designSeed: Composer.designSeed(artifact),
+        designOffset: artifact.designOffset === true,
         slides: normalized
     };
 }

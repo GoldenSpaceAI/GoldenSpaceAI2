@@ -53,7 +53,7 @@ button,input,textarea{font:inherit}.app{height:100dvh;display:grid;grid-template
 </style>
   <link rel="stylesheet" href="/product.css?v=20261123-2">
 <script src="/presentation-design.js?v=2"></script>
-<script src="/presentation-composer.js?v=1"></script>
+<script src="/presentation-composer.js?v=2"></script>
 <link rel="stylesheet" href="/presentation-composer.css?v=1">
 <script src="/language.js?v=20261120" defer></script>
 <link rel="stylesheet" href="/studio-workspace.css?v=1">
@@ -172,7 +172,8 @@ function clipWords(value,max){const text=String(value||'').replace(/\s+/g,' ').t
 function preparePresentation(data,topic){
  if(!PRESENTATION_THEMES[data.theme])data.theme=PresentationDesign.chooseTheme(topic||data.title);
  data.slides=(Array.isArray(data.slides)?data.slides:[]).map(PresentationComposer.normalize);
- data.designVersion=3;
+ data.designSeed=PresentationComposer.designSeed(data);
+ data.designVersion=4;
  return data;
 }
 async function enrichPresentationImages(data){
@@ -537,14 +538,16 @@ function studioDocumentFormat(type,topic,details){
 }
 async function createDocument(type,topic,details){
  const format=type==='presentation'?'presentation':'document';
- const extra=type==='presentation'?PresentationComposer.prompt+' Topic: '+topic+'. Requirements: '+details:('Create a polished '+format+' about "'+topic+'". Requirements: '+details+'. Return ONLY valid JSON in this shape: {"title":"...","subtitle":"...","theme":"midnight|editorial|ocean|minimal|heritage|science|forest|royal|sunset|monochrome|classroom|corporate|creative","designSeed":0,"slides":[{"layout":"cover|content|stat|compare|timeline|process|quote|closing","eyebrow":"...","title":"...","titleHighlight":"one short phrase already in the title","highlights":[{"text":"exact phrase already in this slide","tone":"accent|secondary"}],"subtitle":"...","body":"...","bullets":["..."],"stat":"...","leftTitle":"...","leftBullets":["..."],"rightTitle":"...","rightBullets":["..."],"quote":"...","attribution":"...","visual":"..."}]}. For a presentation, match the exact requested slide count; use a cover first and a concise closing last. Make every slide visually scannable: title no more than 8 words, body no more than 2 short sentences, 3-5 bullets with no more than 12 words each, one clear idea per slide, no dense paragraphs, no repeated facts. Act as an experienced presentation art director. Choose a topic-appropriate theme: heritage for history, science for science, forest for environment, corporate for business, editorial for humanities. Keep the palette consistent. Choose layouts by the content: comparisons need two supported viewpoints, timelines need dated milestones, statistics require real numbers, quotes require real attribution. Never invent data to fill a layout. Add titleHighlight and 2-4 highlights per slide using exact phrases from its text; accent is the primary theme color and secondary is its supporting color. Highlight meaningful keywords only. Avoid generic filler, crowded slides, and repeated decorative panels. For a document, each slides item is one page or section and should contain substantial factual writing. Use specific, accurate information, strong hierarchy, and no filler. No Markdown fences.');
+ const designSeed=type==='presentation'?crypto.getRandomValues(new Uint32Array(1))[0]%96:0;
+ const narrativeAngles=['Lead with a concrete example and unpack it.','Build the story around a central question and answer it.','Open with the practical outcome, then explain how to reach it.','Start with the most meaningful contrast, then explain why it matters.'];
+ const extra=type==='presentation'?PresentationComposer.prompt+' When it fits the requested subject and format, '+narrativeAngles[designSeed%narrativeAngles.length]+' Topic: '+topic+'. Requirements: '+details:('Create a polished '+format+' about "'+topic+'". Requirements: '+details+'. Return ONLY valid JSON in this shape: {"title":"...","subtitle":"...","theme":"midnight|editorial|ocean|minimal|heritage|science|forest|royal|sunset|monochrome|classroom|corporate|creative","designSeed":0,"slides":[{"layout":"cover|content|stat|compare|timeline|process|quote|closing","eyebrow":"...","title":"...","titleHighlight":"one short phrase already in the title","highlights":[{"text":"exact phrase already in this slide","tone":"accent|secondary"}],"subtitle":"...","body":"...","bullets":["..."],"stat":"...","leftTitle":"...","leftBullets":["..."],"rightTitle":"...","rightBullets":["..."],"quote":"...","attribution":"...","visual":"..."}]}. For a presentation, match the exact requested slide count; use a cover first and a concise closing last. Make every slide visually scannable: title no more than 8 words, body no more than 2 short sentences, 3-5 bullets with no more than 12 words each, one clear idea per slide, no dense paragraphs, no repeated facts. Act as an experienced presentation art director. Choose a topic-appropriate theme: heritage for history, science for science, forest for environment, corporate for business, editorial for humanities. Keep the palette consistent. Choose layouts by the content: comparisons need two supported viewpoints, timelines need dated milestones, statistics require real numbers, quotes require real attribution. Never invent data to fill a layout. Add titleHighlight and 2-4 highlights per slide using exact phrases from its text; accent is the primary theme color and secondary is its supporting color. Highlight meaningful keywords only. Avoid generic filler, crowded slides, and repeated decorative panels. For a document, each slides item is one page or section and should contain substantial factual writing. Use specific, accurate information, strong hierarchy, and no filler. No Markdown fences.');
  let reply=await apiChat(extra,'documents'),data;
  try{data=parseStudioDocument(reply)}
  catch(firstError){
   const repair=extra+' A prior attempt failed validation. Return one complete JSON object with a non-empty slides array. Use concise content so the entire object fits. Preserve the requested topic, file type and slide count.';
   data=parseStudioDocument(await apiChat(repair,'documents'));
  }
- if(type==='presentation'){data=preparePresentation(data,topic);await enrichPresentationImages(data);}
+ if(type==='presentation'){data.designSeed=designSeed;data=preparePresentation(data,topic);await enrichPresentationImages(data);}
  currentArtifact={kind:type==='presentation'?'presentation':'document',format:studioDocumentFormat(type,topic,details),data};
  add('assistant','Your '+(type==='presentation'?'presentation':'document')+' is ready. Open it below to preview, edit, or download.',[],currentArtifact);
  renderArtifact(currentArtifact);save()
@@ -859,7 +862,7 @@ $('plusBtn').onclick=e=>{e.stopPropagation();$('plusMenu').classList.toggle('ope
 document.querySelectorAll('[data-tool]').forEach(b=>b.onclick=()=>selectTool(b.dataset.tool));$('clearTask').onclick=clearTool;$('send').onclick=sendMessage;$('micBtn').onclick=startDictation;$('input').oninput=autoSize;$('input').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();sendMessage()}};
 $('closePreview').onclick=closePreview;$('previewToggle').onclick=openPreview;$('downloadBtn').onclick=()=>downloadArtifact($('downloadBtn'));$('editBtn').onclick=toggleEdit;
 $('themeSelect').onchange=()=>{if(!currentArtifact||currentArtifact.kind!=='presentation')return;currentArtifact.data.theme=$('themeSelect').value;renderDeckSlide();save()};
-$('remixDesign').onclick=()=>{if(!currentArtifact||currentArtifact.kind!=='presentation')return;const keys=Object.keys(PRESENTATION_THEMES),next=keys[(keys.indexOf(currentArtifact.data.theme)+1)%keys.length];currentArtifact.data.theme=next;$('themeSelect').value=next;renderDeckSlide();save()};
+$('remixDesign').onclick=()=>{if(!currentArtifact||currentArtifact.kind!=='presentation')return;const keys=Object.keys(PRESENTATION_THEMES),next=keys[(keys.indexOf(currentArtifact.data.theme)+1)%keys.length];currentArtifact.data.designOffset=true;currentArtifact.data.designSeed=(PresentationComposer.designSeed(currentArtifact.data)+5)%96;currentArtifact.data.theme=next;$('themeSelect').value=next;renderDeckSlide();save()};
 $('newChat').onclick=()=>{if(studioProjectId){createStudioChat();return}if(confirm('Start a new Studio chat?')){messages=[];pending=null;currentArtifact=null;localStorage.removeItem(studioStorageKey());closePreview();renderMessages()}};if($('newProjectChat'))$('newProjectChat').onclick=createStudioChat;if($('projectMemoryBtn'))$('projectMemoryBtn').onclick=editProjectMemory;
 $('themeBtn').onclick=()=>{document.documentElement.classList.toggle('light');const light=document.documentElement.classList.contains('light');$('themeBtn').textContent=light?'Dark':'Light';try{localStorage.setItem('goldenspaceai2_theme',light?'light':'dark');localStorage.setItem('gsa_theme',light?'light':'dark')}catch(error){}};
 try{const theme=localStorage.getItem('goldenspaceai2_theme')||localStorage.getItem('gsa_theme');if(theme==='light'||(!theme&&matchMedia('(prefers-color-scheme: light)').matches)){document.documentElement.classList.add('light');$('themeBtn').textContent='Dark'}}catch(error){}

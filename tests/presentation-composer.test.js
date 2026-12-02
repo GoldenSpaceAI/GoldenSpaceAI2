@@ -18,3 +18,16 @@ test('PowerPoint embeds images, keeps editable evidence and supports Arabic and 
  assert.ok((await createOfficeDocument({title:'One slide',slides:[{title:'One slide'}]},'pptx')).length>1000);
  }finally{global.fetch=prior;}
 });
+
+test('text-heavy decks rotate layouts and restyling changes slide geometry', () => {
+ const slides = [{title:'Ocean tides'}, ...Array.from({length:8}, (_,i) => ({
+  title:'Tidal pattern '+i, bullets:['The Moon pulls on ocean water.', 'Coastline shape affects tidal range.']
+ }))];
+ const deck = {title:'Ocean tides',designSeed:0,slides};
+ const layouts = slides.slice(1).map((_,i)=>C.compose(deck,i+1,palette).layout);
+ assert.equal(new Set(layouts).size,4);
+ assert.ok(layouts.every((layout,i)=>i===0||layout!==layouts[i-1]));
+ const shape = scene=>scene.elements.find(element=>element.field==='bullets.0');
+ assert.notDeepEqual(shape(C.compose(deck,1,palette)),shape(C.compose({...deck,designSeed:1},1,palette)));
+ assert.deepEqual(C.compose(deck,1,palette),C.compose(deck,1,palette));
+});

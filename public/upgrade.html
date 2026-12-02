@@ -536,7 +536,7 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
     <p class="footnote">Offers match <a href="/terms">Terms §3</a>. Separate allowances — no borrowing between modes. List prices only.</p>
     <details class="credit-section">
       <summary><span><span class="section-kicker">EXTRA CAPACITY</span><strong>Need a little more usage?</strong><span>Explore credit top-ups for your current plan.</span></span><span class="expand-indicator" aria-hidden="true">+</span></summary>
-          <div class="panel credit-topup"><h3>Add usage credits</h3><p class="lead">Top-up credits never expire. Studio AI and Media balances remain separate; 1 credit represents $0.01 in API cost. Top-ups do not unlock premium models.</p><fieldset class="payment-picker">
+          <div class="panel credit-topup"><h3>Add usage credits</h3><p class="lead">Top-up credits never expire. Studio AI and Media balances remain separate. Top-ups do not unlock premium models.</p><fieldset class="payment-picker">
       <legend>Payment method</legend>
       <label class="payment-card"><input type="radio" name="credits-payment" value="omt" checked><span class="payment-logo"><img src="https://ir-omt-s3-media.s3.eu-west-1.amazonaws.com/informative/services/9BCnyOLP6mO5eviJjGAGTxh02.jpg" alt=""></span><span class="payment-copy"><strong>OMT Pay</strong><small>Wallet-to-wallet transfer</small></span><span class="payment-indicator" aria-hidden="true"></span></label>
       <label class="payment-card payment-unavailable"><input type="radio" name="credits-payment" value="whish" disabled><span class="payment-logo"><img src="https://upload.wikimedia.org/wikipedia/commons/e/e1/Logo_Whish_Money_%28Lebanon%29.png" alt=""></span><span class="payment-copy"><strong>Whish Money</strong><small data-whish-caption>Manual transfer unavailable</small></span><span class="payment-indicator" aria-hidden="true"></span></label>
@@ -544,7 +544,7 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
     <div id="creditPaymentDetails">
       <div class="credit-fields">
         <div><label class="field" for="creditAmount">Amount (USD, $2–$200)</label><input id="creditAmount" type="number" min="2" max="200" step="0.01" value="2"></div>
-        <div class="credit-allocation" id="creditSplit"></div>
+        <div class="credit-allocation">Top-ups are split equally across Chat, Studio AI, Media, and Documents.</div>
         <div><label class="field" for="creditPhone">Sender wallet number</label><input id="creditPhone" type="tel" inputmode="numeric" autocomplete="tel"></div>
         <div><label class="field" for="creditPhoneConfirm">Confirm sender wallet number</label><input id="creditPhoneConfirm" type="tel" inputmode="numeric"></div>
       </div>
@@ -1013,9 +1013,6 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
   });
 
   const creditAmount = document.getElementById('creditAmount');
-  const creditSplit = document.getElementById('creditSplit');
-  function updateCreditSplit() { const n = Math.max(2, Math.min(200, Number(creditAmount.value) || 2)); creditSplit.textContent = '$' + (n / 4).toFixed(2) + ' each: Chat · Studio · Media · Documents'; }
-  creditAmount.addEventListener('input', updateCreditSplit); updateCreditSplit();
   const creditReview = document.getElementById('creditReview');
   const creditConfirmed = document.getElementById('creditTransferConfirmed');
   const creditSubmit = document.getElementById('creditRequest');

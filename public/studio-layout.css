@@ -2,17 +2,17 @@
 .gsa-studio .studio-home-intro {
   padding:clamp(24px,5vw,64px);
   border-radius:24px;
-  background:#292822;
-  color:#fffaf0;
+  background:var(--product-raised);
+  color:var(--text);
 }
-.gsa-studio .studio-home-intro :is(p,.studio-home-stat span){color:#dfdbcc}
-.gsa-studio .studio-home-stat {background:#393830;color:#fff}
-.gsa-studio .studio-hero-actions a {background:#fffaf0;color:#322e23}
+.gsa-studio .studio-home-intro :is(p,.studio-home-stat span){color:var(--muted)}
+.gsa-studio .studio-home-stat {background:var(--panel);color:var(--text)}
+.gsa-studio .studio-hero-actions a {background:var(--text);color:var(--panel)}
 .creation-shelf {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;margin:24px 0 38px}
 .creation-shelf a {display:grid;align-content:start;gap:12px;padding:18px;border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--text);text-decoration:none;font-weight:650}
 .creation-shelf a span {color:var(--gold,#bc9134);font-size:24px}
 .creation-shelf a:hover,.creation-shelf a:focus-visible {border-color:var(--gold,#bc9134)}
-.gsa-studio .studio-welcome-copy {border-inline-start:3px solid #bb943e;padding-inline-start:18px;text-align:start}
+.gsa-studio .studio-welcome-copy {border-inline-start:3px solid var(--product-accent);padding-inline-start:18px;text-align:start}
 .gsa-studio .studio-capability-grid {gap:12px}
 .gsa-studio .studio-capability-grid .starter {border-radius:16px;text-align:start}
 .gsa-studio #studioChatList {max-height:40dvh;overflow:auto}
@@ -46,10 +46,10 @@
 }
 @media(min-width:1101px){
  .gsa-studio #app {background:var(--panel2);gap:1px}
- .gsa-studio #app>.sidebar {background:#272721;color:#f4efe2;padding:20px 14px}
- .gsa-studio #app>.sidebar :is(.side-label,.logo small){color:#d4cbb8!important}
- .gsa-studio #app>.sidebar :is(.logo,.side-nav a,.project-chat-link){color:#f4efe2}
- .gsa-studio #app>.sidebar .project-chat-link.active {background:#4d4635}
+ .gsa-studio #app>.sidebar {background:var(--product-rail);color:var(--text);padding:20px 14px}
+ .gsa-studio #app>.sidebar :is(.side-label,.logo small){color:var(--muted)!important}
+ .gsa-studio #app>.sidebar :is(.logo,.side-nav a,.project-chat-link){color:var(--text)}
+ .gsa-studio #app>.sidebar .project-chat-link.active {background:var(--product-accent-wash)}
  .gsa-studio #app>.sidebar .account-card {color:var(--text)}
  .gsa-studio #app .studio-welcome {max-width:920px;margin-inline:auto}
  .gsa-studio #app .studio-capability-grid {grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr))}
@@ -57,4 +57,48 @@
  .gsa-studio #app.preview-expanded {grid-template-columns:1fr}
  .gsa-studio #app .preview-head {height:auto;min-height:56px;flex-wrap:wrap}
  .gsa-studio #app .preview-actions {flex-wrap:wrap}
+}
+body.gsa-studio {
+ --product-canvas:#142735;--product-surface:#203849;--product-raised:#294456;--product-rail:#192f40;
+ --product-accent:#81ded3;--product-accent-ink:#113637;--product-accent-wash:#26494d;
+ --product-ink:#e2f0f5;--product-muted:#b3cbd4;--product-line:#405d6d;
+ --gold:var(--product-accent);--gold2:var(--product-accent);--experience-gold-bright:var(--gold);
+}
+html.light body.gsa-studio {
+ --product-canvas:#edf4f7;--product-surface:#f8fcfd;--product-raised:#e1eff2;--product-rail:#dbe9ef;
+ --product-accent:#09685f;--product-accent-ink:#f0fffc;--product-accent-wash:#cbe9e3;
+ --product-ink:#183644;--product-muted:#496674;--product-line:#c0d4dc;
+}
+.gsa-studio .studio-home,.gsa-studio .workspace {background:var(--bg)}
+.gsa-studio .studio-home-header {margin-bottom:24px}
+.gsa-studio .studio-home-intro {display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:24px;background:var(--panel2);align-items:center}
+.gsa-studio .studio-home-intro h1 {font-size:clamp(36px,5vw,68px);line-height:1.04;letter-spacing:-.05em}
+.gsa-studio .studio-home-stats:not([hidden]) {grid-column:1;grid-row:2;display:flex;gap:16px}
+.gsa-studio .creation-shelf {grid-column:2;grid-row:1 / span 2;grid-template-columns:repeat(2,minmax(0,1fr));margin:0}
+.gsa-studio .studio-home-intro .studio-home-stat {padding:8px;background:transparent}
+.gsa-studio :is(.logo-mark,.primary,#send,#accountAction){background:var(--product-accent)!important;color:var(--product-accent-ink)!important;box-shadow:none}
+.gsa-studio :is(.message-mode,.feature-icon,.tool-icon,.top-plan,.studio-eyebrow){background:var(--product-accent-wash);color:var(--product-accent);border-color:var(--line)}
+.gsa-studio .studio-eyebrow {background:transparent}
+.gsa-studio .studio-welcome-copy {border:0;padding:0}
+.gsa-studio .studio-welcome {padding:clamp(12px,3vw,32px);box-sizing:border-box}
+.gsa-studio .studio-project-grid {grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))}
+.gsa-studio .studio-project-card {background:var(--panel);border:1px solid var(--line);border-inline-start:4px solid var(--project-color);border-radius:12px}
+.gsa-studio .composer {position:relative;overflow:visible}
+#studioCommands {position:absolute;inset-inline:0;bottom:calc(100% + 6px);z-index:65;padding:6px;max-height:min(36dvh,300px);overflow:auto;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 30px #14273528}
+#studioCommands button {width:100%;text-align:start;min-height:44px;padding:8px 12px;background:transparent;border:0;color:inherit;font:inherit;border-radius:8px}
+#studioCommands button:is(:hover,[aria-selected=true]) {background:var(--product-accent-wash)}
+.lite-views {display:none}
+@media(min-width:1101px){
+ .gsa-studio #app.preview-open:not(.preview-left):not(.preview-expanded){grid-template-areas:'sidebar workspace preview';grid-template-columns:190px minmax(0,1fr) minmax(0,var(--preview-width,54vw))}
+}
+@media(max-width:700px){
+ .gsa-studio .studio-home-intro {display:flex;flex-direction:column;align-items:stretch;gap:16px;padding:18px}
+ .gsa-studio .creation-shelf {width:100%}
+ .gsa-studio .lite-views {display:flex;position:fixed;inset:auto 0 0;z-index:95;background:var(--product-rail);border-top:1px solid var(--line);padding:4px 12px max(4px,env(safe-area-inset-bottom));gap:8px}
+ .lite-views button {flex:1;border:0;border-radius:9px;background:transparent;color:var(--text);min-height:40px}
+ .lite-views [aria-pressed=true] {color:var(--product-accent);background:var(--product-accent-wash);font-weight:700}
+ .gsa-studio #app>.workspace,.gsa-studio #app.preview-open>.preview {height:calc(100dvh - 49px - env(safe-area-inset-bottom))}
+ .gsa-studio #app .composer-wrap {bottom:0}
+ .gsa-studio .studio-welcome {padding:6px}
+ .gsa-studio .studio-capability-grid .starter {background:var(--panel2);min-height:76px}
 }

@@ -100,3 +100,26 @@ html.light body.gsa-studio {
  .gsa-studio.studio-lite #app .composer-wrap {bottom:0}
  .gsa-studio.studio-lite .studio-welcome {padding:6px}
  .gsa-studio.studio-lite .studio-capability-grid .starter {background:var(--panel2);min-height:76px}
+
+/* Device selection and available pane width are independent. */
+body.studio-full :is(.lite-label,.lite-views) {display:none!important}
+body.studio-lite #app .topbar {display:grid;grid-template-columns:minmax(0,1fr);gap:4px;padding:6px 12px}
+body.studio-lite .top-actions {display:flex;flex-wrap:nowrap;min-width:0;overflow-x:auto;scrollbar-width:thin}
+body.studio-lite .top-actions > * {flex-shrink:0}
+body.studio-lite .compose-row textarea {font-size:16px}
+body.studio-lite .preview-body {min-width:0;padding:12px}
+body.studio-lite #studioCommands,body.studio-lite .plus-menu {max-width:100%;max-height:35dvh;overflow:auto}
+body.studio-lite .message-body {min-width:0;overflow-wrap:anywhere}
+@media(min-width:921px){
+ body.studio-full #app:not(.preview-open) {grid-template-columns:clamp(204px,18vw,268px) minmax(0,1fr)}
+ body.studio-full #app .workspace {min-width:0;container-type:inline-size}
+ body.studio-full #app .chat {padding-inline:max(20px,calc((100% - 900px)/2))}
+ body.studio-full #app .composer-wrap {padding-inline:max(18px,calc((100% - 900px)/2))}
+ body.studio-full #app .topbar {height:auto;min-height:60px;flex-wrap:wrap;gap:8px;padding-block:8px}
+ body.studio-full #app .top-actions {flex-wrap:wrap}
+}
+@media(min-width:701px) and (max-width:920px){
+ body.studio-full #app:not(.preview-open) {display:grid;grid-template-columns:170px minmax(0,1fr)}
+ body.studio-full #app:not(.preview-open)>.sidebar {display:flex;width:auto}
+ body.studio-full #app:not(.preview-open) .mobile-menu {display:none!important}
+}

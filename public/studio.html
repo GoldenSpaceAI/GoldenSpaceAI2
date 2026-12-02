@@ -69,14 +69,15 @@ button,input,textarea{font:inherit}.app{height:100dvh;display:grid;grid-template
 #studioGmailDialog input{min-width:0;flex:1;padding:10px;background:var(--panel2);color:inherit;border:1px solid var(--line);border-radius:8px}
 #studioGmailDialog ol{display:grid;gap:8px;padding:0;list-style:none}
 #studioGmailDialog li button{width:100%;overflow-wrap:anywhere;text-align:start}
-</style><script defer src="/studio-commands.js"></script><link rel="stylesheet" href="/studio-layout.css?v=3"><link rel="stylesheet" href="/writing-drafts.css"><script src="/writing-drafts.js"></script>
+</style><script defer src="/studio-commands.js"></script><link rel="stylesheet" href="/studio-layout.css?v=4"><link rel="stylesheet" href="/writing-drafts.css"><script src="/writing-drafts.js"></script>
 </head>
 <body class="gsa-polished gsa-studio">
 <script>
 const studioAgent=navigator.userAgent||'';
-const studioTablet=/iPad|Tablet/i.test(studioAgent);
-const studioPhone=!studioTablet&&(/iPhone|iPod|Windows Phone|Android.*Mobile/i.test(studioAgent)||navigator.userAgentData?.mobile===true);
-document.body.classList.toggle('studio-lite',studioPhone);
+const desktopOrTablet=/Macintosh|iPad|Tablet|CrOS|Windows NT/i.test(studioAgent)&&!/Windows Phone/i.test(studioAgent);
+const androidPhone=/Android/i.test(studioAgent)&&/Mobile/i.test(studioAgent)&&Math.min(screen.width,screen.height)<600;
+const studioPhone=!desktopOrTablet&&(/iPhone|iPod|Windows Phone/i.test(studioAgent)||androidPhone);
+document.body.classList.add(studioPhone?'studio-lite':'studio-full');
 </script>
 <div class="app" id="app"><nav class="lite-views" aria-label="Workspace view"><button id="viewChat" aria-pressed="true">Chat</button><button id="viewCanvas" aria-pressed="false">Preview</button></nav>
 <aside class="sidebar" id="projectSidebar"><button class="lite-close" type="button" aria-label="Close navigation">Close ×</button>

@@ -4581,7 +4581,8 @@ textarea.writing-body { resize:none; border:0; background:transparent; color:inh
 }
 </style>
 <style>.chat-contact-link{display:flex;justify-content:center;align-items:center;min-height:44px;margin:6px 12px;border:1px solid var(--border);border-radius:10px;color:var(--text);font-weight:650;text-decoration:none}.chat-contact-link:hover{background:var(--gold-soft)}</style><style>
-#chatCommandMenu{position:fixed;z-index:1200;box-sizing:border-box;max-height:min(280px,38dvh);overflow:auto;padding:6px;border:1px solid var(--border);border-radius:16px;background:var(--surface-1);box-shadow:0 12px 36px #0002}
+.gsa-chat .input-container:has(> #chatCommandMenu){position:relative;overflow:visible}
+#chatCommandMenu{position:absolute;inset-inline:0;bottom:calc(100% + 8px);z-index:1200;box-sizing:border-box;max-height:min(280px,38dvh);overflow:auto;padding:6px;border:1px solid var(--border);border-radius:16px;background:var(--surface-1);box-shadow:0 12px 36px #0002}
 #chatCommandMenu[hidden]{display:none}
 #chatCommandMenu button{display:flex;align-items:center;gap:12px;width:100%;min-height:44px;padding:8px 12px;border:0;border-radius:10px;background:none;color:var(--text);font:inherit;text-align:start;cursor:pointer}
 #chatCommandMenu button[aria-current=true],#chatCommandMenu button:hover{background:var(--surface-2)}
@@ -9385,10 +9386,6 @@ textarea.writing-body { resize:none; border:0; background:transparent; color:inh
                 };
                 commandMenu.append(button);
             });
-            const rect = (commandInput.closest('.composer-shell') || commandInput).getBoundingClientRect();
-            commandMenu.style.left = Math.max(8, rect.left) + 'px';
-            commandMenu.style.width = Math.min(rect.width, window.innerWidth - 16) + 'px';
-            commandMenu.style.bottom = Math.max(8, window.innerHeight - rect.top + 8) + 'px';
             commandMenu.hidden = false;
             commandInput.setAttribute('aria-expanded', 'true');
         }

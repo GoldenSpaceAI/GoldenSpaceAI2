@@ -69,10 +69,10 @@ button,input,textarea{font:inherit}.app{height:100dvh;display:grid;grid-template
 #studioGmailDialog input{min-width:0;flex:1;padding:10px;background:var(--panel2);color:inherit;border:1px solid var(--line);border-radius:8px}
 #studioGmailDialog ol{display:grid;gap:8px;padding:0;list-style:none}
 #studioGmailDialog li button{width:100%;overflow-wrap:anywhere;text-align:start}
-</style></head>
+</style><link rel="stylesheet" href="/studio-layout.css"></head>
 <body class="gsa-polished gsa-studio">
 <div class="app" id="app">
-<aside class="sidebar">
+<aside class="sidebar" id="projectSidebar"><button class="lite-close" type="button" aria-label="Close navigation">Close ×</button>
  <a class="logo" href="/"><div class="logo-mark">G</div><span><strong>GoldenoAI</strong><small style="display:block;color:var(--muted)">Studio</small></span></a>
  <button class="new-chat" id="newChat">＋ <span>New Studio chat</span></button>
  <div><div class="side-label">WORKSPACE</div><nav class="side-nav"><a class="studio-rail-home" href="/studio" aria-label="Studio projects" title="Studio projects">▦ <span>Projects</span></a></nav></div>
@@ -86,14 +86,14 @@ button,input,textarea{font:inherit}.app{height:100dvh;display:grid;grid-template
  </section>
 </aside>
 <main class="workspace">
- <header class="topbar"><div class="title-line"><button class="icon-btn mobile-menu" onclick="location.href='/studio'" aria-label="Studio projects">▦</button><strong>Studio</strong><span class="badge">ADVANCED</span></div><div class="top-actions"><a class="icon-btn top-chat" href="/" aria-label="Open main chat">Chat</a><a class="top-plan" id="topPlan" href="/my-plan">Usage</a><button class="icon-btn" id="themeBtn">Light</button><button class="icon-btn" id="previewToggle" style="display:none">Preview</button></div></header>
+ <header class="topbar"><div class="title-line"><button class="icon-btn mobile-menu" aria-controls="projectSidebar" aria-expanded="false" aria-label="Open Studio navigation">▦</button><strong>Studio</strong><span class="lite-label">Lite</span><span class="badge">ADVANCED</span></div><div class="top-actions"><a class="icon-btn top-chat" href="/" aria-label="Open main chat">Chat</a><a class="top-plan" id="topPlan" href="/my-plan">Usage</a><button class="icon-btn" id="themeBtn">Light</button><button class="icon-btn" id="previewToggle" style="display:none">Preview</button></div></header>
  <section class="chat" id="chat">
   <div class="empty" id="empty">
    <div class="studio-welcome">
     <div class="studio-welcome-copy">
      <span class="studio-eyebrow">GOLDENOAI STUDIO</span>
-     <h1>Turn an idea into something real.</h1>
-     <p>Create polished files, visuals, videos, and working experiences in one conversation. Pick a starting point or simply describe the result you want.</p>
+     <h1>What are you creating?</h1>
+     <p>Choose a format below or describe your idea in the chat.</p>
     </div>
     <div class="studio-capability-grid">
      <button class="starter feature-presentation" data-tool="presentation"><span class="feature-icon">▥</span><span class="feature-copy"><strong>Presentation</strong><small>Designed slides, live preview, and PowerPoint download</small></span><span class="feature-cta">Create</span></button>
@@ -191,15 +191,16 @@ async function enrichPresentationImages(data){
 }
 function studioStorageKey(){return 'gsa_studio_chat_'+(studioProjectId||'default')+'_'+(studioChatId||'legacy')}
 function studioAutoTitle(){
- const first=messages.find(m=>m&&m.role==='user'&&String(m.content||'').trim());
- const text=first?String(first.content||'').replace(/\s+/g,' ').trim():'';
- return text?text.slice(0,72)+(text.length>72?'…':''):'New Studio chat';
+ const first=messages.find(m=>m&&m.role==='user'&&String(m.text||m.content||'').trim());
+ const text=first?String(first.text||first.content||'').replace(/\s+/g,' ').trim():'';
+ return text?clipWords(text,72):'New Studio chat';
 }
 let studioSaveTimer=null,studioSaveQueue=Promise.resolve();
 function save(){
  if(window.refreshFeatureUsage)window.refreshFeatureUsage();
  const title=studioAutoTitle(),snapshot={messages,pending,currentArtifact,title};
  try{localStorage.setItem(studioStorageKey(),JSON.stringify(snapshot))}catch(e){}
+ if(title!=='New Studio chat')document.title=title+' · Studio';
  const activeTitle=document.querySelector('.project-chat-link.active');if(activeTitle)activeTitle.textContent=title;
  if(studioProjectId){
   clearTimeout(studioSaveTimer);
@@ -723,13 +724,15 @@ function startDictation(){
  recognition.start()
 }
 function autoSize(){$('input').style.height='auto';$('input').style.height=Math.min(180,$('input').scrollHeight)+'px'}
-function isStudioPhone(){
- const ua=navigator.userAgent||'';
- return (window.innerWidth<600&&navigator.maxTouchPoints>0)||/iPhone|iPod|Android.*Mobile|Windows Phone/i.test(ua);
+const navButton=document.querySelector('.mobile-menu');
+function toggleStudioNav(open){
+ document.body.classList.toggle('studio-nav-open',open);
+ navButton.setAttribute('aria-expanded',String(open));
+ (open?document.querySelector('.lite-close'):navButton).focus();
 }
-function showStudioPhoneBlock(){
- document.body.innerHTML='<main class="studio-phone-block"><section class="studio-phone-card"><div class="logo-mark">G</div><h1>Studio needs a larger screen</h1><p>Open GoldenoAI Studio on a desktop, laptop, Mac, or tablet for the full workspace and previews.</p><a href="/">Back to GoldenoAI</a></section></main>';
-}
+navButton.onclick=()=>toggleStudioNav(true);
+document.querySelector('.lite-close').onclick=()=>toggleStudioNav(false);
+document.addEventListener('keydown',event=>{if(event.key==='Escape'&&document.body.classList.contains('studio-nav-open'))toggleStudioNav(false)});
 function studioModal(){
  let selected='#d4af37';
  const colors=['#d4af37','#f97362','#ec4899','#a78bfa','#6688ff','#22b8a5','#f0a340','#8b9a7a'];
@@ -761,10 +764,10 @@ async function loadStudioChatList(){
    const created=await fetch('/api/studio/projects/'+encodeURIComponent(studioProjectId)+'/chats',{method:'POST',headers:studioHeaders(),credentials:'same-origin',body:JSON.stringify({title:'New Studio chat'})});
    const made=await created.json().catch(()=>({})); if(made.ok&&made.chat){studioChatList=[made.chat];studioChatId=made.chat.id;history.replaceState(null,'','/studio/chat?project='+encodeURIComponent(studioProjectId)+'&chat='+encodeURIComponent(studioChatId));}
   } else if(!studioChatId){studioChatId=studioChatList[0].id;history.replaceState(null,'','/studio/chat?project='+encodeURIComponent(studioProjectId)+'&chat='+encodeURIComponent(studioChatId));}
-  panel.hidden=false; count.textContent='('+studioChatList.length+'/10)';
+  panel.hidden=false; count.textContent='('+studioChatList.length+')';
   list.innerHTML=studioChatList.map(c=>'<a class="project-chat-link'+(c.id===studioChatId?' active':'')+'" href="/studio/chat?project='+encodeURIComponent(studioProjectId)+'&chat='+encodeURIComponent(c.id)+'">'+esc(c.title||'Studio chat')+'</a>').join('');
   if(studioChatId)loadStudioChat();
-  const add=$('newProjectChat'); if(add)add.disabled=studioChatList.length>=10;
+
  }catch(_){}
 }
 async function createStudioChat(){
@@ -779,7 +782,7 @@ async function showStudioHome(){
   <main class="studio-home">
    <div class="studio-home-shell">
     <header class="studio-home-header">
-     <div class="studio-home-brand"><div class="logo-mark" aria-hidden="true">G</div><strong>GoldenoAI Studio</strong></div>
+     <div class="studio-home-brand"><div class="logo-mark" aria-hidden="true">G</div><strong>GoldenoAI Studio<span class="lite-label"> Lite</span></strong></div>
      <nav class="studio-home-actions" aria-label="Studio navigation">
       <a href="/">Main chat</a><a href="/my-plan">Usage &amp; plan</a><button id="studioHomeTheme" type="button">Light mode</button>
      </nav>
@@ -795,6 +798,9 @@ async function showStudioHome(){
       <div class="studio-home-stat"><strong id="studioHomeUsage">—</strong><span>Studio images left today</span></div>
      </div>
     </section>
+    <nav class="creation-shelf" aria-label="Start creating">
+     ${Array.from(document.querySelectorAll('.studio-capability-grid [data-tool]'),button=>'<a href="/studio/chat?tool='+button.dataset.tool+'"><span aria-hidden="true">'+button.querySelector('.feature-icon').textContent+'</span>'+button.querySelector('strong').textContent+'</a>').join('')}
+    </nav>
     <h2 class="studio-section-title">Projects</h2>
     <section class="studio-project-grid" id="studioProjectGrid" aria-label="Projects"><div class="studio-project-empty" role="status">Loading your projects…</div></section>
    </div>
@@ -839,9 +845,8 @@ $('remixDesign').onclick=()=>{if(!currentArtifact||currentArtifact.kind!=='prese
 $('newChat').onclick=()=>{if(studioProjectId){createStudioChat();return}if(confirm('Start a new Studio chat?')){messages=[];pending=null;currentArtifact=null;localStorage.removeItem(studioStorageKey());closePreview();renderMessages()}};if($('newProjectChat'))$('newProjectChat').onclick=createStudioChat;if($('projectMemoryBtn'))$('projectMemoryBtn').onclick=editProjectMemory;
 $('themeBtn').onclick=()=>{document.documentElement.classList.toggle('light');const light=document.documentElement.classList.contains('light');$('themeBtn').textContent=light?'Dark':'Light';try{localStorage.setItem('goldenspaceai2_theme',light?'light':'dark');localStorage.setItem('gsa_theme',light?'light':'dark')}catch(error){}};
 try{const theme=localStorage.getItem('goldenspaceai2_theme')||localStorage.getItem('gsa_theme');if(theme==='light'||(!theme&&matchMedia('(prefers-color-scheme: light)').matches)){document.documentElement.classList.add('light');$('themeBtn').textContent='Dark'}}catch(error){}
-if(isStudioPhone())showStudioPhoneBlock();
-else if(location.pathname==='/studio'&&!location.search)showStudioHome();
-else {load();loadStudioAccount();loadStudioProject();loadStudioChatList();if(new URLSearchParams(location.search).get('create')==='game'){selectTool('code');closePreview();$('input').placeholder=document.documentElement.lang==='ar'?'صف اللعبة التي تريد إنشاءها…':'Describe the game you want to build…';}}
+if(location.pathname==='/studio'&&!location.search)showStudioHome();
+else {load();const startTool=new URLSearchParams(location.search).get('tool');if(['code','document','presentation','search','video','image'].includes(startTool)){selectTool(startTool);closePreview()}loadStudioAccount();loadStudioProject();loadStudioChatList();if(new URLSearchParams(location.search).get('create')==='game'){selectTool('code');closePreview();$('input').placeholder=document.documentElement.lang==='ar'?'صف اللعبة التي تريد إنشاءها…':'Describe the game you want to build…';}}
 </script>
 
 <script>

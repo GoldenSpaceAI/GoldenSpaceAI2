@@ -1120,7 +1120,11 @@ function createAuth(options = {}) {
 
     async function listStudioProjectChats(ownerKey, projectId) {
         const p=getPool(); if(!ownerKey||!projectId||!p||!(await ensureSchema())) return [];
-        const r=await p.query(`SELECT chat_id AS id,title,created_at AS "createdAt",updated_at AS "updatedAt"
+        const r=await p.query(`SELECT chat_id AS id,
+          CASE WHEN title='New Studio chat' THEN COALESCE((
+            SELECT NULLIF(left(trim(regexp_replace(COALESCE(entry->>'text',entry->>'content'),'[[:space:]]+',' ','g')),72),'')
+            FROM jsonb_array_elements(messages) AS entry WHERE entry->>'role'='user' LIMIT 1
+          ),title) ELSE title END AS title,created_at AS "createdAt",updated_at AS "updatedAt"
           FROM studio_project_threads WHERE owner_key=$1 AND project_id=$2 ORDER BY updated_at DESC`,[String(ownerKey),String(projectId)]);
         return r.rows.map(x=>({id:x.id,title:x.title||'New Studio chat',createdAt:tsIso(x.createdAt),updatedAt:tsIso(x.updatedAt)}));
     }
@@ -1128,8 +1132,6 @@ function createAuth(options = {}) {
         const p=getPool(); if(!ownerKey||!projectId||!p||!(await ensureSchema())) return {ok:false,error:'Studio chat storage is unavailable.'};
         const project=await p.query('SELECT 1 FROM studio_projects WHERE owner_key=$1 AND project_id=$2',[String(ownerKey),String(projectId)]);
         if(!project.rowCount) return {ok:false,error:'Studio project not found.'};
-        const count=await p.query('SELECT COUNT(*)::int AS n FROM studio_project_threads WHERE owner_key=$1 AND project_id=$2',[String(ownerKey),String(projectId)]);
-        if(Number(count.rows[0]?.n||0)>=10) return {ok:false,error:'Each Studio project can contain up to 10 chats.'};
         const chatId=String(item?.id||('studio_chat_'+crypto.randomUUID())).slice(0,100);
         const title=String(item?.title||'New Studio chat').trim().slice(0,100)||'New Studio chat';
         const r=await p.query(`INSERT INTO studio_project_threads(owner_key,project_id,chat_id,title)
@@ -1152,7 +1154,7 @@ function createAuth(options = {}) {
         const project=await p.query('SELECT 1 FROM studio_projects WHERE owner_key=$1 AND project_id=$2',[String(ownerKey),String(projectId)]);
         if(!project.rowCount) return {ok:false,error:'Studio project not found.'};
         if(!chatId) { const legacy=await p.query(`INSERT INTO studio_project_chats(owner_key,project_id,messages,pending,artifact,updated_at) VALUES($1,$2,$3::jsonb,$4::jsonb,$5::jsonb,NOW()) ON CONFLICT(owner_key,project_id) DO UPDATE SET messages=EXCLUDED.messages,pending=EXCLUDED.pending,artifact=EXCLUDED.artifact,updated_at=NOW() RETURNING updated_at AS "updatedAt"`,[String(ownerKey),String(projectId),JSON.stringify(messages),JSON.stringify(pending),JSON.stringify(artifact)]); return {ok:true,updatedAt:tsIso(legacy.rows[0]?.updatedAt)}; }
-        const r=await p.query(`UPDATE studio_project_threads SET messages=$4::jsonb,pending=$5::jsonb,artifact=$6::jsonb,title=CASE WHEN $7 <> '' THEN $7 ELSE title END,updated_at=NOW() WHERE owner_key=$1 AND project_id=$2 AND chat_id=$3 RETURNING updated_at AS "updatedAt"`,[String(ownerKey),String(projectId),String(chatId),JSON.stringify(messages),JSON.stringify(pending),JSON.stringify(artifact),requestedTitle]);
+        const r=await p.query(`UPDATE studio_project_threads SET messages=$4::jsonb,pending=$5::jsonb,artifact=$6::jsonb,title=CASE WHEN title='New Studio chat' AND $7 <> '' THEN $7 ELSE title END,updated_at=NOW() WHERE owner_key=$1 AND project_id=$2 AND chat_id=$3 RETURNING updated_at AS "updatedAt"`,[String(ownerKey),String(projectId),String(chatId),JSON.stringify(messages),JSON.stringify(pending),JSON.stringify(artifact),requestedTitle]);
         return r.rows[0]?{ok:true,updatedAt:tsIso(r.rows[0].updatedAt)}:{ok:false,error:'Studio chat not found.'};
     }
 

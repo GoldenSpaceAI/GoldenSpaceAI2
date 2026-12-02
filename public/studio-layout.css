@@ -1,0 +1,60 @@
+/* Creation shelf and project library */
+.gsa-studio .studio-home-intro {
+  padding:clamp(24px,5vw,64px);
+  border-radius:24px;
+  background:#292822;
+  color:#fffaf0;
+}
+.gsa-studio .studio-home-intro :is(p,.studio-home-stat span){color:#dfdbcc}
+.gsa-studio .studio-home-stat {background:#393830;color:#fff}
+.gsa-studio .studio-hero-actions a {background:#fffaf0;color:#322e23}
+.creation-shelf {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;margin:24px 0 38px}
+.creation-shelf a {display:grid;align-content:start;gap:12px;padding:18px;border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--text);text-decoration:none;font-weight:650}
+.creation-shelf a span {color:var(--gold,#bc9134);font-size:24px}
+.creation-shelf a:hover,.creation-shelf a:focus-visible {border-color:var(--gold,#bc9134)}
+.gsa-studio .studio-welcome-copy {border-inline-start:3px solid #bb943e;padding-inline-start:18px;text-align:start}
+.gsa-studio .studio-capability-grid {gap:12px}
+.gsa-studio .studio-capability-grid .starter {border-radius:16px;text-align:start}
+.gsa-studio #studioChatList {max-height:40dvh;overflow:auto}
+.lite-label,.lite-close {display:none}
+@media(max-width:920px){
+ .creation-shelf {grid-template-columns:repeat(3,minmax(0,1fr))}
+ .studio-nav-open #app>.sidebar {display:flex!important;position:fixed;inset:0 auto 0 0;z-index:120;width:min(320px,100%);height:100dvh;overflow:auto;background:var(--panel);box-shadow:0 0 0 100vmax #0007}
+ .studio-nav-open .lite-close {display:block;align-self:flex-end}
+}
+@media(max-width:700px){
+ .lite-label {display:inline;color:var(--gold,#af882f)}
+ .gsa-studio .studio-home {padding:16px}
+ .gsa-studio .studio-home-header {align-items:flex-start;flex-direction:column;gap:12px;margin-bottom:18px}
+ .gsa-studio .studio-home-actions {flex-wrap:wrap}
+ .gsa-studio .studio-home-intro {display:block;padding:22px;border-radius:18px}
+ .gsa-studio .studio-home-intro h1 {font-size:32px}
+ .creation-shelf {grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:16px 0 24px}
+ .creation-shelf a {display:flex;align-items:center;padding:12px;gap:10px}
+ .gsa-studio #app,.gsa-studio #app.preview-open {grid-template-columns:minmax(0,1fr);height:100dvh}
+ .gsa-studio #app>.workspace {min-width:0;height:100dvh}
+ .gsa-studio #app .topbar {height:auto;min-height:48px;flex-wrap:wrap;padding:6px 10px;gap:4px}
+ .gsa-studio .top-actions {max-width:100%;flex-wrap:wrap}
+ .gsa-studio .composer-wrap {padding-bottom:max(8px,env(safe-area-inset-bottom))}
+ .gsa-studio #app.preview-open>.preview {position:fixed;inset:0;border:0;border-radius:0;height:100dvh;width:100%;z-index:90;background:var(--panel)}
+ .gsa-studio .preview-actions {display:flex;flex-wrap:wrap}
+ .gsa-studio .preview-head {flex-wrap:wrap}
+ .gsa-studio .studio-capability-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .gsa-studio .studio-capability-grid .starter {display:flex;flex-direction:column;align-items:flex-start;min-height:80px;padding:12px}
+ .gsa-studio .starter .feature-copy {padding:0}
+ .gsa-studio .starter :is(.feature-cta,small) {display:none}
+}
+@media(min-width:1101px){
+ .gsa-studio #app {background:var(--panel2);gap:1px}
+ .gsa-studio #app>.sidebar {background:#272721;color:#f4efe2;padding:20px 14px}
+ .gsa-studio #app>.sidebar :is(.side-label,.logo small){color:#d4cbb8!important}
+ .gsa-studio #app>.sidebar :is(.logo,.side-nav a,.project-chat-link){color:#f4efe2}
+ .gsa-studio #app>.sidebar .project-chat-link.active {background:#4d4635}
+ .gsa-studio #app>.sidebar .account-card {color:var(--text)}
+ .gsa-studio #app .studio-welcome {max-width:920px;margin-inline:auto}
+ .gsa-studio #app .studio-capability-grid {grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr))}
+ .gsa-studio #app.preview-open {grid-template-columns:200px minmax(280px,1fr) minmax(0,var(--preview-width,52vw))}
+ .gsa-studio #app.preview-expanded {grid-template-columns:1fr}
+ .gsa-studio #app .preview-head {height:auto;min-height:56px;flex-wrap:wrap}
+ .gsa-studio #app .preview-actions {flex-wrap:wrap}
+}

@@ -810,3 +810,20 @@ html:not(.light) :is(.gsa-chat,.gsa-studio){--experience-shadow:0 22px 62px rgba
   .gsa-admin .table-wrap { max-width:100%; overflow-x:auto; }
   .gsa-legal pre { max-width:100%; overflow:auto; }
 }
+
+/* Keep the composer at its resting appearance while typing. */
+.gsa-chat #messageInput:focus,
+.gsa-studio .composer #input:focus {
+  outline: none !important;
+}
+.gsa-chat .input-container:has(#messageInput:focus) {
+  border-color: var(--product-line) !important;
+  box-shadow: 0 6px 28px #5743170c !important;
+}
+.gsa-chat.study-active .input-container:has(#messageInput:focus) {
+  border-color: var(--gold-line) !important;
+}
+.gsa-studio .composer:has(#input:focus) {
+  border-color: var(--product-line);
+  box-shadow: 0 16px 48px rgba(31,24,8,.12);
+}

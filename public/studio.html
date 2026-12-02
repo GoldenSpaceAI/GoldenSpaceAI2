@@ -382,6 +382,11 @@ async function beginTask(tool,topic){
  clearTool();
  if((tool==='document'||tool==='presentation')&&/\p{L}/u.test(topic)&&!isBareOfficeRequest(topic)){thinking(true);await createDocument(tool,topic,'');return}
  if(tool==='search'){await searchImages(topic);return}
+ if(tool==='image'){
+  if(!topic.trim()){pending={type:'image',topic:'',details:'',rounds:0};add('assistant','What would you like the image to show?');return}
+  pending=null;
+  await createImage(topic,'');return;
+ }
  if(tool==='video'){await createVideo(topic,'');return}
  pending={type:tool,topic,details:'',rounds:0};
  thinking(true);
@@ -392,6 +397,11 @@ function isBareOfficeRequest(topic){
  return !String(topic).replace(/\b(?:please|can|could|you|me|a|an|the|some|make|create|generate|prepare|build|write|design|need|want|for|to|word|microsoft|docx|pptx|pdf|powerpoint|presentation|deck|slides?|document|file|report|handout|essay)\b/gi,'').replace(/[^\p{L}\p{N}]/gu,'');
 }
 async function continueTask(details){
+ if(pending.type==='image'){
+  const topic=[pending.topic,pending.details,details].filter(Boolean).join('. ');
+  pending=null;
+  await createImage(topic,'');return;
+ }
  if((pending.type==='document'||pending.type==='presentation')&&isBareOfficeRequest(pending.topic)&&details.trim()){
   const task=pending;pending=null;thinking(true);
   await createDocument(task.type,task.topic,[task.details,details].filter(Boolean).join('; '));save();return;
@@ -540,10 +550,17 @@ async function createDocument(type,topic,details){
  renderArtifact(currentArtifact);save()
 }
 async function createImage(topic,details){
- currentArtifact={kind:'image',data:{url:''},meta:{used:0,limit:0}};openPreview();$('previewName').textContent='Creating image';$('previewMeta').textContent='GoldenoAI is rendering your prompt';$('previewBody').innerHTML='<div class="image-generation-stage" role="status" aria-live="polite"><div class="image-generation-copy"><h3>Creating image</h3><p>Composing the scene, lighting, and details into a polished result.</p><div class="image-progress"><i></i></div><span class="image-progress-pill">Rendering…</span></div></div>';
- const res=await fetch('/api/studio/generate-image',{method:'POST',headers:studioHeaders(),credentials:'same-origin',body:JSON.stringify({prompt:topic+'. '+details})});
+ const previousArtifact=currentArtifact;
+ openPreview();$('previewName').textContent='Creating image';$('previewMeta').textContent='GoldenoAI is rendering your prompt';$('previewBody').innerHTML='<div class="image-generation-stage" role="status" aria-live="polite"><div class="image-generation-copy"><h3>Creating image</h3><p>Composing the scene, lighting, and details into a polished result.</p><div class="image-progress"><i></i></div><span class="image-progress-pill">Rendering…</span></div></div>';
+ try{
+ const res=await fetch('/api/studio/generate-image',{method:'POST',headers:studioHeaders(),credentials:'same-origin',body:JSON.stringify({prompt:[topic,details].filter(Boolean).join('. ')})});
  const data=await res.json().catch(()=>({}));if(!res.ok)throw new Error(data.error||'The image could not be generated.');
  currentArtifact={kind:'image',data:data.image,meta:{used:data.used,limit:data.limit}};add('assistant','Your image is ready. Open it below, or tell me what you want changed.',[],currentArtifact);renderArtifact(currentArtifact);save();loadStudioAccount()
+ }catch(error){
+  if(previousArtifact)renderArtifact(previousArtifact);
+  else {closePreview();$('previewToggle').style.display='none'}
+  throw error;
+ }
 }
 async function searchImages(topic){
  thinking(true);const res=await fetch('/api/imagine/search?type=photo&query='+encodeURIComponent(topic),{credentials:'same-origin',headers:{'X-Client-Id':ensureClientId()}});const data=await res.json().catch(()=>({}));if(!res.ok)throw new Error(data.message||data.error||'Image search failed.');

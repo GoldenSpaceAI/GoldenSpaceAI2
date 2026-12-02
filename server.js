@@ -4553,21 +4553,23 @@ app.post('/api/studio/generate-image', async (req, res) => {
     if (!account) return res.status(401).json({ error: 'Sign in to generate images in Studio.', loginUrl: '/login?next=%2Fstudio' });
 
     const prompt = String(req.body && req.body.prompt || '').trim().replace(/\s+/g, ' ');
-    if (prompt.length < 3 || prompt.length > 800) {
-        return res.status(400).json({ error: 'Describe the image in 3 to 800 characters.' });
-    }
+    if (!prompt) return res.status(400).json({ error: 'Tell Studio what you want the image to show.' });
+    if (prompt.length > 4000) return res.status(400).json({ error: 'Your image description is over 4,000 characters. Keep the key visual details and try again.' });
     if (isBlockedImagineQuery(prompt)) {
         return res.status(400).json({ error: 'Access blocked for this word or phrase. Try a different description.' });
     }
     const apiKey = process.env.XAI_API_KEY || process.env.GROK_API_KEY;
     if (!apiKey) return res.status(503).json({ error: 'Studio image generation is not configured yet.' });
 
-    let pool, imageCharge=null;
+    let pool, imageCharge=null, reservedUsage=false;
     try {
         imageCharge=plansStore.consumeCredits(account.ownerKey,'mediaUsd',STUDIO_IMAGE_COST_USD);
         if(!imageCharge.ok)return res.status(402).json({error:'Not enough Media credits for an image. Add credits or wait for the weekly refill.',requiredCredits:2});
         pool = await ensureStudioUsageTable();
-        if (!pool) return res.status(503).json({ error: 'Studio usage storage is unavailable.' });
+        if (!pool) {
+            plansStore.refundCredits(account.ownerKey,'mediaUsd',STUDIO_IMAGE_COST_USD,imageCharge);
+            return res.status(503).json({ error: 'Studio usage storage is unavailable.' });
+        }
         const reserved = await pool.query(`
             INSERT INTO studio_image_usage (owner_key, day_key, images_used, cost_usd)
             VALUES ($1, CURRENT_DATE, 1, $2)
@@ -4586,6 +4588,7 @@ app.post('/api/studio/generate-image', async (req, res) => {
             return res.status(429).json({ error: 'You have reached today\'s Studio image limit.', used: account.limit, limit: account.limit, remaining: 0 });
         }
 
+        reservedUsage = true;
         const controller = new AbortController();
         const timeout = setTimeout(() => controller.abort(), 90000);
         let response;
@@ -4616,7 +4619,7 @@ app.post('/api/studio/generate-image', async (req, res) => {
         });
     } catch (error) {
         if(imageCharge)plansStore.refundCredits(account.ownerKey,'mediaUsd',STUDIO_IMAGE_COST_USD,imageCharge);
-        if (pool) {
+        if (reservedUsage) {
             try {
                 await pool.query(`
                     UPDATE studio_image_usage

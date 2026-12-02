@@ -53,7 +53,7 @@ button,input,textarea{font:inherit}.app{height:100dvh;display:grid;grid-template
 </style>
   <link rel="stylesheet" href="/product.css?v=20261123-2">
 <script src="/presentation-design.js?v=2"></script>
-<script src="/presentation-composer.js?v=2"></script>
+<script src="/presentation-composer.js?v=3"></script>
 <link rel="stylesheet" href="/presentation-composer.css?v=1">
 <script src="/language.js?v=20261120" defer></script>
 <link rel="stylesheet" href="/studio-workspace.css?v=1">
@@ -177,7 +177,7 @@ function preparePresentation(data,topic){
  return data;
 }
 async function enrichPresentationImages(data){
- const selected=data.slides.map((s,i)=>({s,i})).filter(({s,i})=>s.imageQuery&&!s.image&&(i===0||s.layout==='image')).slice(0,2);
+ const selected=data.slides.map((s,i)=>({s,i})).filter(({s,i})=>s.imageQuery&&!s.image&&(i===0||s.layout==='image'||s.scene?.elements.some(element=>element.type==='image'))).slice(0,2);
  if(!selected.length)return data;
  taskProgress('Selecting presentation visuals','اختيار صور العرض','Finding relevant stock photos for the visual slides.','البحث عن صور مناسبة لشرائح العرض.');
  const used=new Set(data.slides.filter(s=>s.image).map(s=>s.image.url));
@@ -458,7 +458,7 @@ function inferCreationRequest(text){
 function looksLikeArtifactEdit(text){
  return /\b(edit|change|update|revise|rewrite|improve|fix|remove|replace|add|make it|turn it|recolor|resize|restyle|shorten|expand|clean up)\b/i.test(String(text||''));
 }
-async function editCurrentArtifact(request){
+async function editCurrentArtifact(request,redesign=false){
  thinking(true);
  if(currentArtifact.kind==='search'){
   add('assistant','Choose one image in Preview first. I’ll use that exact photo as the source for your edit.');
@@ -480,12 +480,12 @@ async function editCurrentArtifact(request){
   currentArtifact.data=html;add('assistant','Done—I updated the existing code. Open the revised runnable version below.',[],currentArtifact);renderArtifact(currentArtifact);save();return;
  }
  if(currentArtifact.kind==='document'||currentArtifact.kind==='presentation'){
-  const kind=currentArtifact.kind;
-  const prompt=(kind==='presentation'?PresentationComposer.prompt+' Preserve the existing visual fields, layout, colors, diagrams, images, and slide count unless the user requests a change. ':'')+'Edit this existing '+kind+' according to the user request: "'+request+'". Existing artifact JSON: '+JSON.stringify(currentArtifact.data)+'. Return ONLY strict valid JSON preserving the full original schema and unchanged design fields. Preserve all content and slides that were not requested to change. Do not use Markdown fences.';
+  const kind=currentArtifact.kind,custom=kind==='presentation'&&(redesign||currentArtifact.data.slides.some(slide=>slide.scene));
+  const prompt=(kind==='presentation'?(custom?PresentationComposer.scenePrompt:PresentationComposer.prompt)+' Preserve the existing visual fields, layout, colors, diagrams, images, and slide count unless the user requests a change. ':'')+'Edit this existing '+kind+' according to the user request: "'+request+'". Existing artifact JSON: '+JSON.stringify(currentArtifact.data)+'. Return ONLY strict valid JSON preserving the full original schema and unchanged design fields. Preserve all content and slides that were not requested to change. Do not use Markdown fences.';
   let reply=await apiChat(prompt,'documents'),updated;
-  try{updated=parseStudioDocument(reply)}catch(e){reply=await apiChat(prompt+' Return a complete JSON object with a non-empty slides array.','documents');updated=parseStudioDocument(reply)}
+  try{updated=parseStudioDocument(reply,custom)}catch(e){reply=await apiChat(prompt+' Return a complete JSON object with a non-empty slides array.','documents');updated=parseStudioDocument(reply,custom)}
   if(!Array.isArray(updated.slides)||!updated.slides.length)throw new Error('I could not create a valid updated preview.');
-  currentArtifact.data=kind==='presentation'?preparePresentation(Object.assign({},currentArtifact.data,updated),currentArtifact.data.title):updated;add('assistant','Done—I edited the existing '+kind+' directly. Open the updated version below.',[],currentArtifact);renderArtifact(currentArtifact);save();return;
+  currentArtifact.data=kind==='presentation'?preparePresentation(Object.assign({},currentArtifact.data,updated,{designOffset:false}),currentArtifact.data.title):updated;if(custom)await enrichPresentationImages(currentArtifact.data);add('assistant','Done—I edited the existing '+kind+' directly. Open the updated version below.',[],currentArtifact);renderArtifact(currentArtifact);save();return;
  }
 }async function apiChat(extra,feature){
  const history=messages.slice(-12).map(m=>({role:m.role==='assistant'?'assistant':'user',content:m.text}));
@@ -520,12 +520,13 @@ function extractRunnableHtml(text){
  return '';
 }
 function parseJSON(text){let raw=String(text||'').replace(/^\s*\x60{3}(?:json)?/i,'').replace(/\x60{3}\s*$/,'').trim(),a=raw.indexOf('{'),b=raw.lastIndexOf('}');if(a<0||b<=a)throw new Error('I could not structure the preview. Ask me to try again.');return JSON.parse(raw.slice(a,b+1))}
-function parseStudioDocument(reply){
+function parseStudioDocument(reply,requireScenes=false){
  const data=parseJSON(reply);
  if(!Array.isArray(data.slides)||!data.slides.some(slide=>slide&&typeof slide==='object'&&typeof slide.title==='string'&&slide.title.trim())){
   throw new Error('The document preview was incomplete. Please try creating it again.');
  }
  data.slides=data.slides.filter(slide=>slide&&typeof slide==='object'&&!Array.isArray(slide));
+ if(requireScenes&&data.slides.some(slide=>!PresentationComposer.normalize(slide).scene))throw new Error('The slide design was incomplete.');
  return data;
 }
 function studioDocumentFormat(type,topic,details){
@@ -540,12 +541,12 @@ async function createDocument(type,topic,details){
  const format=type==='presentation'?'presentation':'document';
  const designSeed=type==='presentation'?crypto.getRandomValues(new Uint32Array(1))[0]%96:0;
  const narrativeAngles=['Lead with a concrete example and unpack it.','Build the story around a central question and answer it.','Open with the practical outcome, then explain how to reach it.','Start with the most meaningful contrast, then explain why it matters.'];
- const extra=type==='presentation'?PresentationComposer.prompt+' When it fits the requested subject and format, '+narrativeAngles[designSeed%narrativeAngles.length]+' Topic: '+topic+'. Requirements: '+details:('Create a polished '+format+' about "'+topic+'". Requirements: '+details+'. Return ONLY valid JSON in this shape: {"title":"...","subtitle":"...","theme":"midnight|editorial|ocean|minimal|heritage|science|forest|royal|sunset|monochrome|classroom|corporate|creative","designSeed":0,"slides":[{"layout":"cover|content|stat|compare|timeline|process|quote|closing","eyebrow":"...","title":"...","titleHighlight":"one short phrase already in the title","highlights":[{"text":"exact phrase already in this slide","tone":"accent|secondary"}],"subtitle":"...","body":"...","bullets":["..."],"stat":"...","leftTitle":"...","leftBullets":["..."],"rightTitle":"...","rightBullets":["..."],"quote":"...","attribution":"...","visual":"..."}]}. For a presentation, match the exact requested slide count; use a cover first and a concise closing last. Make every slide visually scannable: title no more than 8 words, body no more than 2 short sentences, 3-5 bullets with no more than 12 words each, one clear idea per slide, no dense paragraphs, no repeated facts. Act as an experienced presentation art director. Choose a topic-appropriate theme: heritage for history, science for science, forest for environment, corporate for business, editorial for humanities. Keep the palette consistent. Choose layouts by the content: comparisons need two supported viewpoints, timelines need dated milestones, statistics require real numbers, quotes require real attribution. Never invent data to fill a layout. Add titleHighlight and 2-4 highlights per slide using exact phrases from its text; accent is the primary theme color and secondary is its supporting color. Highlight meaningful keywords only. Avoid generic filler, crowded slides, and repeated decorative panels. For a document, each slides item is one page or section and should contain substantial factual writing. Use specific, accurate information, strong hierarchy, and no filler. No Markdown fences.');
+ const extra=type==='presentation'?PresentationComposer.scenePrompt+' When it fits the requested subject and format, '+narrativeAngles[designSeed%narrativeAngles.length]+' Topic: '+topic+'. Requirements: '+details:('Create a polished '+format+' about "'+topic+'". Requirements: '+details+'. Return ONLY valid JSON in this shape: {"title":"...","subtitle":"...","theme":"midnight|editorial|ocean|minimal|heritage|science|forest|royal|sunset|monochrome|classroom|corporate|creative","designSeed":0,"slides":[{"layout":"cover|content|stat|compare|timeline|process|quote|closing","eyebrow":"...","title":"...","titleHighlight":"one short phrase already in the title","highlights":[{"text":"exact phrase already in this slide","tone":"accent|secondary"}],"subtitle":"...","body":"...","bullets":["..."],"stat":"...","leftTitle":"...","leftBullets":["..."],"rightTitle":"...","rightBullets":["..."],"quote":"...","attribution":"...","visual":"..."}]}. For a presentation, match the exact requested slide count; use a cover first and a concise closing last. Make every slide visually scannable: title no more than 8 words, body no more than 2 short sentences, 3-5 bullets with no more than 12 words each, one clear idea per slide, no dense paragraphs, no repeated facts. Act as an experienced presentation art director. Choose a topic-appropriate theme: heritage for history, science for science, forest for environment, corporate for business, editorial for humanities. Keep the palette consistent. Choose layouts by the content: comparisons need two supported viewpoints, timelines need dated milestones, statistics require real numbers, quotes require real attribution. Never invent data to fill a layout. Add titleHighlight and 2-4 highlights per slide using exact phrases from its text; accent is the primary theme color and secondary is its supporting color. Highlight meaningful keywords only. Avoid generic filler, crowded slides, and repeated decorative panels. For a document, each slides item is one page or section and should contain substantial factual writing. Use specific, accurate information, strong hierarchy, and no filler. No Markdown fences.');
  let reply=await apiChat(extra,'documents'),data;
- try{data=parseStudioDocument(reply)}
+ try{data=parseStudioDocument(reply,type==='presentation')}
  catch(firstError){
   const repair=extra+' A prior attempt failed validation. Return one complete JSON object with a non-empty slides array. Use concise content so the entire object fits. Preserve the requested topic, file type and slide count.';
-  data=parseStudioDocument(await apiChat(repair,'documents'));
+  data=parseStudioDocument(await apiChat(repair,'documents'),type==='presentation');
  }
  if(type==='presentation'){data.designSeed=designSeed;data=preparePresentation(data,topic);await enrichPresentationImages(data);}
  currentArtifact={kind:type==='presentation'?'presentation':'document',format:studioDocumentFormat(type,topic,details),data};
@@ -657,7 +658,7 @@ function renderArtifact(a){
  currentArtifact=a;openPreview();$('editBtn').style.display='none';$('downloadBtn').style.display='inline-block';$('themeSelect').style.display='none';$('remixDesign').style.display='none';$('designCount').style.display='none';
  if(a.kind==='document'||a.kind==='presentation'){
   const d=a.data;$('previewName').textContent=d.title||'Untitled';$('previewMeta').textContent=a.kind==='presentation'?d.slides.length+' slides':d.slides.length+' sections · '+a.format.toUpperCase();$('editBtn').style.display='inline-block';
-  if(a.kind==='presentation'){a.data=preparePresentation(a.data,a.data.title);$('themeSelect').innerHTML=Object.entries(PRESENTATION_THEMES).map(([key,t])=>'<option value="'+key+'">'+esc(t.name)+'</option>').join('');$('themeSelect').value=a.data.theme;$('themeSelect').style.display='inline-block';$('remixDesign').style.display='inline-block';$('remixDesign').textContent=document.documentElement.lang==='ar'?'تغيير الأسلوب':'Restyle deck';$('designCount').style.display='inline-block';deckIndex=0;$('designCount').textContent=document.documentElement.lang==='ar'?'تصميم يتكيّف مع المحتوى':'Adaptive slide design';$('previewBody').innerHTML='<div class="deck-viewer"><div class="deck-canvas" id="deckCanvas"></div><div class="deck-nav"><button id="deckPrev">Previous</button><span id="deckCount"></span><button id="deckNext">Next</button></div></div>';renderDeckSlide();$('deckPrev').onclick=()=>moveDeck(-1);$('deckNext').onclick=()=>moveDeck(1)}
+  if(a.kind==='presentation'){a.data=preparePresentation(a.data,a.data.title);$('themeSelect').innerHTML=Object.entries(PRESENTATION_THEMES).map(([key,t])=>'<option value="'+key+'">'+esc(t.name)+'</option>').join('');$('themeSelect').value=a.data.theme;$('themeSelect').style.display=d.slides.some(slide=>slide.scene)?'none':'inline-block';$('remixDesign').style.display='inline-block';$('remixDesign').textContent=document.documentElement.lang==='ar'?'تغيير الأسلوب':'Restyle deck';$('designCount').style.display='inline-block';deckIndex=0;$('designCount').textContent=document.documentElement.lang==='ar'?'تصميم يتكيّف مع المحتوى':'Adaptive slide design';$('previewBody').innerHTML='<div class="deck-viewer"><div class="deck-canvas" id="deckCanvas"></div><div class="deck-nav"><button id="deckPrev">Previous</button><span id="deckCount"></span><button id="deckNext">Next</button></div></div>';renderDeckSlide();$('deckPrev').onclick=()=>moveDeck(-1);$('deckNext').onclick=()=>moveDeck(1)}
   else $('previewBody').innerHTML='<article class="doc-page"><h1 contenteditable="false">'+esc(d.title||'')+'</h1><div class="subtitle" contenteditable="false">'+esc(d.subtitle||'')+'</div>'+d.slides.map((s,i)=>'<section class="doc-section" data-i="'+i+'"><h2 contenteditable="false">'+esc(s.title||'')+'</h2>'+(s.body?'<p contenteditable="false">'+esc(s.body)+'</p>':'')+(Array.isArray(s.bullets)?'<ul>'+s.bullets.map(b=>'<li contenteditable="false">'+esc(b)+'</li>').join('')+'</ul>':'')+'</section>').join('')+'</article>';
  }else if(a.kind==='image'){$('previewName').textContent='Generated image';$('previewMeta').textContent=(a.meta?.used||0)+' of '+(a.meta?.limit||0)+' AI images today';$('previewBody').innerHTML='<div class="image-result"><img class="generated-image" src="'+esc(a.data.url)+'" alt="Generated image"><div class="image-result-actions"><a class="primary" href="'+esc(a.data.url)+'" target="_blank" rel="noopener">Open full image</a><button type="button" id="imageRegenerate">Generate again</button></div></div>';const regen=$('imageRegenerate');if(regen)regen.onclick=()=>{$('input').value='Create another image with the same direction';$('input').focus()}}
  else if(a.kind==='search'){$('previewName').textContent='Image search';$('previewMeta').textContent='Choose a photo to use or edit';$('previewBody').innerHTML='<div class="media-grid">'+a.data.map((x,i)=>{const src=x.preview||x.src?.medium||x.src?.large||x.image||x.url||'';const href=x.download||x.image||x.src?.original||x.pexelsUrl||x.url||src;return '<article class="media-card"><img src="'+esc(src)+'" alt="'+esc(x.alt||a.topic||'Image')+'"><div class="media-actions"><button data-use-image="'+i+'">Use this image</button><a href="'+esc(href)+'" target="_blank" rel="noopener">Open original</a></div></article>'}).join('')+'</div>';$('previewBody').querySelectorAll('[data-use-image]').forEach(btn=>btn.onclick=()=>useSearchImage(Number(btn.dataset.useImage)))}
@@ -862,7 +863,17 @@ $('plusBtn').onclick=e=>{e.stopPropagation();$('plusMenu').classList.toggle('ope
 document.querySelectorAll('[data-tool]').forEach(b=>b.onclick=()=>selectTool(b.dataset.tool));$('clearTask').onclick=clearTool;$('send').onclick=sendMessage;$('micBtn').onclick=startDictation;$('input').oninput=autoSize;$('input').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();sendMessage()}};
 $('closePreview').onclick=closePreview;$('previewToggle').onclick=openPreview;$('downloadBtn').onclick=()=>downloadArtifact($('downloadBtn'));$('editBtn').onclick=toggleEdit;
 $('themeSelect').onchange=()=>{if(!currentArtifact||currentArtifact.kind!=='presentation')return;currentArtifact.data.theme=$('themeSelect').value;renderDeckSlide();save()};
-$('remixDesign').onclick=()=>{if(!currentArtifact||currentArtifact.kind!=='presentation')return;const keys=Object.keys(PRESENTATION_THEMES),next=keys[(keys.indexOf(currentArtifact.data.theme)+1)%keys.length];currentArtifact.data.designOffset=true;currentArtifact.data.designSeed=(PresentationComposer.designSeed(currentArtifact.data)+5)%96;currentArtifact.data.theme=next;$('themeSelect').value=next;renderDeckSlide();save()};
+async function sendPresentationRedesign(){
+ if(busy)return;
+ if($('editBtn').textContent==='Save')saveVisibleDeckEdits();
+ busy=true;
+ studioRequestDeadline=Date.now()+120000;
+ thinking(true);
+ try{await editCurrentArtifact('Redesign this presentation with a new palette and different element placements. Preserve slide count and factual content.',true)}
+ catch(error){add('assistant',error.message||'Could not redesign this presentation.')}
+ finally{busy=false;thinking(false);loadStudioAccount()}
+}
+$('remixDesign').onclick=()=>{if(currentArtifact?.kind==='presentation')sendPresentationRedesign()};
 $('newChat').onclick=()=>{if(studioProjectId){createStudioChat();return}if(confirm('Start a new Studio chat?')){messages=[];pending=null;currentArtifact=null;localStorage.removeItem(studioStorageKey());closePreview();renderMessages()}};if($('newProjectChat'))$('newProjectChat').onclick=createStudioChat;if($('projectMemoryBtn'))$('projectMemoryBtn').onclick=editProjectMemory;
 $('themeBtn').onclick=()=>{document.documentElement.classList.toggle('light');const light=document.documentElement.classList.contains('light');$('themeBtn').textContent=light?'Dark':'Light';try{localStorage.setItem('goldenspaceai2_theme',light?'light':'dark');localStorage.setItem('gsa_theme',light?'light':'dark')}catch(error){}};
 try{const theme=localStorage.getItem('goldenspaceai2_theme')||localStorage.getItem('gsa_theme');if(theme==='light'||(!theme&&matchMedia('(prefers-color-scheme: light)').matches)){document.documentElement.classList.add('light');$('themeBtn').textContent='Dark'}}catch(error){}

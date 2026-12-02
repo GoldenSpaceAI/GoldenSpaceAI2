@@ -18,6 +18,7 @@ function normalize(s){
   emphasis:['primary','secondary'].includes(design.emphasis)?design.emphasis:'',
   headline:['serif','sans'].includes(design.headline)?design.headline:''
  };
+ s.scene=normalizeScene(s.scene);
  s.imageQuery=clean(s.imageQuery,90);s.image=image(s.image);s.highlights=Design.highlights(s);
  s.diagram=s.diagram&&typeof s.diagram==='object'?{kind:s.diagram.kind==='hub'?'hub':'flow',center:clean(s.diagram.center,50),nodes:(Array.isArray(s.diagram.nodes)?s.diagram.nodes:[]).slice(0,4).map(x=>({label:clean(x.label,48),detail:clean(x.detail,120)})).filter(x=>x.label)}:null;
  s.milestones=(Array.isArray(s.milestones)?s.milestones:[]).slice(0,4).map(x=>({label:clean(x.label,30),detail:clean(x.detail,140)})).filter(x=>x.label&&x.detail);
@@ -64,10 +65,46 @@ function same(a,b){return clean(a).toLowerCase().replace(/[^\p{L}\p{N}]/gu,'')==
 function lines(text,width,size){
  let used=0,count=1;for(const word of String(text).split(/\s+/)){const ww=Array.from(word).reduce((n,c)=>n+(c.charCodeAt(0)>1500?.66:/[MW@]/.test(c)?.85:/[il.,'!]/.test(c)?.27:.53),0)*size;if(used&&used+ww>width){count++;used=ww;}else used+=ww+size*.3;}return count;
 }
+// The model supplies the scene; only validated drawing primitives reach either renderer.
+function normalizeScene(scene){
+ if(!scene||!Array.isArray(scene.elements))return null;
+ const isColor=value=>typeof value==='string'&&/^#[0-9a-f]{6}$/i.test(value);
+ if(!isColor(scene.background))return null;
+ const elements=[];
+ for(const element of scene.elements.slice(0,40)){
+  if(!element||!['text','rect','image'].includes(element.type))continue;
+  const {type,x,y,w,h}=element;
+  if(![x,y,w,h].every(Number.isFinite)||x<0||y<0||w<=0||h<=0||x+w>W||y+h>H)continue;
+  const item={type,x,y,w,h};
+  if(type==='image'){elements.push(item);continue}
+  if(!isColor(element.color))continue;
+  item.color=element.color;
+  if(type==='text'){
+   item.text=clean(element.text,500);
+   if(!item.text||!Number.isFinite(element.size)||element.size<14||element.size>144)continue;
+   item.size=element.size;
+   item.font=['Arial','Georgia','Verdana','Courier New','Trebuchet MS'].includes(element.font)?element.font:'Arial';
+   item.bold=element.bold===true;
+   item.align=['l','ctr','r'].includes(element.align)?element.align:'l';
+  }
+  elements.push(item);
+ }
+ return elements.some(e=>e.type==='text')?{background:scene.background,elements}:null;
+}
+const scenePrompt='You are the author and art director of a complete presentation. Return strict compact JSON with title and slides. Every slide must have title, optional imageQuery (literal photo search terms, only with an image element), and scene: {background:"#RRGGBB",elements:[...]}. You design the actual 1280 by 720 canvas, not a preset. Each element has type, x, y, w, h in pixels and must fit the canvas. Use rect with color for shapes, bars, and dividers; image to position one relevant photo; text with color, text, size (14–144 px), optional font (Arial, Georgia, Verdana, Courier New, Trebuchet MS), bold, and align (l, ctr, r). Colors must be #RRGGBB. Draw back to front. Include all visible wording as text elements, including the headline. Use 4–10 elements per slide, with more only when meaningful. Give the deck an original visual concept rooted in its subject. Vary hierarchy, placement, scale, and rhythm across slides. Write specific takeaways and concrete examples; skip generic section titles, filler, repeated phrasing, and stock introductions. Check contrast, leave breathing room, and size every box for its text. Build diagrams with labelled shapes when helpful. Use numeric charts only with real data; never invent evidence. Match the requested slide count and language. Return JSON only.';
 function compose(deck,index,palette){
  const p={bg:hex(palette.bg),alt:hex(palette.alt||palette.bg),card:hex(palette.card||palette.alt||palette.bg),accent:hex(palette.accent),accent2:hex(palette.accent2||palette.accent),text:hex(palette.text),body:hex(palette.body||palette.text),muted:hex(palette.muted||palette.body||palette.text)};
  const all=Array.isArray(deck.slides)?deck.slides:[],s=normalize(all[index]),layout=layoutFor(deck,all,index),els=[];
  const serif=s.design.headline?s.design.headline==='serif':['heritage','editorial','royal'].includes(deck.theme),font=serif?'Georgia':'Arial',bodyFont='Arial',rtl=/[\u0600-\u06ff]/.test(s.title+s.body),align=rtl?'r':'l';
+ const custom=normalizeScene(s.scene);
+ if(custom&&!deck.designOffset){
+  const elements=custom.elements.flatMap((e,i)=>{
+   if(e.type==='image'&&!s.image)return [];
+   const rtl=e.type==='text'&&/[\u0600-\u06ff]/.test(e.text);
+   return [{...e,id:i+1,image:s.image,rtl,marks:[],field:e.type==='text'?'scene.elements.'+i+'.text':''}];
+  });
+  return {width:W,height:H,background:custom.background,layout:'custom',elements};
+ }
  const seed=designSeed(deck),coverChoice=['left','right','center','band'].indexOf(s.design.cover);
  const variant=coverChoice>=0&&!deck.designOffset?coverChoice:Math.floor(seed/4)%4;
  const bg=s.design.surface==='tint'||layout==='split'?p.alt:p.bg,ink=p.text;let n=0;
@@ -206,5 +243,5 @@ if(typeof document!=='undefined'){
  const labels=()=>{const ar=document.documentElement.lang==='ar',count=document.getElementById('designCount'),restyle=document.getElementById('remixDesign');if(count)count.textContent=ar?'تصميم يتكيّف مع المحتوى':'Adaptive slide design';if(restyle)restyle.textContent=ar?'تغيير الأسلوب':'Restyle deck';};
  new MutationObserver(labels).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',labels);else labels();
 }
-return {compose,html,normalize,choose,prompt,image,designSeed};
+return {compose,html,normalize,choose,prompt,scenePrompt,image,designSeed};
 });

@@ -31,3 +31,20 @@ test('text-heavy decks rotate layouts and restyling changes slide geometry', () 
  assert.notDeepEqual(shape(C.compose(deck,1,palette)),shape(C.compose({...deck,designSeed:1},1,palette)));
  assert.deepEqual(C.compose(deck,1,palette),C.compose(deck,1,palette));
 });
+
+test('AI scenes preserve custom geometry, editable text and colors through export', async()=>{
+ const slide={title:'Custom layout',scene:{background:'#183044',elements:[
+  {type:'rect',x:0,y:0,w:400,h:720,color:'#265366'},
+  {type:'text',x:445,y:182,w:640,h:120,size:64,text:'Follow the current',color:'#FFFFFF',font:'Georgia'},
+  {type:'rect',x:900,y:700,w:500,h:90,color:'#123456'}
+ ]}};
+ const data={title:slide.title,slides:[slide]};
+ const scene=C.compose(data,0,palette);
+ assert.equal(scene.layout,'custom');
+ assert.equal(scene.elements.length,2);
+ assert.equal(scene.elements[1].field,'scene.elements.1.text');
+ assert.equal(scene.elements[1].x,445);
+ const zip=await Zip.loadAsync(await createOfficeDocument(data,'pptx'));
+ const xml=await zip.file('ppt/slides/slide1.xml').async('string');
+ for(const expected of ['Follow the current','183044','265366','Georgia'])assert.ok(xml.includes(expected));
+});

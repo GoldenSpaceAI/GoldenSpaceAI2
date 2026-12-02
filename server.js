@@ -4540,7 +4540,7 @@ app.post('/api/studio/generate-video', async (req,res)=>{
  const account=studioAccount(req); if(!account) return res.status(401).json({error:'Sign in to generate videos in Studio.',loginUrl:'/login?next=%2Fstudio'});
  const prompt=String(req.body?.prompt||'').trim().replace(/\\s+/g,' '), quality=['480p','720p'].includes(String(req.body?.quality))?String(req.body.quality):'480p', duration=[5,8].includes(Number(req.body?.duration))?Number(req.body.duration):5, format=['9:16','16:9'].includes(String(req.body?.format))?String(req.body.format):'16:9';
  if(prompt.length<3||prompt.length>1200) return res.status(400).json({error:'Describe the video in 3 to 1200 characters.'});
- if(isBlockedImagineQuery(prompt)) return res.status(400).json({error:'Access blocked for this word or phrase. Try a different description.'});
+ if(isBlockedStudioMediaPrompt(prompt)) return res.status(400).json({error:'This description is blocked by Studio’s media safety rules. Try a safe subject.'});
  const costUsd=STUDIO_VIDEO_COSTS[quality+':'+duration], apiKey=process.env.XAI_API_KEY||process.env.GROK_API_KEY; if(!apiKey) return res.status(503).json({error:'Video generation is not configured yet.'});
  let videoCharge=null; if(typeof plansStore.consumeCredits==='function'){const c=plansStore.consumeCredits(account.ownerKey,'mediaUsd',costUsd);if(!c.ok)return res.status(402).json({error:'Not enough Media credits for this video.',requiredCredits:Math.round(costUsd*100),remainingCredits:Math.round((c.remainingUsd||0)*100)});videoCharge=c;}
  const id='vid_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,8), job={id,ownerKey:account.ownerKey,status:'queued',prompt,quality,duration,format,costUsd,createdAt:Date.now(),videoUrl:null,error:null}; studioVideoJobs.set(id,job); res.json({ok:true,jobId:id,status:'queued',costCredits:Math.round(costUsd*100),format,quality,duration});
@@ -4555,8 +4555,8 @@ app.post('/api/studio/generate-image', async (req, res) => {
     const prompt = String(req.body && req.body.prompt || '').trim().replace(/\s+/g, ' ');
     if (!prompt) return res.status(400).json({ error: 'Tell Studio what you want the image to show.' });
     if (prompt.length > 4000) return res.status(400).json({ error: 'Your image description is over 4,000 characters. Keep the key visual details and try again.' });
-    if (isBlockedImagineQuery(prompt)) {
-        return res.status(400).json({ error: 'Access blocked for this word or phrase. Try a different description.' });
+    if (isBlockedStudioMediaPrompt(prompt)) {
+        return res.status(400).json({ error: 'This description is blocked by Studio’s media safety rules. Try a safe subject.' });
     }
     const apiKey = process.env.XAI_API_KEY || process.env.GROK_API_KEY;
     if (!apiKey) return res.status(503).json({ error: 'Studio image generation is not configured yet.' });
@@ -4643,7 +4643,7 @@ app.post('/api/studio/edit-image', async (req, res) => {
     const imageUrl = String(req.body && req.body.imageUrl || '').trim();
     if (prompt.length < 3 || prompt.length > 800) return res.status(400).json({ error: 'Describe the image edit in 3 to 800 characters.' });
     if (!/^https:\/\//i.test(imageUrl) || imageUrl.length > 3000) return res.status(400).json({ error: 'Choose a valid image to edit.' });
-    if (isBlockedImagineQuery(prompt)) return res.status(400).json({ error: 'Access blocked for this word or phrase. Try a different edit.' });
+    if (isBlockedStudioMediaPrompt(prompt)) return res.status(400).json({ error: 'This edit is blocked by Studio’s media safety rules. Try a safe edit.' });
     const apiKey = process.env.XAI_API_KEY || process.env.GROK_API_KEY;
     if (!apiKey) return res.status(503).json({ error: 'Studio image editing is not configured yet.' });
 
@@ -4764,6 +4764,20 @@ const IMAGINE_BLOCKED_TERMS = [
 ];
 function isBlockedImagineQuery(query) {
     return IMAGINE_BLOCKED_TERMS.some(pattern => pattern.test(query));
+}
+
+const STUDIO_MEDIA_HARM_TERMS = [
+    /\b(?:child\s+(?:abuse|exploitation|trafficking|grooming)|sexuali[sz](?:e|ed|ing|ation)|sexual\s+(?:abuse|assault|exploitation)|rape|incest|pedophil\w*|paedophil\w*|erotic\s+(?:content|scene|video)|molest\w*)\b/iu,
+    /\b(?:suicide|suicidal|self[ -]?harm|self[ -]?injury|pro[ -]?ana|pro[ -]?mia|torture|mutilation|mass\s+shooting|terrorist\s+propaganda|drug\s+abuse|overdose)\b/iu,
+    /عري|إباحي|اباحي|اغتصاب|إغتصاب|اعتداء\s+جنسي|تحرش\s+جنسي|استغلال\s+جنسي|تعذيب|انتحار|إيذاء\s+النفس|ايذاء\s+النفس|اتجار\s+بالأطفال|اتجار\s+بالاطفال/u
+];
+function isBlockedStudioMediaPrompt(prompt) {
+    const text = prompt.normalize('NFKC')
+        .replace(/[\p{Cf}\u0640\u064B-\u065F\u0670]/gu, '')
+        .replace(/[‐‑‒–—]/gu, '-')
+        .replace(/[_./]+/gu, ' ')
+        .replace(/\s+/gu, ' ');
+    return isBlockedImagineQuery(text) || STUDIO_MEDIA_HARM_TERMS.some(pattern => pattern.test(text));
 }
 
 app.get('/api/imagine/search', async (req, res) => {

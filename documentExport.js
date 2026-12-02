@@ -82,7 +82,7 @@ function normalizeArtifact(artifact) {
             attribution: safeText(s.attribution, 160),
             visual: safeText(s.visual, 300),
             highlights: Design.highlights(s),
-            design: s.design, diagram: s.diagram, milestones: s.milestones, chart: s.chart, image: Composer.image(s.image)
+            scene: s.scene, design: s.design, diagram: s.diagram, milestones: s.milestones, chart: s.chart, image: Composer.image(s.image)
         };
     });
     if (normalized.some((s) => !s)) throw new Error('Each slide needs a title.');

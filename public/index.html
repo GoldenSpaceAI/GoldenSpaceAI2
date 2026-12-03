@@ -4744,6 +4744,16 @@ html[data-reply-appearance="signature"] .reply-appearance-sample { border-inline
 html[data-reply-appearance="reader"] :is(.message.ai .ai-content, .reply-appearance-sample) { font-family:Georgia,serif; font-size:1.06rem; line-height:1.8; }
 html[data-reply-appearance="reader"] .message.ai :is(pre,code) { font-family:monospace; }
 </style>
+<style>
+html[data-reply-appearance="signature"] .message.ai:not(.thinking) .ai-content,
+html[data-reply-appearance="signature"] .reply-appearance-sample {
+    border-inline-start:3px solid var(--gold);
+    border-radius:0 12px 12px 0;
+    padding:12px 14px;
+    background:color-mix(in srgb, var(--gold) 7%, transparent);
+}
+[dir="rtl"] .reply-appearance-sample { border-radius:12px 0 0 12px; }
+</style>
 </head>
 <body class="gsa-polished gsa-chat">
     <script>
@@ -5309,8 +5319,8 @@ html[data-reply-appearance="reader"] .message.ai :is(pre,code) { font-family:mon
         function planPeriodNote(data) {
             if (!data) return '';
             if (data.plan === 'free') return 'Free Fast + images reset at UTC midnight. Talk (Live/speak-aloud) resets each UTC week. Word and PowerPoint: 2 files per rolling 3 days.';
-            if (data.endsAt) return 'Period ends ' + new Date(data.endsAt).toLocaleDateString() + '. Modes do not borrow. Images reset daily (UTC). Talk is per paid period.';
-            return 'Paid mode allowances reset each paid period; images reset daily (UTC); Talk is per paid period.';
+            if (data.endsAt) return 'Period ends ' + new Date(data.endsAt).toLocaleDateString() + '. Modes do not borrow. Talk is per paid period.';
+            return 'Paid mode allowances reset each paid period; chat images use model allowance; Talk is per paid period.';
         }
         function updateAccountPlanBadge(data) {
             const badge = document.getElementById('accountPlanBadge');

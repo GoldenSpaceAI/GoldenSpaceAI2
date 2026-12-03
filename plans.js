@@ -1460,43 +1460,54 @@ function createPlansStore(dataDir, options = {}) {
         };
     }
 
-    function checkImagineAllowed(deviceId, type, isNewSearch) {
-        if (!deviceId) return { ok: false, error: { status: 400, code: 'missing_client', reply: 'Refresh the page and try again.' } };
+    function imagineAllowance(deviceId, type, user) {
         const effective = getEffectivePlan(deviceId);
-        const u = ensureUsage(deviceId);
-        const day = utcDayKey();
-        if (u.imagineDay !== day) {
-            u.imagineDay = day;
-            u.imagineSearchesToday = 0;
-            u.imagineImagesToday = 0;
-            u.imagineVideosToday = 0;
-        }
-        const imagineDef = PLAN_DEFS[effective.plan] || PLAN_DEFS.free;
-        const searchCap = Math.max(0, Number(imagineDef.imagineSearchesPerDay) || 0);
+        const usage = user || ensureUsage(deviceId);
         const mediaType = type === 'video' ? 'video' : 'image';
-        const mediaCap = Math.max(0, Number(mediaType === 'video' ? imagineDef.imagineVideosPerDay : imagineDef.imagineImagesPerDay) || 0);
-        const used = Number(mediaType === 'video' ? u.imagineVideosToday : u.imagineImagesToday) || 0;
-        if (isNewSearch !== false && Number(u.imagineSearchesToday) >= searchCap) return { ok: false, error: { status: 429, code: 'imagine_search_limit', reply: 'Your daily Imagine search limit is reached. It resets at midnight UTC.', upgradeUrl: '/upgrade' } };
-        if (used >= mediaCap) return { ok: false, error: { status: 429, code: 'imagine_media_limit', reply: 'Your daily ' + (mediaType === 'video' ? 'video' : 'image') + ' limit is reached. It resets at midnight UTC.', upgradeUrl: '/upgrade' } };
-        return { ok: true, searchCap, searchesUsed: Number(u.imagineSearchesToday) || 0, mediaCap, mediaUsed: used, mediaType, imagesCap: Math.max(0, Number(imagineDef.imagineImagesPerDay) || 0), videosCap: Math.max(0, Number(imagineDef.imagineVideosPerDay) || 0), imagesUsed: Number(u.imagineImagesToday) || 0, videosUsed: Number(u.imagineVideosToday) || 0 };
+        const paid = PLAN_DEFS[effective.plan];
+        const day = utcDayKey();
+        const period = effective.startsAt || null;
+        const current = usage.imaginePaid?.period === period ? usage.imaginePaid : null;
+        const mediaField = mediaType === 'video' ? 'imagineVideosToday' : 'imagineImagesToday';
+        const cap = (def, field) => Number(def?.[field]) || 0;
+        const mediaCapField = mediaType === 'video' ? 'imagineVideosPerDay' : 'imagineImagesPerDay';
+        const usePaid = !!period && (current?.imagineSearchesToday || 0) < cap(paid, 'imagineSearchesPerDay')
+            && (current?.[mediaField] || 0) < cap(paid, mediaCapField);
+        const counters = usePaid ? current : usage.imagineDay === day ? usage : null;
+        const def = usePaid ? paid : PLAN_DEFS.free;
+        return {
+            paid: usePaid, period, mediaType, mediaField,
+            searchCap: cap(def, 'imagineSearchesPerDay'), searchesUsed: Number(counters?.imagineSearchesToday) || 0,
+            mediaCap: cap(def, mediaCapField), mediaUsed: Number(counters?.[mediaField]) || 0,
+            imagesCap: cap(def, 'imagineImagesPerDay'), imagesUsed: Number(counters?.imagineImagesToday) || 0,
+            videosCap: cap(def, 'imagineVideosPerDay'), videosUsed: Number(counters?.imagineVideosToday) || 0
+        };
     }
 
-    function recordImagine(deviceId, type, count, isNewSearch) {
+    function checkImagineAllowed(deviceId, type, isNewSearch) {
+        if (!deviceId) return { ok:false, error:{ status:400, code:'missing_client', reply:'Refresh the page and try again.' } };
+        const allowance = imagineAllowance(deviceId, type);
+        const searchedOut = isNewSearch !== false && allowance.searchesUsed >= allowance.searchCap;
+        if (searchedOut || allowance.mediaUsed >= allowance.mediaCap) return {
+            ok:false, error:{ status:429, code:searchedOut ? 'imagine_search_limit' : 'imagine_media_limit',
+                reply:'Your Free Imagine allowance is used up. It refreshes at midnight UTC.', upgradeUrl:'/upgrade' }
+        };
+        return { ok:true, ...allowance };
+    }
+
+    function recordImagine(deviceId, type, count, isNewSearch, allowance) {
         if (!deviceId) return null;
         const u = ensureUsage(deviceId);
-        const day = utcDayKey();
-        if (u.imagineDay !== day) {
-            u.imagineDay = day;
-            u.imagineSearchesToday = 0;
-            u.imagineImagesToday = 0;
-            u.imagineVideosToday = 0;
+        const current = allowance || imagineAllowance(deviceId, type, u);
+        let bucket = u;
+        if (current.paid) {
+            if (u.imaginePaid?.period !== current.period) u.imaginePaid = { period:current.period };
+            bucket = u.imaginePaid;
         }
-        if (isNewSearch !== false) u.imagineSearchesToday = (Number(u.imagineSearchesToday) || 0) + 1;
-        const n = Math.max(0, Number(count) || 0);
-        if (type === 'video') u.imagineVideosToday = (Number(u.imagineVideosToday) || 0) + n;
-        else u.imagineImagesToday = (Number(u.imagineImagesToday) || 0) + n;
+        if (isNewSearch !== false) bucket.imagineSearchesToday = (Number(bucket.imagineSearchesToday) || 0) + 1;
+        bucket[current.mediaField] = (Number(bucket[current.mediaField]) || 0) + Math.max(0, Number(count) || 0);
         flushSync();
-        return { searchesUsed: u.imagineSearchesToday, imagesUsed: u.imagineImagesToday, videosUsed: u.imagineVideosToday };
+        return { searchesUsed:bucket.imagineSearchesToday || 0, imagesUsed:bucket.imagineImagesToday || 0, videosUsed:bucket.imagineVideosToday || 0 };
     }
 
     function getOfficeDocumentAllowance(deviceId) {
@@ -1551,7 +1562,7 @@ function createPlansStore(dataDir, options = {}) {
         }
         const effective = getEffectivePlan(deviceId);
         const u = ensureUsage(deviceId);
-        const cap = Number(effective.def.imagesPerDay) || 0;
+        const cap = effective.plan === 'free' ? Number(effective.def.imagesPerDay) || 0 : 0;
         const used = Number(u.imagesToday) || 0;
         if (cap > 0 && used >= cap) {
             return { ok: false, error: buildImageLimitError(deviceId) };
@@ -1836,7 +1847,7 @@ function createPlansStore(dataDir, options = {}) {
         const fastCap = roundUsd(effective.def.fastUsd);
         const thinkShareCap = roundUsd(effective.def.thinkShareUsd);
         const expert16Cap = roundUsd(effective.def.expert16Usd);
-        const imagesCap = Number(effective.def.imagesPerDay) || 0;
+        const imagesCap = effective.plan === 'free' ? Number(effective.def.imagesPerDay) || 0 : 0;
         rollTalkPeriod(u, effective.plan, effective.startsAt || null);
         const talkCapSec = Math.max(0, (Number(effective.def.talkMinutes) || 0) * 60);
         const talkUsed = Number(u.talkSecondsUsed) || 0;
@@ -1878,7 +1889,7 @@ function createPlansStore(dataDir, options = {}) {
             modes,
             timezoneNote: effective.plan === 'free'
                 ? 'Free Fast allowance and daily image cap reset at UTC midnight. Talk (Live/speak-aloud) resets each UTC week. Thinking/Expert require a paid plan. Document uploads are unlimited.'
-                : 'Paid Fast / Thinking+Expert4 / Expert16 allowances are per 30-day period from admin confirmation (no auto-renew). Daily image caps reset at UTC midnight. Talk (Live/speak-aloud) is per paid period. When all usable mode allowances are used, you move to Free. Document uploads are unlimited.',
+                : 'Paid Fast / Thinking+Expert4 / Expert16 allowances are per 30-day period from admin confirmation (no auto-renew). Images sent in chat use your model allowance. Talk (Live/speak-aloud) is per paid period. When all usable mode allowances are used, you move to Free. Document uploads are unlimited.',
             omtDestination: OMT_DESTINATION,
             pricing: {
                 note: 'Internal provider rates (not shown to end users).',
@@ -2062,22 +2073,19 @@ function createPlansStore(dataDir, options = {}) {
             ));
         }
 
-        function imagineQuota(id, label, used, limit, note) {
-            const row = quotaRow(id, label, 'daily', used, limit, note);
-            const safeUsed = Math.max(0, Number(used) || 0);
-            const safeLimit = Math.max(0, Number(limit) || 0);
-            row.displayMeta = safeLimit
-                ? safeUsed + ' of ' + safeLimit + ' used · ' + Math.max(0, safeLimit - safeUsed) + ' left today'
-                : 'Not included on this plan';
-            quotas.push(row);
+        if (deviceId) {
+            const photo = imagineAllowance(deviceId, 'photo');
+            const video = imagineAllowance(deviceId, 'video');
+            for (const [id, label, allowance, used, limit] of [
+                ['imagineSearches', 'Imagine searches', photo, photo.searchesUsed, photo.searchCap],
+                ['imagineImages', 'Imagine images', photo, photo.imagesUsed, photo.imagesCap],
+                ['imagineVideos', 'Imagine videos', video, video.videosUsed, video.videosCap]
+            ]) {
+                const row = quotaRow(id, label, allowance.paid ? 'monthly' : 'daily', used, limit, allowance.paid ? 'Paid period allowance.' : 'Free allowance.');
+                row.displayMeta = used + ' of ' + limit + ' used · ' + Math.max(0, limit - used) + ' left';
+                quotas.push(row);
+            }
         }
-        const imaginePlanDef = PLAN_DEFS[status.plan] || PLAN_DEFS.free;
-        const imagineSearchCap = Math.max(0, Number(imaginePlanDef.imagineSearchesPerDay) || 0);
-        const imagineImageCap = Math.max(0, Number(imaginePlanDef.imagineImagesPerDay) || 0);
-        const imagineVideoCap = Math.max(0, Number(imaginePlanDef.imagineVideosPerDay) || 0);
-        imagineQuota('imagineSearches', 'Imagine searches', u.imagineSearchesToday || 0, imagineSearchCap, 'Daily Pexels search allowance (UTC).');
-        imagineQuota('imagineImages', 'Imagine images', u.imagineImagesToday || 0, imagineImageCap, 'Daily Pexels image-result allowance (UTC).');
-        imagineQuota('imagineVideos', 'Imagine videos', u.imagineVideosToday || 0, imagineVideoCap, 'Daily Pexels video-result allowance (UTC).');
 
         const documentQuota = quotaRow('officeDocuments', 'Word & PowerPoint', '3 days', status.officeDocumentsUsed || 0, status.officeDocumentsPer3Days || 0, 'Created files in a rolling 3-day window.');
         const documentLimit = Number(status.officeDocumentsPer3Days) || 0;

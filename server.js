@@ -4698,7 +4698,7 @@ app.get('/api/studio/usage', async (req, res) => {
             plan: account.plan,
             used: usage.used,
             limit: account.limit,
-            remaining: Math.max(0, account.limit - usage.used),
+            remaining: Math.floor(plansStore.getCredits(account.ownerKey).available.media / 2),
             model: STUDIO_IMAGE_MODEL
         });
     } catch (error) {
@@ -4751,9 +4751,8 @@ app.post('/api/studio/generate-image', async (req, res) => {
             SET images_used = studio_image_usage.images_used + 1,
                 cost_usd = studio_image_usage.cost_usd + EXCLUDED.cost_usd,
                 updated_at = NOW()
-            WHERE studio_image_usage.images_used < $3
             RETURNING images_used, cost_usd
-        `, [account.ownerKey, STUDIO_IMAGE_COST_USD, account.limit]);
+        `, [account.ownerKey, STUDIO_IMAGE_COST_USD]);
         if (!reserved.rows.length) {
             notifyAccountQuota(req, 'Studio image limit reached',
                 'You have used all ' + account.limit + ' Studio AI images available today on your ' + account.plan + ' plan.',
@@ -4788,7 +4787,7 @@ app.post('/api/studio/generate-image', async (req, res) => {
             image: { url, mimeType: payload.data[0].mime_type || 'image/jpeg' },
             used,
             limit: account.limit,
-            remaining: Math.max(0, account.limit - used),
+            remaining: Math.floor(plansStore.getCredits(account.ownerKey).available.media / 2),
             model: STUDIO_IMAGE_MODEL
         });
     } catch (error) {
@@ -4833,9 +4832,8 @@ app.post('/api/studio/edit-image', async (req, res) => {
             SET images_used = studio_image_usage.images_used + 1,
                 cost_usd = studio_image_usage.cost_usd + EXCLUDED.cost_usd,
                 updated_at = NOW()
-            WHERE studio_image_usage.images_used < $3
             RETURNING images_used, cost_usd
-        `, [account.ownerKey, editCostUsd, account.limit]);
+        `, [account.ownerKey, editCostUsd]);
         if (!reserved.rows.length) {
             notifyAccountQuota(req, 'Studio image limit reached',
                 'You have used all ' + account.limit + ' Studio AI images available today on your ' + account.plan + ' plan.',
@@ -4872,7 +4870,7 @@ app.post('/api/studio/edit-image', async (req, res) => {
             image: { url, mimeType: payload.data[0].mime_type || 'image/jpeg' },
             used,
             limit: account.limit,
-            remaining: Math.max(0, account.limit - used),
+            remaining: Math.floor(plansStore.getCredits(account.ownerKey).available.media / 2),
             model: STUDIO_IMAGE_MODEL,
             edited: true
         });
@@ -5006,11 +5004,8 @@ app.get('/api/imagine/search', async (req, res) => {
     }
     function finish(payload) {
         bucket.count += 1;
-        const usage = plansStore.recordImagine(ownerKey, type, payload.results.length, isNewSearch);
+        const usage = plansStore.recordImagine(ownerKey, type, payload.results.length, isNewSearch, allowance);
         const dayKey = plansStore.utcDayKey ? plansStore.utcDayKey() : new Date().toISOString().slice(0, 10);
-        if (isNewSearch && usage.searchesUsed >= allowance.searchCap) notifyAccountQuota(req, 'Imagine searches used for today', 'You have used today’s Imagine searches. Your allowance resets at midnight UTC.', 'imagine-searches:' + dayKey, 'usage_limit');
-        if (type === 'photo' && allowance.imagesCap > 0 && usage.imagesUsed >= allowance.imagesCap) notifyAccountQuota(req, 'Imagine image limit reached', 'You have used today’s Imagine image allowance. It resets at midnight UTC.', 'imagine-images:' + dayKey, 'usage_limit');
-        if (type === 'video' && allowance.videosCap > 0 && usage.videosUsed >= allowance.videosCap) notifyAccountQuota(req, 'Imagine video limit reached', 'You have used today’s Imagine video allowance. It resets at midnight UTC.', 'imagine-videos:' + dayKey, 'usage_limit');
         res.setHeader('Cache-Control', 'private, max-age=300');
         return res.json({ ...payload, usage: responseUsage(usage) });
     }

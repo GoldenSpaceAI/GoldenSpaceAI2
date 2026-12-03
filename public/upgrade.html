@@ -621,7 +621,7 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
     </section>
     <section class="comparison" id="planComparison" aria-labelledby="comparisonTitle" hidden>
       <h3 id="comparisonTitle">Compare plan features</h3>
-      <p>Studio AI and Media have separate credit balances. The Free signup bonus is granted once.</p>
+      <p>Studio AI and Media have separate credit balances. Imagine uses the Free allowance after the paid allowance runs out. The Free signup bonus is granted once.</p>
       <div class="comparison-scroll" role="region" aria-label="Plan comparison table" tabindex="0"><table id="comparisonTable"></table></div>
     </section>
     
@@ -768,7 +768,7 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
         { text: 'Expert 4 / Expert 16 not included', ok: false },
         { text: 'Imagine: 10 searches/day · up to 100 images + 50 videos/day', ok: true },
         { text: 'Talk (Live / speak-aloud): 5 min / 30 days', ok: true },
-        { text: 'Images: 10 per UTC day', ok: true },
+        { text: 'Chat images use your model allowance', ok: true },
         { text: 'Word + PowerPoint: 5 files per 3 days', ok: true }
       ]
     },
@@ -787,7 +787,7 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
         { text: 'Imagine: up to 300 images + 150 videos/day · 45 searches/day', ok: true },
         { text: 'Expert 16 not included', ok: false },
         { text: 'Talk (Live / speak-aloud): 10 min / 30 days', ok: true },
-        { text: 'Images: 20 per UTC day', ok: true },
+        { text: 'Chat images use your model allowance', ok: true },
         { text: 'Word + PowerPoint: 10 files per 3 days', ok: true }
       ]
     },
@@ -805,7 +805,7 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
         { text: 'Expert 4 combines 4 agents; Expert 16 combines 16 agents into one answer', ok: true },
         { text: 'Imagine: up to 500 images + 250 videos/day · 75 searches/day', ok: true },
         { text: 'Talk (Live / speak-aloud): 20 min / 30 days', ok: true },
-        { text: 'Images: 30 per UTC day', ok: true },
+        { text: 'Chat images use your model allowance', ok: true },
         { text: 'Word + PowerPoint: unlimited', ok: true }
       ]
     }
@@ -815,10 +815,10 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
     ['Studio AI credits', '5 per week', '50 per period', '150 per period', '250 per period'],
     ['Media credits', '2 per week + 8 at signup', '50 per period', '150 per period', '250 per period'],
     ['Live and speak-aloud', '1 min/week', '5 min/period', '10 min/period', '20 min/period'],
-    ['AI images per UTC day', '5', '10', '20', '30'],
-    ['Imagine searches per day', '2', '10', '45', '75'],
-    ['Imagine image results per day', '20', '100', '300', '500'],
-    ['Imagine video results per day', '10', '50', '150', '250'],
+    ['Images in chat', '5 per day', 'Model allowance', 'Model allowance', 'Model allowance'],
+    ['Imagine searches', '2 per day', '10 per paid period', '45 per paid period', '75 per paid period'],
+    ['Imagine image results', '20 per day', '100 per paid period', '300 per paid period', '500 per paid period'],
+    ['Imagine video results', '10 per day', '50 per paid period', '150 per paid period', '250 per paid period'],
     ['Word and PowerPoint', '2 per 3 days', '5 per 3 days', '10 per 3 days', 'Unlimited']
   ];
   const compareButton = document.getElementById('comparePlans');

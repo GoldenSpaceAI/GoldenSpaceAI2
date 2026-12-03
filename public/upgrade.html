@@ -905,8 +905,8 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
     };
     const extraCount = Math.max(0, Math.min(19, parseInt(document.getElementById('customExtraCount').value, 10) || 0));
     const extraModel = document.getElementById('customExtraModel').value;
-    const studio = Math.max(0, Number(document.getElementById('customStudioCredits').value) || 0);
-    const media = Math.max(0, Number(document.getElementById('customMediaCredits').value) || 0);
+    const studio = Math.round(Math.max(0, Number(document.getElementById('customStudioCredits').value) || 0) * 100) / 100;
+    const media = Math.round(Math.max(0, Number(document.getElementById('customMediaCredits').value) || 0) * 100) / 100;
     const expiry = document.getElementById('customExpiry').value;
     const access = all ? 12 : Object.keys(models).reduce((sum, key) => sum + (models[key] ? CUSTOM_ACCESS[key] : 0), 0);
     const usage = Object.keys(models).reduce((sum, key) => sum + (models[key] ? CUSTOM_USAGE[key] : 0), 1);

@@ -291,6 +291,18 @@
   body.admin-fraud-view #filters,
   body.admin-fraud-view #rows,
   body.admin-fraud-view #empty { display:none !important; }
+  .feedback-entry { background:var(--panel); border:1px solid var(--border); border-radius:var(--radius); padding:16px; margin:0 0 12px; }
+  .feedback-entry header { display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; color:var(--muted); font-size:12px; margin-bottom:10px; }
+  .feedback-entry h3 { margin:12px 0 4px; font-size:12px; color:var(--gold); text-transform:uppercase; letter-spacing:.06em; }
+  .feedback-entry p { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; }
+  .feedback-entry .feedback-rating { color:var(--gold); font-weight:800; }
+  body.admin-feedback-view #pauseBar,
+  body.admin-feedback-view #app > .toolbar,
+  body.admin-feedback-view #filters,
+  body.admin-feedback-view #rows,
+  body.admin-feedback-view #empty,
+  body.admin-feedback-view #fraudReview { display:none !important; }
+  body.admin-feedback-view #feedbackReview { display:block !important; }
 </style>
 <link rel="stylesheet" href="/theme.css">
 <script src="/theme.js" defer></script>
@@ -301,7 +313,7 @@
 <header class="topnav">
   <a class="brand" href="/"><img src="/icon-192.png" alt="">GoldenoAI Admin</a>
   <div class="topnav-actions">
-    <a class="btn ghost" href="/admin-users" style="padding:8px 12px;">Users</a> <a href="/admin-income.html">Income</a> <a href="/admin-contact">Contact inbox</a> <a href="/admin-fraud">Fraud &amp; abuse</a>
+    <a class="btn ghost" href="/admin-users" style="padding:8px 12px;">Users</a> <a href="/admin-income.html">Income</a> <a href="/admin-contact">Contact inbox</a> <a href="/admin-fraud">Fraud &amp; abuse</a> <a href="/admin-feedback">Feedback</a>
     <button type="button" class="theme-toggle btn ghost" data-theme-toggle aria-label="Toggle color theme">Light</button>
     <button class="btn ghost" id="logoutBtn" type="button" hidden>Log out</button>
   </div>
@@ -353,6 +365,15 @@
       <button type="button" class="chip" data-filter="declined">Declined</button>
     </div>
 
+    <section id="feedbackReview" hidden>
+      <div class="toolbar">
+        <div><h2>Product feedback</h2><p style="margin:4px 0 0;color:var(--muted)">Ratings and comments submitted by users.</p></div>
+        <button class="btn ghost" type="button" id="refreshFeedbackBtn">Refresh</button>
+      </div>
+      <div id="feedbackStats" class="stats"></div>
+      <div id="feedbackRows" style="margin-top:14px"></div>
+      <p id="feedbackEmpty" hidden>No feedback yet.</p>
+    </section>
     <section id="fraudReview" hidden>
       <h2>Fraud &amp; abuse review</h2>
       <p id="fraudStatus" role="status"></p>
@@ -378,6 +399,16 @@
 <script>
 (function() {
   const isFraudPage = location.pathname === '/admin-fraud';
+  const isFeedbackPage = location.pathname === '/admin-feedback' || location.pathname === '/admin-feedback.html';
+  if (isFeedbackPage) {
+    document.body.classList.add('admin-feedback-view');
+    document.title = 'Product feedback — GoldenoAI';
+    const pageHeading = document.querySelector('#app > .hero h1');
+    const pageDescription = document.querySelector('#app > .hero p');
+    if (pageHeading) pageHeading.textContent = 'Product feedback';
+    if (pageDescription) pageDescription.textContent = 'Review ratings, response context, and suggestions from users.';
+    document.getElementById('feedbackReview').hidden = false;
+  }
   if (isFraudPage) {
     document.body.classList.add('admin-fraud-view');
     document.title = 'Fraud & abuse review — GoldenoAI';
@@ -451,7 +482,8 @@
     const { res } = await api('/api/admin/payments');
     if (res.ok) {
       showApp(true);
-      await Promise.all([loadPayments(), loadPause()]);
+      if (isFeedbackPage) await loadFeedback();
+      else await Promise.all([loadPayments(), loadPause()]);
       return true;
     }
     showApp(false);
@@ -613,6 +645,24 @@
     renderRows();
     if (isFraudPage) await loadFraudReview();
   }
+  async function loadFeedback() {
+    const { res, data } = await api('/api/admin/feedback');
+    if (!res.ok) { showApp(false); return; }
+    const rows = Array.isArray(data.feedback) ? data.feedback : [];
+    document.getElementById('feedbackStats').innerHTML = '<span class="stat">Entries <b>' + rows.length + '</b></span>';
+    const container = document.getElementById('feedbackRows');
+    container.innerHTML = rows.map(item => {
+      const kind = item.type === 'site-rating' ? 'Site rating' : item.type === 'site-comment' ? 'Site suggestion' : 'Message feedback';
+      const rating = item.type === 'site-rating' ? (String(item.rating || '') + ' / 5') : (item.rating === 'like' ? 'Liked' : item.rating === 'dislike' ? 'Disliked' : 'Feedback');
+      return '<article class="feedback-entry"><header><span>' + escapeHtml(kind) + ' · ' + escapeHtml(item.surface || 'chat') + '</span><span>' + escapeHtml(fmtDate(item.updatedAt || item.createdAt)) + '</span></header>' +
+        '<div class="feedback-rating">' + escapeHtml(rating) + '</div>' +
+        (item.comment ? '<h3>User feedback</h3><p>' + escapeHtml(item.comment) + '</p>' : '') +
+        (item.userMessage ? '<h3>User message</h3><p>' + escapeHtml(item.userMessage) + '</p>' : '') +
+        (item.excerpt ? '<h3>GoldenoAI response</h3><p>' + escapeHtml(item.excerpt) + '</p>' : '') +
+        '<h3>Account reference</h3><p>' + escapeHtml(item.ownerKey || '—') + '</p></article>';
+    }).join('');
+    document.getElementById('feedbackEmpty').hidden = rows.length > 0;
+  }
 
   document.getElementById('loginForm').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -634,7 +684,8 @@
     document.getElementById('passkey').value = '';
     document.getElementById('adminEmail').value = '';
     showApp(true);
-    await Promise.all([loadPayments(), loadPause()]);
+    if (isFeedbackPage) await loadFeedback();
+    else await Promise.all([loadPayments(), loadPause()]);
   });
 
   logoutBtn.addEventListener('click', async () => {
@@ -646,6 +697,8 @@
     loadPayments();
     loadPause();
   });
+  const refreshFeedbackBtn = document.getElementById('refreshFeedbackBtn');
+  if (refreshFeedbackBtn) refreshFeedbackBtn.addEventListener('click', loadFeedback);
 
   document.getElementById('pauseToggleBtn').addEventListener('click', async () => {
     const btn = document.getElementById('pauseToggleBtn');

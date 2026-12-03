@@ -2368,23 +2368,40 @@ function createPlansStore(dataDir, options = {}) {
         },customExpiry:{studio:studioLots.map(l=>l.expiresAt||null),media:mediaLots.map(l=>l.expiresAt||null)}};
     }
 
-    function recordMessageFeedback({ ownerKey, surface, messageId, rating, excerpt } = {}) {
+    function recordMessageFeedback({ ownerKey, surface, messageId, rating, excerpt, userMessage, comment, type } = {}) {
         const owner = String(ownerKey || '').slice(0, 160);
         const message = String(messageId || '').slice(0, 220);
-        const vote = String(rating || '').toLowerCase();
-        if (!owner || !message || !['like', 'dislike'].includes(vote)) return { ok: false, error: 'Invalid feedback.' };
+        const kind = ['message', 'site-rating', 'site-comment'].includes(String(type || 'message')) ? String(type || 'message') : 'message';
+        const vote = kind === 'site-rating' ? Number(rating) : String(rating || '').toLowerCase();
+        if (!owner || !message) return { ok: false, error: 'Invalid feedback.' };
+        if (kind === 'message' && !['like', 'dislike'].includes(vote)) return { ok: false, error: 'Choose like or dislike.' };
+        if (kind === 'site-rating' && (!Number.isInteger(vote) || vote < 1 || vote > 5)) return { ok: false, error: 'Choose a rating from 1 to 5.' };
+        const note = String(comment || '').trim().slice(0, 2000);
+        if (kind === 'site-comment' && !note) return { ok: false, error: 'Please add a short suggestion.' };
         const store = read();
         if (!Array.isArray(store.feedback)) store.feedback = [];
         const area = String(surface || 'chat').toLowerCase() === 'studio' ? 'studio' : 'chat';
-        const existing = store.feedback.find(item => item.ownerKey === owner && item.surface === area && item.messageId === message);
-        const row = existing || { id: 'fb_' + Date.now().toString(36) + '_' + crypto.randomBytes(3).toString('hex'), ownerKey: owner, surface: area, messageId: message, createdAt: new Date().toISOString() };
+        const existing = store.feedback.find(item => item.ownerKey === owner && item.surface === area && item.messageId === message && (item.type || 'message') === kind);
+        const clean = value => String(value || '').replace(/\s+/g, ' ').trim();
+        const row = existing || { id: 'fb_' + Date.now().toString(36) + '_' + crypto.randomBytes(3).toString('hex'), ownerKey: owner, surface: area, messageId: message, type: kind, createdAt: new Date().toISOString() };
+        row.type = kind;
         row.rating = vote;
-        row.excerpt = String(excerpt || '').replace(/\s+/g, ' ').trim().slice(0, 500);
+        row.excerpt = clean(excerpt).slice(0, 8000);
+        row.userMessage = clean(userMessage).slice(0, 4000);
+        row.comment = note;
         row.updatedAt = new Date().toISOString();
         if (!existing) store.feedback.unshift(row);
         if (store.feedback.length > 5000) store.feedback.length = 5000;
         save(); flushSync();
-        return { ok: true, feedback: { id: row.id, rating: row.rating, surface: row.surface, updatedAt: row.updatedAt } };
+        return { ok: true, feedback: { id: row.id, type: row.type, rating: row.rating, surface: row.surface, updatedAt: row.updatedAt } };
+    }
+    function listFeedbackAdmin(limit) {
+        const max = Math.max(1, Math.min(1000, Number(limit) || 500));
+        return (read().feedback || []).slice().sort((a, b) => Date.parse(b.updatedAt || b.createdAt || '') - Date.parse(a.updatedAt || a.createdAt || '')).slice(0, max).map(item => ({
+            id: item.id, type: item.type || 'message', rating: item.rating, surface: item.surface,
+            messageId: item.messageId, userMessage: item.userMessage || '', excerpt: item.excerpt || '',
+            comment: item.comment || '', ownerKey: item.ownerKey, createdAt: item.createdAt, updatedAt: item.updatedAt
+        }));
     }
     function getFeedbackStats(ownerKey) {
         const rows = (read().feedback || []).filter(item => item.ownerKey === ownerKey);
@@ -3296,6 +3313,7 @@ function createPlansStore(dataDir, options = {}) {
         consumeCredits,
         refundCredits,
         recordMessageFeedback,
+        listFeedbackAdmin,
         getFeedbackStats,
         getFeatureUsage,
         recordFeatureUsage,

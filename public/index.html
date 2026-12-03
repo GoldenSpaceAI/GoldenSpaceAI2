@@ -451,6 +451,22 @@
         .msg-btn.feedback-btn { font-size:15px; opacity:.72; transition:background .16s,color .16s,opacity .16s,transform .16s; }
         .msg-btn.feedback-btn:hover { opacity:1; transform:translateY(-1px); }
         .msg-btn.feedback-btn.active { color:var(--gold); background:color-mix(in srgb,var(--gold) 13%,transparent); opacity:1; }
+        .feedback-modal-backdrop { position:fixed; inset:0; z-index:10000; display:grid; place-items:center; padding:20px; background:rgba(0,0,0,.62); backdrop-filter:blur(7px); }
+        .feedback-modal-backdrop[hidden] { display:none !important; }
+        .feedback-modal { width:min(100%,480px); max-height:min(90dvh,680px); overflow:auto; border:1px solid var(--border); border-radius:20px; padding:24px; background:var(--panel,#151515); color:var(--text,#f5f5f5); box-shadow:0 24px 80px rgba(0,0,0,.35); }
+        .feedback-modal h2 { margin:0 0 8px; font-size:1.3rem; }
+        .feedback-modal p { color:var(--text-muted,#aaa); line-height:1.5; }
+        .feedback-modal textarea { width:100%; min-height:116px; resize:vertical; border:1px solid var(--border); border-radius:12px; background:var(--input-bg,#101010); color:var(--text,#fff); padding:12px; font:inherit; }
+        .feedback-modal textarea:focus { outline:2px solid color-mix(in srgb,var(--gold) 45%,transparent); }
+        .feedback-modal .feedback-context { font-size:.82rem; }
+        .feedback-modal .feedback-error { color:#e77b7b; }
+        .feedback-modal-actions { display:flex; gap:10px; justify-content:flex-end; margin-top:16px; }
+        .feedback-modal-actions button { min-height:42px; }
+        .feedback-stars { display:flex; gap:8px; margin:18px 0; }
+        .feedback-stars button { border:1px solid var(--border); border-radius:10px; background:transparent; color:var(--text,#fff); padding:8px 12px; font-size:20px; cursor:pointer; }
+        .feedback-stars button.selected { color:#b3890d; background:rgba(212,175,55,.16); border-color:var(--gold); }
+        @media(max-width:560px) { .feedback-modal-backdrop { padding:12px; align-items:end; } .feedback-modal { padding:20px; border-radius:20px 20px 14px 14px; max-height:88dvh; } .feedback-modal-actions { display:grid; grid-template-columns:1fr 1fr; } }
+
         .msg-btn.active-speaking { color: var(--gold); }
         .msg-btn.stop-btn { display: none; }
         .msg-btn.stop-btn.show { display: inline-flex; align-items: center; justify-content: center; }
@@ -8352,6 +8368,7 @@ body:has(#plusMenu.show) #jumpLatestBtn {display:none!important}
             scrollToBottom();
             setSending(false);
             markLastAiActions();
+            maybeShowMilestoneFeedback();
             loadPlanStatus();
             if (liveModeActive && liveSending) {
                 liveSending = false;
@@ -9142,38 +9159,138 @@ body:has(#plusMenu.show) #jumpLatestBtn {display:none!important}
             if (card) card.outerHTML = renderQuizHtml(msg.quiz, messageIndex);
         };
 
-        async function submitMessageFeedback(button, rating, index) {
+        let pendingFeedback = null;
+        function openFeedbackModal(options) {
+            pendingFeedback = options || {};
+            const modal = document.getElementById('feedbackModal');
+            const title = document.getElementById('feedbackTitle');
+            const prompt = document.getElementById('feedbackPrompt');
+            const context = document.getElementById('feedbackContext');
+            const field = document.getElementById('feedbackComment');
+            const stars = document.getElementById('feedbackStars');
+            const submit = document.getElementById('feedbackSubmit');
+            const isRating = pendingFeedback.type === 'site-rating';
+            const isMessage = pendingFeedback.type === 'message';
+            title.textContent = isRating ? 'Rate GoldenoAI' : (isMessage && pendingFeedback.rating === 'like' ? 'What worked well?' : (isMessage ? 'How could this response be better?' : 'How can GoldenoAI be better?'));
+            prompt.textContent = isRating ? 'How has your experience been so far?' : (isMessage && pendingFeedback.rating === 'like' ? 'Tell us what you liked about this answer.' : 'Your feedback helps us improve the experience.');
+            context.hidden = !isMessage;
+            field.hidden = isRating;
+            field.value = '';
+            field.placeholder = isMessage ? 'Share an optional note…' : 'Share one idea…';
+            stars.hidden = !isRating;
+            submit.textContent = isRating ? 'Send rating' : 'Send feedback';
+            document.getElementById('feedbackError').hidden = true;
+            if (isRating) {
+                pendingFeedback.rating = 0;
+                stars.querySelectorAll('button').forEach(btn => btn.classList.remove('selected'));
+            }
+            modal.hidden = false;
+            document.body.classList.add('feedback-open');
+            if (isRating) stars.querySelector('button')?.focus();
+            else if (!isMessage) field.focus();
+        }
+        function closeFeedbackModal() {
+            document.getElementById('feedbackModal').hidden = true;
+            document.body.classList.remove('feedback-open');
+            pendingFeedback = null;
+        }
+        function submitMessageFeedback(button, rating, index) {
             const chat = currentChatId && chats[currentChatId];
-            const msg = chat && Array.isArray(chat.messages) ? chat.messages[index] : null;
+            const messages = chat && Array.isArray(chat.messages) ? chat.messages : [];
+            const msg = messages[index];
             if (!msg || msg.role !== 'ai') return;
-            const prior = msg.feedback || '';
-            button.disabled = true;
+            let userMessage = '';
+            for (let i = index - 1; i >= 0; i--) {
+                if (messages[i] && messages[i].role === 'user') { userMessage = String(messages[i].content || ''); break; }
+            }
+            openFeedbackModal({
+                type: 'message', surface: 'chat', rating, index, msg, button,
+                messageId: (currentChatId || 'chat') + ':' + index + ':' + String(msg.timestamp || ''),
+                excerpt: String(msg.content || '').slice(0, 8000), userMessage: userMessage.slice(0, 4000)
+            });
+        }
+        async function sendFeedbackForm() {
+            if (!pendingFeedback) return;
+            const dataToSend = Object.assign({}, pendingFeedback);
+            const commentField = document.getElementById('feedbackComment');
+            const comment = String(commentField.value || '').trim();
+            const errorEl = document.getElementById('feedbackError');
+            if (dataToSend.type === 'site-comment' && !comment) {
+                errorEl.textContent = 'Add a short suggestion before sending.';
+                errorEl.hidden = false;
+                commentField.focus();
+                return;
+            }
+            if (dataToSend.type === 'site-rating' && !dataToSend.rating) {
+                errorEl.textContent = 'Choose a rating first.';
+                errorEl.hidden = false;
+                return;
+            }
+            const submit = document.getElementById('feedbackSubmit');
+            const cancel = document.getElementById('feedbackCancel');
+            submit.disabled = true; cancel.disabled = true; errorEl.hidden = true;
             try {
                 const response = await fetch('/api/feedback', {
-                    method: 'POST',
-                    credentials: 'same-origin',
+                    method: 'POST', credentials: 'same-origin',
                     headers: { 'Content-Type': 'application/json', 'X-Client-Id': ensureClientId() },
                     body: JSON.stringify({
-                        surface: 'chat',
-                        messageId: (currentChatId || 'chat') + ':' + index + ':' + String(msg.timestamp || ''),
-                        rating,
-                        excerpt: String(msg.content || '').slice(0, 500)
+                        type: dataToSend.type, surface: dataToSend.surface || 'chat', messageId: dataToSend.messageId,
+                        rating: dataToSend.rating, excerpt: dataToSend.excerpt, userMessage: dataToSend.userMessage, comment
                     })
                 });
-                const data = await response.json().catch(() => ({}));
-                if (!response.ok || !data.ok) throw new Error(data.error || 'Feedback could not be saved.');
-                msg.feedback = rating;
-                saveChats();
-                const actions = button.closest('.message-actions');
-                if (actions) actions.querySelectorAll('.feedback-btn').forEach(item => item.classList.toggle('active', item.dataset.rating === rating));
-                button.title = rating === 'like' ? 'Liked' : 'Disliked';
+                const result = await response.json().catch(() => ({}));
+                if (!response.ok || !result.ok) throw new Error(result.error || 'Feedback could not be saved. Try again.');
+                if (dataToSend.msg) {
+                    dataToSend.msg.feedback = dataToSend.rating;
+                    saveChats();
+                    const actions = dataToSend.button && dataToSend.button.closest('.message-actions');
+                    if (actions) actions.querySelectorAll('.feedback-btn').forEach(item => item.classList.toggle('active', item.dataset.rating === dataToSend.rating));
+                }
+                closeFeedbackModal();
+                showToast(dataToSend.type === 'site-rating' ? 'Thanks for rating GoldenoAI' : 'Thanks for your feedback', 'ok', 2200);
             } catch (error) {
-                msg.feedback = prior;
-                alert(error.message || 'Feedback could not be saved.');
+                errorEl.textContent = error.message || 'Feedback could not be saved. Try again.';
+                errorEl.hidden = false;
             } finally {
-                button.disabled = false;
+                submit.disabled = false; cancel.disabled = false;
             }
         }
+        function totalUserMessagesSent() {
+            return Object.values(chats || {}).reduce((total, chat) => total + (Array.isArray(chat && chat.messages) ? chat.messages.filter(item => item && item.role === 'user').length : 0), 0);
+        }
+        function maybeShowMilestoneFeedback() {
+            try {
+                const count = totalUserMessagesSent();
+                const shown20 = localStorage.getItem('goldenoai-feedback-milestone-20');
+                const shown50 = localStorage.getItem('goldenoai-feedback-milestone-50');
+                if (count >= 50 && !shown50) {
+                    localStorage.setItem('goldenoai-feedback-milestone-50', '1');
+                    if (!shown20) localStorage.setItem('goldenoai-feedback-milestone-20', '1');
+                    openFeedbackModal({ type: 'site-comment', surface: 'chat', messageId: 'site-improvement:50' });
+                } else if (count >= 20 && !shown20) {
+                    localStorage.setItem('goldenoai-feedback-milestone-20', '1');
+                    openFeedbackModal({ type: 'site-rating', surface: 'chat', messageId: 'site-rating:20' });
+                }
+            } catch (_) {}
+        }
+
+        document.getElementById('feedbackForm').addEventListener('submit', function(event) {
+            event.preventDefault();
+            sendFeedbackForm();
+        });
+        document.getElementById('feedbackCancel').addEventListener('click', closeFeedbackModal);
+        document.getElementById('feedbackModal').addEventListener('click', function(event) {
+            if (event.target === event.currentTarget) closeFeedbackModal();
+        });
+        document.getElementById('feedbackStars').addEventListener('click', function(event) {
+            const button = event.target.closest('button[data-value]');
+            if (!button || !pendingFeedback) return;
+            pendingFeedback.rating = Number(button.dataset.value);
+            this.querySelectorAll('button[data-value]').forEach(item => item.classList.toggle('selected', item === button));
+        });
+        document.addEventListener('keydown', function(event) {
+            if (event.key === 'Escape' && !document.getElementById('feedbackModal').hidden) closeFeedbackModal();
+        });
 
         function renderMessage(msg, index, returnEl) {
             const container = document.getElementById('messagesContainer');
@@ -11398,6 +11515,26 @@ body:has(#plusMenu.show) #jumpLatestBtn {display:none!important}
             refreshNotifications();
             refreshPushStatus();
         setInterval(refreshNotifications, 60000);
+<div id="feedbackModal" class="feedback-modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="feedbackTitle">
+  <form id="feedbackForm" class="feedback-modal">
+    <h2 id="feedbackTitle">Share feedback</h2>
+    <p id="feedbackPrompt"></p>
+    <div id="feedbackStars" class="feedback-stars" hidden aria-label="Rate from one to five">
+      <button type="button" data-value="1" aria-label="1 out of 5">★</button>
+      <button type="button" data-value="2" aria-label="2 out of 5">★</button>
+      <button type="button" data-value="3" aria-label="3 out of 5">★</button>
+      <button type="button" data-value="4" aria-label="4 out of 5">★</button>
+      <button type="button" data-value="5" aria-label="5 out of 5">★</button>
+    </div>
+    <p id="feedbackContext" class="feedback-context" hidden>The related prompt and AI reply are shared with the GoldenoAI team to help us understand your feedback.</p>
+    <textarea id="feedbackComment" maxlength="2000" placeholder="Share a note (optional)"></textarea>
+    <p id="feedbackError" class="feedback-error" role="alert" hidden></p>
+    <div class="feedback-modal-actions">
+      <button id="feedbackCancel" class="btn ghost" type="button">Not now</button>
+      <button id="feedbackSubmit" class="btn primary" type="submit">Send feedback</button>
+    </div>
+  </form>
+</div>
 </script>
 </body>
 

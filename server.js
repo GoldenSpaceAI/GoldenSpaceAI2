@@ -192,6 +192,7 @@ const PAUSE_ASSET_EXEMPT = new Set([
 function isPauseExemptPath(pathname) {
     const p = String(pathname || '');
     if (p === '/admin-page' || p === '/admin-page.html') return true;
+    if (p === '/admin-feedback' || p === '/admin-feedback.html') return true;
     if (p === '/admin-whatsapp' || p === '/admin-whatsapp.html') return true;
     if (p === '/admin-users' || p === '/admin-users.html') return true;
     if (p === '/admin-income' || p === '/admin-income.html') return true;
@@ -210,7 +211,7 @@ function wantsHtmlPage(req) {
     // Pretty routes that map to HTML pages
     const pretty = [
         '/login', '/upgrade', '/my-plan', '/terms', '/privacy', '/refund',
-        '/install', '/app-install'
+        '/install', '/app-install', '/admin-feedback'
     ];
     return pretty.includes(p);
 }
@@ -3566,7 +3567,10 @@ app.post('/api/feedback', (req, res) => {
         surface: req.body && req.body.surface,
         messageId: req.body && req.body.messageId,
         rating: req.body && req.body.rating,
-        excerpt: req.body && req.body.excerpt
+        type: req.body && req.body.type,
+        excerpt: req.body && req.body.excerpt,
+        userMessage: req.body && req.body.userMessage,
+        comment: req.body && req.body.comment
     });
     if (!result.ok) return res.status(400).json(result);
     return sendFreshJson(res, result);
@@ -4166,6 +4170,11 @@ app.get('/api/admin/income', async (req, res) => {
     }
 });
 
+app.get('/api/admin/feedback', (req, res) => {
+    if (!requireAdmin(req, res)) return;
+    res.json({ feedback: plansStore.listFeedbackAdmin(500) });
+});
+
 app.get('/api/admin/payments', async (req, res) => {
     if (!requireAdmin(req, res)) return;
     const payments = plansStore.listPaymentsAdmin();
@@ -4423,6 +4432,10 @@ app.get('/admin-page', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'admin-page.html'));
 });
 app.get('/admin-page.html', (req, res) => {
+    res.sendFile(path.join(__dirname, 'public', 'admin-page.html'));
+});
+app.get(['/admin-feedback', '/admin-feedback.html'], (req, res) => {
+    res.set('Cache-Control', 'no-store');
     res.sendFile(path.join(__dirname, 'public', 'admin-page.html'));
 });
 

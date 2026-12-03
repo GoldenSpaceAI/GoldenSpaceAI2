@@ -3747,6 +3747,9 @@ app.post('/api/upgrade/request', async (req, res) => {
     if (!body.acceptedPolicies) {
         return res.status(400).json({ ok: false, error: 'You must accept Terms, Privacy, and Refund policies.' });
     }
+    if (body.ageConsent !== true) {
+        return res.status(400).json({ ok: false, error: 'Confirm you are 18+ or have permission from a parent or guardian.' });
+    }
     const email = normalizeNotifyEmail(sessionUser.email);
     if (!email) {
         return res.status(400).json({
@@ -3768,7 +3771,9 @@ app.post('/api/upgrade/request', async (req, res) => {
         email,
         userId: sessionUser.id,
         ip,
-        currentPlan
+        currentPlan,
+        customPlan: body.plan === 'custom' ? body.customPlan : null,
+        ageConsent: body.ageConsent === true
     });
     if (!result.ok) {
         return res.status(400).json(result);

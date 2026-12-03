@@ -4871,6 +4871,18 @@ body:has(#plusMenu.show) #jumpLatestBtn {display:none!important}
                             <button type="button" class="settings-theme-btn" id="settingsAutoReadBtn" onclick="toggleAutoRead()" aria-pressed="false">Off</button>
                         </div>
                     </div>
+                    <div class="settings-card" aria-label="AI response style">
+                        <h3>AI response style</h3>
+                        <p class="settings-instr-hint">Choose how GoldenoAI writes its replies. This applies to chats on this device.</p>
+                        <label class="settings-instr-label" for="responseStyle">Writing style</label>
+                        <select class="settings-select" id="responseStyle" aria-label="AI response style">
+                            <option value="goldeno">Goldeno · warm, clear, and thoughtful</option>
+                            <option value="concise">Concise · brief and direct</option>
+                            <option value="tutor">Tutor · explain step by step</option>
+                            <option value="professional">Professional · polished and formal</option>
+                            <option value="creative">Creative · vivid and expressive</option>
+                        </select>
+                    </div>
                     <div class="settings-card" aria-label="Custom instructions">
                         <h3>Custom instructions</h3>
                         <label class="settings-instr-label" for="customInstructions">Global instructions</label>
@@ -5079,6 +5091,7 @@ body:has(#plusMenu.show) #jumpLatestBtn {display:none!important}
         let micPermissionGranted = false;
         let webSearchEnabled = false;
         let globalInstructions = '';
+        let responseStyle = 'goldeno';
         let isSending = false;
         let streamAbort = null;
         let clientId = null;
@@ -6333,7 +6346,26 @@ body:has(#plusMenu.show) #jumpLatestBtn {display:none!important}
             clearGuestChatSession();
         }
 
+        const RESPONSE_STYLE_GUIDANCE = {
+            goldeno: 'Use the Goldeno voice: sound like a thoughtful, attentive person. Lead with the useful answer, explain ideas in clear everyday language, and add a concrete example when it helps. Match the user’s tone without copying mistakes. Be encouraging without empty praise. Avoid canned openings, repetitive summaries, and unnecessary headings. Be accurate and say plainly when uncertain.',
+            concise: 'Use a concise style. Give the direct answer in a few clear sentences. Include steps or examples only when they help answer the request.',
+            tutor: 'Use a patient tutor style. Start from what the learner knows, explain one step at a time, show a worked example when useful, and invite them to try the next step when appropriate.',
+            professional: 'Use a polished professional style. Be precise, organized, courteous, and practical. Use headings for longer answers and define specialized terms briefly.',
+            creative: 'Use a lively, imaginative style with vivid but clear language. Keep facts accurate and make the writing easy to follow.'
+        };
+        function loadResponseStyle() {
+            try { responseStyle = localStorage.getItem('goldenspaceai2_response_style') || 'goldeno'; } catch(e) { responseStyle = 'goldeno'; }
+            if (!RESPONSE_STYLE_GUIDANCE[responseStyle]) responseStyle = 'goldeno';
+            const select = document.getElementById('responseStyle');
+            if (select) select.value = responseStyle;
+        }
+        function saveResponseStyle() {
+            const select = document.getElementById('responseStyle');
+            responseStyle = select && RESPONSE_STYLE_GUIDANCE[select.value] ? select.value : 'goldeno';
+            try { localStorage.setItem('goldenspaceai2_response_style', responseStyle); } catch(e) {}
+        }
         function loadGlobalInstructions() {
+            loadResponseStyle();
             try { globalInstructions = localStorage.getItem('goldenspaceai2_instructions') || ''; }
             catch(e) { globalInstructions = ''; }
             if (!globalInstructions) {
@@ -6387,6 +6419,7 @@ body:has(#plusMenu.show) #jumpLatestBtn {display:none!important}
         }
 
         function saveInstructionsEdit() {
+            saveResponseStyle();
             saveGlobalInstructions();
             saveChatSystemPrompt();
             snapshotInstructionsDraft();
@@ -6401,7 +6434,7 @@ body:has(#plusMenu.show) #jumpLatestBtn {display:none!important}
                     }
                 }, 1200);
             }
-            showToast('Instructions saved', 'ok', 1600);
+            showToast('Writing style and instructions saved', 'ok', 1600);
         }
 
         function cancelInstructionsEdit() {
@@ -7490,7 +7523,7 @@ body:has(#plusMenu.show) #jumpLatestBtn {display:none!important}
             if (streamAbort) { try { streamAbort.abort(); } catch (e) {} }
         }
         function combinedInstructions() {
-            let s = 'RESPONSE STYLE: Give short replies in plain paragraphs. Use headings or lists when the answer has distinct sections or steps. Keep inline dashes in prose and write real lists on separate lines. In tutoring, acknowledge the attempt, show any exact correction, and give one specific next action. Refer back to earlier instructions instead of repeating the whole exercise unless asked. Keep emphasis on complete phrases and use standard Markdown.';
+            let s = 'RESPONSE STYLE: ' + (RESPONSE_STYLE_GUIDANCE[responseStyle] || RESPONSE_STYLE_GUIDANCE.goldeno);
             if (globalInstructions) s += '\n\n' + globalInstructions;
             const chat = currentChatId ? chats[currentChatId] : null;
             if (chat && chat.systemPrompt) s = (s ? s + '\n\n' : '') + chat.systemPrompt;

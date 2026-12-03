@@ -1,11 +1,11 @@
-const CACHE = 'goldenspaceai2-v71';
+const CACHE = 'goldenspaceai2-v72';
 const OFFLINE = '/offline.html';
 
 self.addEventListener('install', function(event) {
   self.skipWaiting();
   event.waitUntil(
     caches.open(CACHE).then(function(cache) {
-      return cache.add(OFFLINE);
+      return cache.add(new Request(OFFLINE, { cache: 'reload' }));
     })
   );
 });
@@ -14,7 +14,7 @@ self.addEventListener('activate', function(event) {
   event.waitUntil(
     caches.keys().then(function(keys) {
       return Promise.all(keys.map(function(key) {
-        if (key !== CACHE) return caches.delete(key);
+        if (key.startsWith('goldenspaceai2-') && key !== CACHE) return caches.delete(key);
       }));
     }).then(function() {
       return self.clients.claim();
@@ -24,12 +24,17 @@ self.addEventListener('activate', function(event) {
 
 self.addEventListener('fetch', function(event) {
   if (event.request.method !== 'GET') return;
+  if (new URL(event.request.url).origin !== self.location.origin) return;
   if (event.request.mode === 'navigate') {
     event.respondWith(
-      fetch(event.request).catch(function() {
+      fetch(event.request, { cache: 'reload' }).catch(function() {
         return caches.match(OFFLINE);
       })
     );
+    return;
+  }
+  if (['script', 'style', 'manifest', 'worker'].includes(event.request.destination)) {
+    event.respondWith(fetch(event.request, { cache: 'no-cache' }));
   }
 });
 

@@ -147,6 +147,17 @@ app.use((req, res, next) => {
     });
 });
 
+const growth = { homeViews: 0, studyViews: 0, upgradeViews: 0, logins: 0, successfulReplies: 0, approvedPayments: 0 };
+const growthStartedAt = new Date().toISOString();
+app.use((req, res, next) => {
+    if (req.method === 'GET') {
+        const page = { '/': 'homeViews', '/index.html': 'homeViews', '/study.html': 'studyViews', '/upgrade': 'upgradeViews', '/upgrade.html': 'upgradeViews' }[req.path];
+        if (page) res.once('finish', () => {
+            if (res.statusCode === 200 || res.statusCode === 304) growth[page]++;
+        });
+    }
+    next();
+});
 app.use(express.static(path.join(__dirname, 'public')));
 
 // ==================== DIY RATE LIMIT (/api/chat*) ====================
@@ -1458,6 +1469,7 @@ app.post('/api/chat', async (req, res) => {
             console.log(`Spend: ${spend.costUsd.toFixed(6)} provider=${spend.provider} model=${spend.model} tokens=${spend.promptTokens}+${spend.completionTokens}${recorded && recorded.demoted ? ' (demoted→free)' : ''}`);
         }
         keepUsage = true;
+        if (!isAutoTitleRequest(req.body)) growth.successfulReplies++;
         if (pack) afterChatPackMaintenance(pack, req.body);
         const chatPayload = {
             reply,
@@ -1649,6 +1661,7 @@ app.post('/api/chat/stream', async (req, res) => {
                         console.log(`Spend: ${spend.costUsd.toFixed(6)} provider=${spend.provider} model=${spend.model} tokens=${spend.promptTokens}+${spend.completionTokens}${recorded && recorded.demoted ? ' (demoted→free)' : ''}`);
                     }
                     keepUsage = true;
+                    if (!isAutoTitleRequest(req.body)) growth.successfulReplies++;
                 }
                 afterChatPackMaintenance(pack, req.body);
                 sendSse({
@@ -1879,6 +1892,7 @@ app.post('/api/chat/stream', async (req, res) => {
                 } else {
                     commitStreamSpend(config.model, streamUsage, cleaned);
                     keepUsage = true;
+                    if (!isAutoTitleRequest(req.body)) growth.successfulReplies++;
                 }
                 // Always send soft-cleaned full so clients prefer it over raw stream text.
                 sendSse({ done: true, model: safeMode, provider, full: cleaned, contextPack: contextPackPayload() });
@@ -1898,6 +1912,7 @@ app.post('/api/chat/stream', async (req, res) => {
                         if (String(cleanedAbort).trim()) {
                             commitStreamSpend(config.model, recovered.usage, cleanedAbort);
                             keepUsage = true;
+                            if (!isAutoTitleRequest(req.body)) growth.successfulReplies++;
                         }
                         sendSse({ done: true, model: safeMode, provider, full: cleanedAbort, contextPack: contextPackPayload() });
                         return res.end();
@@ -1924,6 +1939,7 @@ app.post('/api/chat/stream', async (req, res) => {
                         if (String(cleanedRescue).trim()) {
                             commitStreamSpend(config.model, rescued.usage, cleanedRescue);
                             keepUsage = true;
+                            if (!isAutoTitleRequest(req.body)) growth.successfulReplies++;
                         }
                         sendSse({ done: true, model: safeMode, provider, full: cleanedRescue, contextPack: contextPackPayload() });
                         return res.end();
@@ -2456,6 +2472,7 @@ app.post('/api/auth/otp/verify', async (req, res) => {
             const disabled = result.status && !result.status.emailOtp;
             return res.status(disabled ? 503 : 400).json(result);
         }
+        growth.logins++;
         res.json(result);
     } catch (e) {
         console.error('otp verify:', e.message);
@@ -2494,6 +2511,7 @@ app.get('/api/auth/google/callback', async (req, res) => {
         if (!result.ok) {
             return res.redirect('/?auth=google_error&msg=' + encodeURIComponent(result.error || 'Google login failed'));
         }
+        growth.logins++;
         return res.redirect('/?auth=ok');
     } catch (e) {
         console.error('google callback:', e.message);
@@ -2769,6 +2787,7 @@ app.post('/api/admin/payments/:id/approve', async (req, res) => {
         console.error('plans flush after approve:', e.message);
     }
     if (!result.already && result.payment) {
+        growth.approvedPayments++;
         sendPlanApprovedEmail(result.payment).catch((e) =>
             console.error('plan approved email:', e.message)
         );
@@ -2809,6 +2828,12 @@ app.post('/api/admin/pause', async (req, res) => {
         console.error('plans flush after pause toggle:', e.message);
     }
     res.json({ ok: true, ...state });
+});
+
+app.get('/api/admin/growth', (req, res) => {
+    if (!requireAdmin(req, res)) return;
+    res.set('Cache-Control', 'no-store');
+    res.json({ startedAt: growthStartedAt, ...growth });
 });
 
 app.get('/api/admin/users', async (req, res) => {

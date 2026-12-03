@@ -4145,7 +4145,30 @@
         }
 
     </style>
-</head>
+<style>
+#sketchPanel{width:min(720px,calc(100% - 24px));max-height:92dvh;padding:16px;border:1px solid var(--border);border-radius:18px;background:var(--bg);color:var(--text);overflow:auto}
+#sketchPanel::backdrop{background:#0009}
+#sketchPanel header,#sketchPanel footer{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+#sketchPanel h2{margin:0;font-size:1.15rem}
+#sketchPanel canvas{display:block;width:100%;height:auto;max-height:62dvh;background:white;border-radius:8px;margin:12px 0;touch-action:none}
+#sketchPanel button{min-height:44px;padding:6px 14px;border-radius:9px;border:1px solid var(--border);background:var(--bg);color:inherit;cursor:pointer}
+#sketchPanel button[type=submit]{background:#f4d478;color:#191509}
+#sketchPanel button:disabled{opacity:.45}
+#sketchTool{width:100%;text-align:left;color:inherit;background:none;border:0;font:inherit}
+@media (max-width:760px), (pointer:coarse) and (max-width:950px){
+  .top-bar{padding-inline:8px;gap:6px}
+  .top-bar-actions{gap:4px}
+  .top-bar-actions .icon-btn,.hamburger,.input-btn,.send-btn{min-height:44px;min-width:44px}
+  .top-bar-sub,.mic-dictate-label{display:none}
+  .messages-container{padding-inline:12px}
+  .composer-shell{padding-inline:8px}
+  .message-input{font-size:16px}
+  .empty-logo{width:66px;height:auto}
+  .empty-state .empty-title{font-size:1.45rem}
+  .empty-chips{max-height:116px;overflow:auto}
+  #sketchPanel{margin:auto auto 0;width:100%;max-width:none;border-radius:18px 18px 0 0;padding-bottom:max(16px,env(safe-area-inset-bottom))}
+}
+</style></head>
 <body>
     <div class="app-container">
         <div class="top-bar">
@@ -4282,6 +4305,7 @@
                             
                             <button class="input-btn" id="plusBtn" onclick="togglePlusMenu()" aria-label="Attach" title="Attach"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
                             <div class="plus-menu" id="plusMenu">
+                                <button class="plus-menu-item" id="sketchTool" type="button">Sketch</button>
                                 <div class="plus-menu-item" onclick="openPhotos()">Photos</div>
                                 <div class="plus-menu-item" onclick="openCamera()">Camera</div>
                                 <div class="plus-menu-item" onclick="openFileAttach()">File (Word / PPT / PDF / txt)</div>
@@ -5715,7 +5739,8 @@
             return '<div class="empty-state">' +
                 '<img class="empty-logo" src="/logo.png?v=20261003" width="200" height="240" alt="" />' +
                 '<div class="empty-title">How can I help?</div>' +
-                '<div class="empty-value">Research, code, writing, and analysis — pick a mode, then ask.</div>' +
+                '<div class="empty-value">Ask a question, work through a problem, or turn your notes into practice.</div>' +
+                '<p><a class="empty-start" href="/study.html">Try the Study demo</a></p>' +
                 '<div class="empty-chips" role="list">' + chips + '</div>' +
                 '<button type="button" class="empty-start" onclick="focusComposerFromEmpty()">Or type your own message</button>' +
                 '<div class="empty-meta"><span>Fast</span><span class="empty-dot" aria-hidden="true">·</span><span>Thinking</span><span class="empty-dot" aria-hidden="true">·</span><span>Expert</span></div>' +
@@ -8817,6 +8842,82 @@
 
         init();
     </script>
+<dialog id="sketchPanel" aria-labelledby="sketchTitle">
+<form method="dialog">
+<header><h2 id="sketchTitle">Sketch or write an equation</h2><button value="close" formnovalidate>Close</button></header>
+<canvas width="960" height="660" aria-label="Drawing canvas"></canvas>
+<footer><button type="button" id="undoSketch" disabled>Undo</button><button type="button" id="clearSketch" disabled>Clear</button><button type="button" id="sendSketch" disabled>Send to chat</button></footer>
+</form></dialog>
+<script>
+(() => {
+    const panel = document.querySelector('#sketchPanel');
+    const canvas = panel.querySelector('canvas');
+    const context = canvas.getContext('2d');
+    const undo = document.querySelector('#undoSketch');
+    const clear = document.querySelector('#clearSketch');
+    const send = document.querySelector('#sendSketch');
+    const strokes = [];
+    let pointer = null;
+
+    function point(event) {
+        const rect = canvas.getBoundingClientRect();
+        return [(event.clientX - rect.left) * canvas.width / rect.width,
+            (event.clientY - rect.top) * canvas.height / rect.height];
+    }
+    function draw() {
+        context.fillStyle = '#fff';
+        context.fillRect(0, 0, canvas.width, canvas.height);
+        context.strokeStyle = context.fillStyle = '#171717';
+        context.lineWidth = 5;
+        context.lineCap = context.lineJoin = 'round';
+        for (const stroke of strokes) {
+            const [first, ...rest] = stroke;
+            context.beginPath();
+            if (!rest.length) {
+                context.arc(...first, 2.5, 0, Math.PI * 2);
+                context.fill();
+                continue;
+            }
+            context.moveTo(...first);
+            for (const position of rest) context.lineTo(...position);
+            context.stroke();
+        }
+        undo.disabled = clear.disabled = send.disabled = !strokes.length;
+    }
+    document.querySelector('#sketchTool').onclick = () => {
+        togglePlusMenu();
+        panel.showModal();
+        draw();
+    };
+    canvas.onpointerdown = event => {
+        if (pointer !== null || event.button !== 0) return;
+        pointer = event.pointerId;
+        canvas.setPointerCapture(pointer);
+        strokes.push([point(event)]);
+        draw();
+    };
+    canvas.onpointermove = event => {
+        if (pointer !== event.pointerId) return;
+        strokes.at(-1).push(point(event));
+        draw();
+    };
+    canvas.onlostpointercapture = () => { pointer = null; };
+    undo.onclick = () => { if (pointer === null) { strokes.pop(); draw(); } };
+    clear.onclick = () => { if (pointer === null) { strokes.length = 0; draw(); } };
+    send.onclick = () => {
+        if (isSending) {
+            showToast('Wait for the current reply before sending your sketch.', 'err');
+            return;
+        }
+        if (!strokes.length || pointer !== null) return;
+        const input = document.querySelector('#messageInput');
+        setAttachedImage(canvas.toDataURL('image/png'));
+        if (!input.value.trim()) input.value = 'Help me with this sketch or handwritten equation.';
+        panel.close();
+        sendMessage();
+    };
+})();
+</script>
 </body>
 
 </html>

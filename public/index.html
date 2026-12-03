@@ -5164,6 +5164,26 @@ body:has(#plusMenu.show) #jumpLatestBtn {display:none!important}
         </footer>
     </div>
 </dialog>
+<div id="feedbackModal" class="feedback-modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="feedbackTitle">
+  <form id="feedbackForm" class="feedback-modal">
+    <h2 id="feedbackTitle">Share feedback</h2>
+    <p id="feedbackPrompt"></p>
+    <div id="feedbackStars" class="feedback-stars" hidden aria-label="Rate from one to five">
+      <button type="button" data-value="1" aria-label="1 out of 5">★</button>
+      <button type="button" data-value="2" aria-label="2 out of 5">★</button>
+      <button type="button" data-value="3" aria-label="3 out of 5">★</button>
+      <button type="button" data-value="4" aria-label="4 out of 5">★</button>
+      <button type="button" data-value="5" aria-label="5 out of 5">★</button>
+    </div>
+    <p id="feedbackContext" class="feedback-context" hidden>The related prompt and AI reply are shared with the GoldenoAI team to help us understand your feedback.</p>
+    <textarea id="feedbackComment" maxlength="2000" placeholder="Share a note (optional)"></textarea>
+    <p id="feedbackError" class="feedback-error" role="alert" hidden></p>
+    <div class="feedback-modal-actions">
+      <button id="feedbackCancel" class="btn ghost" type="button">Not now</button>
+      <button id="feedbackSubmit" class="btn primary" type="submit">Send feedback</button>
+    </div>
+  </form>
+</div>
 <script>
         const API_URL = '/api/chat';
         const STREAM_URL = '/api/chat/stream';
@@ -11582,26 +11602,6 @@ body:has(#plusMenu.show) #jumpLatestBtn {display:none!important}
             refreshPushStatus();
         setInterval(refreshNotifications, 60000);
 </script>
-<div id="feedbackModal" class="feedback-modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="feedbackTitle">
-  <form id="feedbackForm" class="feedback-modal">
-    <h2 id="feedbackTitle">Share feedback</h2>
-    <p id="feedbackPrompt"></p>
-    <div id="feedbackStars" class="feedback-stars" hidden aria-label="Rate from one to five">
-      <button type="button" data-value="1" aria-label="1 out of 5">★</button>
-      <button type="button" data-value="2" aria-label="2 out of 5">★</button>
-      <button type="button" data-value="3" aria-label="3 out of 5">★</button>
-      <button type="button" data-value="4" aria-label="4 out of 5">★</button>
-      <button type="button" data-value="5" aria-label="5 out of 5">★</button>
-    </div>
-    <p id="feedbackContext" class="feedback-context" hidden>The related prompt and AI reply are shared with the GoldenoAI team to help us understand your feedback.</p>
-    <textarea id="feedbackComment" maxlength="2000" placeholder="Share a note (optional)"></textarea>
-    <p id="feedbackError" class="feedback-error" role="alert" hidden></p>
-    <div class="feedback-modal-actions">
-      <button id="feedbackCancel" class="btn ghost" type="button">Not now</button>
-      <button id="feedbackSubmit" class="btn primary" type="submit">Send feedback</button>
-    </div>
-  </form>
-</div>
 </body>
 
 </html>

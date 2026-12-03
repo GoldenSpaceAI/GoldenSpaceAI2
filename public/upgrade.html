@@ -579,17 +579,16 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
         <h4>1. Models and usage</h4>
         <p class="custom-step-help">Includes a $1 base fee plus $1 of Fast model usage for 30 days.</p>
         <div class="custom-grid">
-          <div class="custom-choice"><label><input type="checkbox" id="customThinking"><span>Thinking</span></label><small>$1.50 access + $1 AI usage budget</small></div>
-          <div class="custom-choice"><label><input type="checkbox" id="customExpert4"><span>Expert 4</span></label><small>$3.50 access + $2.50 AI usage budget</small></div>
-          <div class="custom-choice"><label><input type="checkbox" id="customExpert16"><span>Expert 16</span></label><small>$7 access + $5 AI usage budget</small></div>
-          <div class="custom-choice"><label><input type="checkbox" id="customAllModels"><span>Select all models</span></label><small>$12 model access bundle; usage budgets are added separately</small></div>
+          <div class="custom-choice"><label><input type="checkbox" id="customThinking"><span>Thinking</span></label><small>$2.50</small></div>
+          <div class="custom-choice"><label><input type="checkbox" id="customExpert4"><span>Expert 4</span></label><small>$6.00</small></div>
+          <div class="custom-choice"><label><input type="checkbox" id="customExpert16"><span>Expert 16</span></label><small>$12.00</small></div>
+          <div class="custom-choice"><label><input type="checkbox" id="customAllModels"><span>Select all models</span></label><small>$20.50 for all three models</small></div>
           <div class="custom-field custom-field-wide">
-            <label for="customExtraModel">Extra usage packs</label>
+            <label for="customExtraCount">Extra chat usage packs</label>
             <div class="custom-extra-fields">
-              <select id="customExtraModel" aria-label="Choose model for extra usage"><option value="">Choose a model</option></select>
-              <input type="number" id="customExtraCount" min="0" max="19" step="1" value="0" aria-label="Number of extra usage packs">
+              <input type="number" id="customExtraCount" min="0" max="19" step="1" value="0" aria-label="Number of extra shared chat usage packs">
             </div>
-            <small>Each $5 pack adds $4 to the selected model’s 30-day usage budget.</small>
+            <small>Each $5 pack adds $4 of chat usage shared across every AI model in your plan.</small>
           </div>
         </div>
         <p class="err" id="customStepError1" role="alert" hidden></p>
@@ -960,7 +959,7 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
       expert16: all || document.getElementById('customExpert16').checked
     };
     const extraCount = Math.max(0, Math.min(19, parseInt(document.getElementById('customExtraCount').value, 10) || 0));
-    const extraModel = document.getElementById('customExtraModel').value;
+    const extraModel = 'shared';
     const studio = Math.round(Math.max(0, Number(document.getElementById('customStudioCredits').value) || 0) * 100) / 100;
     const media = Math.round(Math.max(0, Number(document.getElementById('customMediaCredits').value) || 0) * 100) / 100;
     const expiry = document.getElementById('customExpiry').value;
@@ -970,26 +969,35 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
     const baseCredits = studio + media;
     const margin = Math.round(baseCredits * (CUSTOM_EXPIRY[expiry] || 0) * 100) / 100;
     const total = Math.round((baseFee + 1 + access + usage + extraCount * 5 + baseCredits + margin) * 100) / 100;
-    return { models, extraCount, extraModel, studio, media, studioCreditsUsd:studio, mediaCreditsUsd:media, expiry, baseFee, access, accessUsd:access, usage, budgets:{fastUsd:1, thinkingUsd:models.thinking?1:0, expert4Usd:models.expert4?2.5:0, expert16Usd:models.expert16?5:0}, margin, total, validExtra: !extraCount || models[extraModel] };
+    return { models, extraCount, extraModel, studio, media, studioCreditsUsd:studio, mediaCreditsUsd:media, expiry, baseFee, access, accessUsd:access, usage, budgets:{fastUsd:1, thinkingUsd:models.thinking?1:0, expert4Usd:models.expert4?2.5:0, expert16Usd:models.expert16?5:0}, margin, total, validExtra:true };
+  }
+  function customTotalError(total) {
+    if (total < 2) return 'The minimum custom plan total is $2.00.';
+    if (total > 200) return 'The maximum custom plan total is $200.00.';
+    return '';
   }
   function updateCustomBuilder() {
     const c = customChoice();
     const error = document.getElementById('customBuilderError');
     const expiryText = c.expiry === '30d' ? '30 days' : c.expiry === '1y' ? '1 year' : 'never';
+    const modelRows = [];
+    if (c.models.thinking) modelRows.push('<li>Thinking <b>$2.50</b></li>');
+    if (c.models.expert4) modelRows.push('<li>Expert 4 <b>$6.00</b></li>');
+    if (c.models.expert16) modelRows.push('<li>Expert 16 <b>$12.00</b></li>');
     const rows = [
       '<li>Custom plan base fee <b>$' + c.baseFee.toFixed(2) + '</b></li>',
-      '<li>Fast access + $1 usage budget <b>$1.00</b></li>',
-      '<li>Selected model access fees <b>$' + c.access.toFixed(2) + '</b></li>',
-      '<li>Initial model usage budgets <b>$' + c.usage.toFixed(2) + '</b></li>',
-      '<li>Extra usage packs (' + c.extraCount + ' × $5) <b>$' + (c.extraCount * 5).toFixed(2) + '</b></li>',
+      '<li>Fast AI <b>$1.00</b></li>',
+      ...modelRows,
+      '<li>Extra chat usage packs (' + c.extraCount + ' × $5) <b>$' + (c.extraCount * 5).toFixed(2) + '</b></li>',
       '<li>Studio credits <b>$' + c.studio.toFixed(2) + '</b></li>',
       '<li>Media credits <b>$' + c.media.toFixed(2) + '</b></li>',
-      '<li>Credit expiry: ' + expiryText + (c.margin ? ' (expiry margin $' + c.margin.toFixed(2) + ')' : '') + '</li>'
+      '<li>Credit expiry: ' + expiryText + (c.margin ? ' (expiry fee $' + c.margin.toFixed(2) + ')' : '') + '</li>'
     ];
     document.getElementById('customBreakdown').innerHTML = rows.join('');
     document.getElementById('customTotal').textContent = '$' + c.total.toFixed(2);
-    error.hidden = c.validExtra && c.total >= 2 && c.total <= 100;
-    error.textContent = !c.validExtra ? 'Choose a model for the extra usage packs.' : 'Custom plans must total between $2 and $100.';
+    const totalError = customTotalError(c.total);
+    error.hidden = !totalError;
+    error.textContent = totalError;
     const card = document.getElementById('customPlanCard');
     if (card) {
       card.disabled = false;
@@ -999,7 +1007,6 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
       }
     }
   }
-  document.getElementById('customExtraModel').innerHTML = '<option value="">Choose a model</option><option value="thinking">Thinking</option><option value="expert4">Expert 4</option><option value="expert16">Expert 16</option>';
   document.querySelectorAll('#customBuilder input, #customBuilder select').forEach(el => {
     el.addEventListener('input', updateCustomBuilder);
     el.addEventListener('change', updateCustomBuilder);
@@ -1046,7 +1053,7 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
   document.getElementById('customWizardNext1').addEventListener('click', () => {
     const error = document.getElementById('customStepError1');
     error.hidden = customChoice().validExtra;
-    error.textContent = 'Choose a model for the extra usage packs.';
+    error.textContent = '';
     if (customChoice().validExtra) showCustomWizardStep(2);
   });
   document.getElementById('customWizardBack2').addEventListener('click', () => showCustomWizardStep(1));
@@ -1054,14 +1061,14 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
     updateCustomBuilder();
     const c = customChoice();
     const error = document.getElementById('customStepError2');
-    error.hidden = c.total >= 2 && c.total <= 100;
-    error.textContent = 'Custom plans must total between $2 and $100.';
-    if (c.validExtra && c.total >= 2 && c.total <= 100) showCustomWizardStep(3);
+    error.textContent = customTotalError(c.total);
+    error.hidden = !error.textContent;
+    if (!error.textContent) showCustomWizardStep(3);
   });
   document.getElementById('customWizardBack3').addEventListener('click', () => showCustomWizardStep(2));
   document.getElementById('customWizardPay').addEventListener('click', async () => {
     updateCustomBuilder();
-    if (!selected || selected.id !== 'custom' || !customChoice().validExtra || customChoice().total < 2 || customChoice().total > 100) return;
+    if (!selected || selected.id !== 'custom' || customTotalError(customChoice().total)) return;
     if (!(await ensureLoggedIn({ redirect: false }))) { redirectToLogin(true); return; }
     showStep(5);
   });
@@ -1080,17 +1087,21 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
         '<div class="price"><span class="amt">$' + priceFor(p) + '</span><span class="per">USD</span></div>' +
         '<div class="billing">' + (billingPeriod === 'yearly' ? 'per year · 12 months of access · monthly allowances renew' : 'per 30 days') + ' · no auto-renew</div>' +
         '<div class="mode-row">' + modes + '</div><ul>' + lis + '</ul></button>';
-    }).join('') + '<button type="button" class="plan-card" id="customPlanCard" data-id="custom"><div class="head"><h3>Build a custom plan</h3><span class="select-mark">Selected</span></div><div class="price"><span class="amt">From $2</span><span class="per">USD</span></div><div class="billing">One-time purchase · choose what your plan includes</div><p>Build a plan that fits your needs.</p></button>';
+    }).join('') + '<button type="button" class="plan-card" id="customPlanCard" data-id="custom"><div class="head"><h3>Custom</h3><span class="select-mark">Selected</span></div><div class="price"><span class="amt">From $2</span><span class="per">USD</span></div><div class="billing">One-time · $2–$200 · no auto-renew</div><div class="mode-row"><span class="mode-pill">Choose AI models</span><span class="mode-pill">Chat usage</span><span class="mode-pill">Studio + Media</span></div><ul><li>Shape a plan around what you use</li><li>Review the full total before checkout</li></ul></button>';
     root.querySelectorAll('.plan-card').forEach(btn => {
       btn.addEventListener('click', () => {
         const isCustom = btn.dataset.id === 'custom';
         if (isCustom) {
           selected = { id:'custom', label:'Custom plan', price:customChoice().total, annualPrice:customChoice().total, customPlan:customChoice() };
           root.querySelectorAll('.plan-card').forEach(b => b.classList.toggle('selected', b === btn));
-          showCustomWizard(true);
-          showCustomWizardStep(1);
-          updateCustomBuilder();
-          document.getElementById('stackNote').hidden = true;
+          showCustomWizard(false);
+          document.getElementById('customBuilder').hidden = true;
+          document.getElementById('planComparison').hidden = false;
+          const cta = document.getElementById('toStep2');
+          cta.hidden = false;
+          cta.disabled = false;
+          cta.textContent = 'Continue with Custom plan';
+          document.getElementById('stackNote').hidden = false;
           updateStackPreview();
           return;
         }
@@ -1115,6 +1126,14 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
 
   document.getElementById('toStep2').addEventListener('click', async () => {
     if (!selected) return;
+    if (selected.id === 'custom') {
+      showCustomWizard(true);
+      showCustomWizardStep(1);
+      updateCustomBuilder();
+      document.getElementById('stackNote').hidden = true;
+      updateStackPreview();
+      return;
+    }
     if (!(await ensureLoggedIn({ redirect: false }))) { redirectToLogin(true); return; }
     showStep(5);
   });

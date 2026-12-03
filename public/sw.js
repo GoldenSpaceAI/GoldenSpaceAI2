@@ -1,4 +1,4 @@
-const CACHE = 'goldenspaceai2-v74';
+const CACHE = 'goldenspaceai2-v75';
 const OFFLINE = '/offline.html';
 
 self.addEventListener('install', function(event) {

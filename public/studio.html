@@ -144,6 +144,42 @@ if(window.visualViewport){
  html:not(.dark) .studio-guest-banner{background:#fff;color:#202124;border-color:#e4e1d9}
 }
 html.light .studio-guest-banner{background:#fff;color:#202124;border-color:#e4e1d9}
+</style><style id="studio-viewport-composer-guard">
+@media (pointer: coarse), (max-width: 900px) {
+  html:has(body.gsa-studio) { height:100%; min-height:0; overflow:hidden; }
+  body.gsa-studio #app {
+    height:var(--studio-visible-height,100dvh)!important;
+    min-height:0!important;
+    max-height:var(--studio-visible-height,100dvh)!important;
+    overflow:hidden!important;
+  }
+  body.gsa-studio #app>.workspace {
+    display:flex!important;
+    flex-direction:column!important;
+    height:100%!important;
+    min-height:0!important;
+    max-height:100%!important;
+    overflow:hidden!important;
+  }
+  body.gsa-studio #app .topbar { flex:0 0 auto!important; }
+  body.gsa-studio #app .chat { flex:1 1 0!important; min-height:0!important; overflow-y:auto!important; overscroll-behavior:contain; }
+  body.gsa-studio #app .composer-wrap {
+    position:relative!important;
+    inset:auto!important;
+    flex:0 0 auto!important;
+    width:100%!important;
+    min-height:max-content!important;
+    margin:0!important;
+    padding-bottom:max(8px,env(safe-area-inset-bottom))!important;
+    z-index:3;
+  }
+  body.gsa-studio .compose-row textarea { max-height:min(120px,24dvh)!important; overflow-y:auto!important; }
+  body.gsa-studio.studio-lite #app>.workspace,
+  body.gsa-studio.studio-lite #app.preview-open>.preview {
+    height:calc(var(--studio-visible-height,100dvh) - 49px - env(safe-area-inset-bottom))!important;
+  }
+  body.gsa-studio.studio-lite .lite-views { bottom:var(--studio-keyboard-inset,0px)!important; }
+}
 </style></head>
 <body class="gsa-polished gsa-studio">
 <script>

@@ -327,8 +327,8 @@ function priceCustomPlan(selection = {}) {
           (models.expert4 ? CUSTOM_MODEL_ACCESS_FEES.expert4 : 0) +
           (models.expert16 ? CUSTOM_MODEL_ACCESS_FEES.expert16 : 0);
     const extraCount = Math.max(0, Math.min(19, Math.floor(Number(selection.extraCount) || 0)));
-    const extraModel = ['thinking', 'expert4', 'expert16'].includes(selection.extraModel) ? selection.extraModel : '';
-    if (extraCount && (!extraModel || !models[extraModel])) return { ok: false, error: 'Choose an enabled model for the extra usage pack.' };
+    // Extra chat packs are a shared allowance across every AI model selected on this plan.
+    const extraModel = 'shared';
     const studioCreditsUsd = Math.round(Math.max(0, Math.min(100, Number(selection.studioCreditsUsd) || 0)) * 100) / 100;
     const mediaCreditsUsd = Math.round(Math.max(0, Math.min(100, Number(selection.mediaCreditsUsd) || 0)) * 100) / 100;
     const expiry = ['30d', '1y', 'never'].includes(selection.expiry) ? selection.expiry : '30d';
@@ -338,9 +338,9 @@ function priceCustomPlan(selection = {}) {
         expert4Usd: models.expert4 ? CUSTOM_MODEL_USAGE.expert4 : 0,
         expert16Usd: models.expert16 ? CUSTOM_MODEL_USAGE.expert16 : 0
     };
-    if (extraCount) budgets[extraModel + 'Usd'] += extraCount * 4;
+    budgets.customChatExtraUsd = extraCount * 4;
     budgets.thinkShareUsd = budgets.thinkingUsd + budgets.expert4Usd;
-    budgets.chatUsd = budgets.fastUsd + budgets.thinkShareUsd + budgets.expert16Usd;
+    budgets.chatUsd = budgets.fastUsd + budgets.thinkShareUsd + budgets.expert16Usd + budgets.customChatExtraUsd;
     budgets.studioUsd = studioCreditsUsd;
     const creditsUsd = studioCreditsUsd + mediaCreditsUsd;
     const expiryMarkupUsd = Math.round(creditsUsd * CUSTOM_EXPIRY_MARKUP[expiry] * 100) / 100;
@@ -350,7 +350,7 @@ function priceCustomPlan(selection = {}) {
     const extraUsagePriceUsd = extraCount * 5;
     const baseFeeUsd = CUSTOM_BASE_FEE;
     const amountUsd = Math.round((baseFeeUsd + 1 + accessUsd + initialModelBudgetUsd + extraUsagePriceUsd + creditsUsd + expiryMarkupUsd) * 100) / 100;
-    if (amountUsd < 2 || amountUsd > 100) return { ok: false, error: 'A custom plan must total between $2 and $100.' };
+    if (amountUsd < 2 || amountUsd > 200) return { ok: false, error: 'A custom plan must total between $2 and $200.' };
     return {
         ok: true,
         models,
@@ -360,6 +360,7 @@ function priceCustomPlan(selection = {}) {
         extraModel,
         extraCount,
         extraUsagePriceUsd,
+        customChatExtraUsd: budgets.customChatExtraUsd,
         studioCreditsUsd,
         mediaCreditsUsd,
         expiry,
@@ -916,6 +917,7 @@ function createPlansStore(dataDir, options = {}) {
             fastSpendUsd: 0,
             thinkShareSpendUsd: 0,
             expert16SpendUsd: 0,
+            customChatExtraSpendUsd: 0,
             chatSpendUsd: 0,
             studioSpendUsd: 0,
             // legacy alias kept for migration / admin visibility
@@ -1117,6 +1119,7 @@ function createPlansStore(dataDir, options = {}) {
             u.thinkShareSpendUsd = roundUsd(Number(u.otherSpendUsd) || 0);
         }
         if (u.expert16SpendUsd == null) u.expert16SpendUsd = 0;
+        if (u.customChatExtraSpendUsd == null) u.customChatExtraSpendUsd = 0;
         if (u.chatSpendUsd == null) u.chatSpendUsd = 0;
         if (u.studioSpendUsd == null) u.studioSpendUsd = 0;
         if (u.otherSpendUsd == null) u.otherSpendUsd = roundUsd(thinkShareUsed(u) + expert16Used(u));
@@ -1163,6 +1166,7 @@ function createPlansStore(dataDir, options = {}) {
             u.thinkingSpendUsd = 0;
             u.expert4SpendUsd = 0;
             u.expert16SpendUsd = 0;
+            u.customChatExtraSpendUsd = 0;
             u.chatSpendUsd = 0;
             u.studioSpendUsd = 0;
             u.otherSpendUsd = 0;
@@ -1234,6 +1238,14 @@ function createPlansStore(dataDir, options = {}) {
         return roundUsd(Math.max(0, cap - used));
     }
 
+    function remainingCustomChatExtra(deviceId) {
+        const effective = getEffectivePlan(deviceId);
+        const u = ensureUsage(deviceId);
+        const cap = Number(effective.customPlan?.budgets?.customChatExtraUsd ?? effective.customPlan?.customChatExtraUsd) || 0;
+        const used = Number(u.customChatExtraSpendUsd) || 0;
+        return roundUsd(Math.max(0, cap - used));
+    }
+
     /**
      * Demote paid subscription to Free when all usable $ buckets are exhausted.
      */
@@ -1292,7 +1304,8 @@ function createPlansStore(dataDir, options = {}) {
             ? true
             : (expert16Used(u) >= expert16Cap - 1e-9);
         // Demote when every usable paid bucket is exhausted (no borrowing across buckets).
-        const allotmentDone = fastDone && thinkDone && e16Done;
+        const customExtraDone = effective.plan !== 'custom' || remainingCustomChatExtra(deviceId) <= 1e-9;
+        const allotmentDone = fastDone && thinkDone && e16Done && customExtraDone;
         if (allotmentDone) {
             demoteToFree(deviceId, 'paid_allotment_exhausted');
             return { demoted: true, plan: 'free' };
@@ -1695,9 +1708,12 @@ function createPlansStore(dataDir, options = {}) {
         if (surfaceLeft != null && surfaceLeft <= 1e-9) {
             return { ok: false, error: { status: 429, code: 'surface_limit_reached', reply: 'Your ' + (surface === 'studio' ? 'Studio' : 'Chat') + ' allowance is used for this period. ' + (surface === 'studio' ? 'Use Chat for remaining model capacity.' : 'Use Studio for remaining model capacity.'), upgradeUrl: '/upgrade', limit: { surface, percent: 100, percentLeft: 0, unit: 'percent', plan: effective.plan, resets: 'period' } }, kind, pool, surface };
         }
-        const left = effective.plan === 'custom' && (kind === 'thinking' || kind === 'expert4')
+        const baseLeft = effective.plan === 'custom' && (kind === 'thinking' || kind === 'expert4')
             ? remainingCustomModel(deviceId, kind)
             : remainingFor(deviceId, pool);
+        const left = effective.plan === 'custom'
+            ? roundUsd(baseLeft + remainingCustomChatExtra(deviceId))
+            : baseLeft;
         if (left <= 1e-9) {
             // Hard-stop this bucket; demote only when all usable buckets are done
             if (effective.plan !== 'free') {
@@ -1722,6 +1738,12 @@ function createPlansStore(dataDir, options = {}) {
         if (cost <= 0) return ensureUsage(deviceId);
         const u = ensureUsage(deviceId);
         const surface = normalizeSurface(spend && spend.surface);
+        const effectiveBeforeSpend = getEffectivePlan(deviceId);
+        const customBaseLeft = effectiveBeforeSpend.plan === 'custom'
+            ? (kind === 'thinking' || kind === 'expert4'
+                ? remainingCustomModel(deviceId, kind)
+                : remainingFor(deviceId, pool))
+            : 0;
         const promptTokens = spend && spend.promptTokens != null ? Math.max(0, Number(spend.promptTokens) || 0) : 0;
         const completionTokens = spend && spend.completionTokens != null ? Math.max(0, Number(spend.completionTokens) || 0) : 0;
         const tokens = promptTokens + completionTokens;
@@ -1741,6 +1763,12 @@ function createPlansStore(dataDir, options = {}) {
             } else if (kind === 'expert4') {
                 u.expert4SpendUsd = roundUsd((Number(u.expert4SpendUsd) || 0) + cost);
                 u.expert4 = (Number(u.expert4) || 0) + 1;
+            }
+        }
+        if (effectiveBeforeSpend.plan === 'custom') {
+            const sharedPortion = Math.max(0, cost - customBaseLeft);
+            if (sharedPortion > 0) {
+                u.customChatExtraSpendUsd = roundUsd((Number(u.customChatExtraSpendUsd) || 0) + sharedPortion);
             }
         }
         u[surface + 'SpendUsd'] = roundUsd((Number(u[surface + 'SpendUsd']) || 0) + cost);
@@ -1835,6 +1863,9 @@ function createPlansStore(dataDir, options = {}) {
             startsAt: effective.startsAt,
             endsAt: effective.endsAt,
             customPlan: effective.customPlan || null,
+            customChatExtraSpendUsd: Number(u.customChatExtraSpendUsd) || 0,
+            customChatExtraCapUsd: Number(effective.customPlan?.budgets?.customChatExtraUsd ?? effective.customPlan?.customChatExtraUsd) || 0,
+            customChatExtraLeftUsd: effective.plan === 'custom' ? remainingCustomChatExtra(deviceId) : 0,
             retainedUsd: effective.def.retainedUsd || 0,
             imagesPerDay: imagesCap,
             imagineSearchesPerDay: Number(imagineDef.imagineSearchesPerDay) || 0,
@@ -2003,8 +2034,10 @@ function createPlansStore(dataDir, options = {}) {
         ));
 
         if (status.plan === 'custom') {
-            if (modes.thinking) quotas.push(quotaRow('thinking', 'Thinking', '30 days', u.thinkingSpendUsd || 0, u.thinkingCapUsd || 0, 'Separate custom budget.'));
-            if (modes.expert4) quotas.push(quotaRow('expert4', 'Expert 4', '30 days', u.expert4SpendUsd || 0, u.expert4BudgetUsd || 0, 'Separate custom budget.'));
+            if (modes.thinking) quotas.push(quotaRow('thinking', 'Thinking', '30 days', u.thinkingSpendUsd || 0, u.thinkingCapUsd || 0, 'Included model allowance.'));
+            if (modes.expert4) quotas.push(quotaRow('expert4', 'Expert 4', '30 days', u.expert4SpendUsd || 0, u.expert4BudgetUsd || 0, 'Included model allowance.'));
+            const extraCap = Number(status.customChatExtraCapUsd) || 0;
+            if (extraCap > 0) quotas.push(quotaRow('customChatExtra', 'Shared extra chat usage', '30 days', status.customChatExtraSpendUsd || 0, extraCap, 'Can be used with any AI model included in this plan.'));
         } else if ((u.thinkShareCapUsd || 0) > 0 || modes.thinking) {
             quotas.push(quotaRow(
                 'thinkShare',

@@ -4627,6 +4627,32 @@ body:has(#plusMenu.show) #jumpLatestBtn {display:none!important}
  .study-entry{width:100%!important;padding:16px!important}
  .settings-instr-hint{display:none}
 }
+</style><style id="chat-viewport-composer-guard">
+@media (pointer: coarse) and (max-width: 900px) {
+  body.gsa-chat {
+    position:fixed!important;
+    inset-inline:0!important;
+    top:var(--chat-viewport-top,0px)!important;
+    width:100%!important;
+    height:var(--chat-viewport-height,100dvh)!important;
+    min-height:0!important;
+    max-height:var(--chat-viewport-height,100dvh)!important;
+    overflow:hidden!important;
+  }
+  body.gsa-chat .app-container {
+    display:flex!important;
+    flex-direction:column!important;
+    height:100%!important;
+    min-height:0!important;
+    max-height:100%!important;
+    overflow:hidden!important;
+  }
+  body.gsa-chat .main-content { flex:1 1 0!important; min-height:0!important; max-height:100%!important; overflow:hidden!important; }
+  body.gsa-chat .chat-area { display:flex!important; flex:1 1 0!important; flex-direction:column!important; min-height:0!important; max-height:100%!important; overflow:hidden!important; }
+  body.gsa-chat .messages-container { flex:1 1 0!important; min-height:0!important; overflow-y:auto!important; overscroll-behavior:contain; }
+  body.gsa-chat .composer-shell { position:relative!important; inset:auto!important; flex:0 0 auto!important; width:100%!important; max-height:none!important; margin-block-end:max(8px,env(safe-area-inset-bottom))!important; }
+  body.gsa-chat .input-container { flex:0 0 auto!important; min-height:52px; }
+}
 </style></head>
 <body class="gsa-polished gsa-chat">
     <script>
@@ -5255,12 +5281,15 @@ body:has(#plusMenu.show) #jumpLatestBtn {display:none!important}
             if (!custom) return;
             const models = custom.models || {};
             const budgets = custom.budgets || {};
+            const extraLeft = Number(data.customChatExtraLeftUsd);
+            const extraCap = Number(budgets.customChatExtraUsd || custom.customChatExtraUsd || 0);
+            const extraRemaining = Number.isFinite(extraLeft) ? extraLeft : extraCap;
             const expiry = custom.expiry === 'never' ? 'Never' : (custom.expiry === '1y' ? '1 year' : '30 days');
             const rows = ['Fast — $' + Number(budgets.fastUsd || 1).toFixed(2) + ' usage'];
             if (models.thinking) rows.push('Thinking — $' + Number(budgets.thinkingUsd || 0).toFixed(2) + ' usage');
             if (models.expert4) rows.push('Expert 4 — $' + Number(budgets.expert4Usd || 0).toFixed(2) + ' usage');
             if (models.expert16) rows.push('Expert 16 — $' + Number(budgets.expert16Usd || 0).toFixed(2) + ' usage');
-            if (Number(custom.extraCount) > 0) rows.push(custom.extraCount + ' extra ' + (custom.extraModel || 'model') + ' usage pack(s)');
+            if (Number(custom.extraCount) > 0) rows.push(custom.extraCount + ' shared chat usage pack(s) across all selected AI models · $' + extraRemaining.toFixed(2) + ' remaining');
             if (Number(custom.studioCreditsUsd) > 0) rows.push('$' + Number(custom.studioCreditsUsd).toFixed(2) + ' Studio credits (' + Math.round(Number(custom.studioCreditsUsd) * 100) + ' credits)');
             if (Number(custom.mediaCreditsUsd) > 0) rows.push('$' + Number(custom.mediaCreditsUsd).toFixed(2) + ' Media credits (' + Math.round(Number(custom.mediaCreditsUsd) * 100) + ' credits)');
             rows.push('Studio and Media credits expire: ' + expiry + '. Model access and AI usage last 30 days.');

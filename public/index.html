@@ -4735,6 +4735,15 @@ body:has(#plusMenu.show) #jumpLatestBtn {display:none!important}
         .msg-btn,.send-btn,.input-container { transition: none !important; }
       }
     </style>
+<style>
+.reply-appearance-sample { margin-top:10px; padding:12px; border:1px solid var(--border); border-radius:12px; }
+.reply-appearance-sample p { margin:4px 0 0; }
+html:not([data-reply-appearance="classic"]):not([data-reply-appearance="reader"]) :is(.message.ai .ai-content, .reply-appearance-sample) :is(h1,h2,h3) { border-inline-start:2px solid var(--gold); padding-inline-start:.65em; }
+html:not([data-reply-appearance="classic"]):not([data-reply-appearance="reader"]) :is(.message.ai .ai-content, .reply-appearance-sample) > strong { color:var(--text); text-decoration:underline; text-decoration-color:var(--gold); text-underline-offset:.25em; }
+html[data-reply-appearance="signature"] .reply-appearance-sample { border-inline-start:3px solid var(--gold); }
+html[data-reply-appearance="reader"] :is(.message.ai .ai-content, .reply-appearance-sample) { font-family:Georgia,serif; font-size:1.06rem; line-height:1.8; }
+html[data-reply-appearance="reader"] .message.ai :is(pre,code) { font-family:monospace; }
+</style>
 </head>
 <body class="gsa-polished gsa-chat">
     <script>
@@ -5011,7 +5020,19 @@ body:has(#plusMenu.show) #jumpLatestBtn {display:none!important}
                             <option value="tutor">Tutor · explain step by step</option>
                             <option value="professional">Professional · polished and formal</option>
                             <option value="creative">Creative · vivid and expressive</option>
+                            <option value="analytical">Analytical · compare evidence and tradeoffs</option>
+                            <option value="plain">Plain language · simple words and examples</option>
                         </select>
+                        <label class="settings-instr-label" for="replyAppearance">Reply appearance</label>
+                        <select class="settings-select" id="replyAppearance">
+                            <option value="signature">Goldeno Signature</option>
+                            <option value="classic">Classic</option>
+                            <option value="reader">Reader</option>
+                        </select>
+                        <div class="reply-appearance-sample ai-content" aria-label="Reply appearance preview">
+                            <strong>Start with one clear idea</strong>
+                            <p>A small example can make a big idea easier to understand.</p>
+                        </div>
                     </div>
                     <div class="settings-card" aria-label="Custom instructions">
                         <h3>Custom instructions</h3>
@@ -6149,6 +6170,18 @@ body:has(#plusMenu.show) #jumpLatestBtn {display:none!important}
             adoptMigratedClientId();
             ensureClientId();
             initTheme();
+            const appearance = document.getElementById('replyAppearance');
+            const applyAppearance = value => {
+                const selected = ['signature', 'classic', 'reader'].includes(value) ? value : 'signature';
+                document.documentElement.dataset.replyAppearance = selected;
+                appearance.value = selected;
+            };
+            try { applyAppearance(localStorage.getItem('gsa_reply_appearance')); }
+            catch (_) { applyAppearance('signature'); }
+            appearance.addEventListener('change', () => {
+                applyAppearance(appearance.value);
+                try { localStorage.setItem('gsa_reply_appearance', appearance.value); } catch (_) {}
+            });
             await refreshAuthStatus();
             // Load storage after auth so guests never read account localStorage / cloud.
             loadChats();
@@ -6161,10 +6194,17 @@ body:has(#plusMenu.show) #jumpLatestBtn {display:none!important}
                 await hydrateAccountChatsFromServer({ adoptGuest: false });
                 clearGuestChatSession();
             }
-            if (Object.keys(chats).length === 0) createNewChat();
-            else {
-                if (!currentChatId || !chats[currentChatId]) currentChatId = newestChatId();
+            // Keep loaded history intact. Reuse an empty standalone chat if one exists.
+            const emptyChatId = Object.keys(chats).find(id => {
+                const chat = chats[id];
+                return Array.isArray(chat.messages) && !chat.messages.length &&
+                    !chat.projectId && chat.mode !== 'study' && !chat.systemPrompt && !chat.customInstructions;
+            });
+            if (emptyChatId) {
+                currentChatId = emptyChatId;
                 loadChat();
+            } else {
+                createNewChat({ standalone: true });
             }
             renderChatsList();
             initSpeechRecognition();
@@ -6536,6 +6576,8 @@ body:has(#plusMenu.show) #jumpLatestBtn {display:none!important}
             concise: 'Use a concise style. Give the direct answer in a few clear sentences. Include steps or examples only when they help answer the request.',
             tutor: 'Use a patient tutor style. Start from what the learner knows, explain one step at a time, show a worked example when useful, and invite them to try the next step when appropriate.',
             professional: 'Use a polished professional style. Be precise, organized, courteous, and practical. Use headings for longer answers and define specialized terms briefly.',
+            analytical: 'State the conclusion, weigh the evidence, and explain relevant tradeoffs and uncertainties.',
+            plain: 'Use familiar words, short sentences, and a concrete example when useful.',
             creative: 'Use a lively, imaginative style with vivid but clear language. Keep facts accurate and make the writing easy to follow.'
         };
         function loadResponseStyle() {
@@ -6693,9 +6735,9 @@ body:has(#plusMenu.show) #jumpLatestBtn {display:none!important}
 
         const initialChatWrites = new Map();
 
-        function createNewChat() {
+        function createNewChat(options) {
             const id = 'chat_' + Date.now();
-            chats[id] = { name: 'New Chat', messages: [], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), projectId: activeProjectId || null, systemPrompt: '', rollingSummary: '', summaryMessageCount: 0, mode: 'normal', studyState: {} };
+            chats[id] = { name: 'New Chat', messages: [], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), projectId: options?.standalone ? null : activeProjectId || null, systemPrompt: '', rollingSummary: '', summaryMessageCount: 0, mode: 'normal', studyState: {} };
             currentChatId = id;
             saveChats();
             loadChat();

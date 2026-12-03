@@ -285,6 +285,12 @@
     margin-top: 14px; flex-wrap: wrap;
   }
   html.light .modal textarea { background: #fff; }
+  body.admin-fraud-view #app > .hero,
+  body.admin-fraud-view #pauseBar,
+  body.admin-fraud-view #app > .toolbar,
+  body.admin-fraud-view #filters,
+  body.admin-fraud-view #rows,
+  body.admin-fraud-view #empty { display:none !important; }
 </style>
 <link rel="stylesheet" href="/theme.css">
 <script src="/theme.js" defer></script>
@@ -371,6 +377,15 @@
 </div>
 <script>
 (function() {
+  const isFraudPage = location.pathname === '/admin-fraud';
+  if (isFraudPage) {
+    document.body.classList.add('admin-fraud-view');
+    document.title = 'Fraud & abuse review — GoldenoAI';
+    const pageHeading = document.querySelector('#app > .hero h1');
+    const pageDescription = document.querySelector('#app > .hero p');
+    if (pageHeading) pageHeading.textContent = 'Fraud & abuse review';
+    if (pageDescription) pageDescription.textContent = 'Review restricted accounts, clear payment or spam holds, and manage priority alerts.';
+  }
   const loginEl = document.getElementById('login');
   const appEl = document.getElementById('app');
   const logoutBtn = document.getElementById('logoutBtn');
@@ -592,7 +607,7 @@
     cache = data.payments || [];
     renderStats(cache);
     renderRows();
-    if (location.pathname === '/admin-fraud') await loadFraudReview();
+    if (isFraudPage) await loadFraudReview();
   }
 
   document.getElementById('loginForm').addEventListener('submit', async (e) => {

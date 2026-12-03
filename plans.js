@@ -1887,7 +1887,7 @@ function createPlansStore(dataDir, options = {}) {
             modes,
             timezoneNote: effective.plan === 'free'
                 ? 'Free Fast allowance and daily image cap reset at UTC midnight. Talk (Live/speak-aloud) resets each UTC week. Thinking/Expert require a paid plan. Document uploads are unlimited.'
-                : 'Paid Fast / Thinking+Expert4 / Expert16 allowances are per 30-day period from admin confirmation (no auto-renew). Images sent in chat use your model allowance. Talk (Live/speak-aloud) is per paid period. When all usable mode allowances are used, you move to Free. Document uploads are unlimited.',
+                : 'Paid usage and Talk minutes apply to your 30-day plan period. Your plan does not renew automatically.',
             omtDestination: OMT_DESTINATION,
             pricing: {
                 note: 'Internal provider rates (not shown to end users).',

@@ -94,10 +94,41 @@ html.light .card{box-shadow:0 8px 24px rgba(48,38,15,.055)}
 @media(prefers-reduced-motion:reduce){.card,.thumb img,.thumb video,.go,.suggestion,.tab,.prompt{transition:none}}
 </style>
 <link rel="stylesheet" href="/product.css?v=20261123-2">
-</head>
+<style>
+.page-phone-menu{display:none}
+@media(max-width:700px){
+.page-phone-header{position:relative!important;inset:auto!important;display:flex!important;flex-flow:row nowrap!important;align-items:center!important;gap:8px!important;height:auto!important;min-height:48px!important;padding:5px 12px!important}
+.page-phone-header > .page-phone-menu{display:inline-flex!important;align-items:center;flex:none;margin-inline-start:auto;min-height:40px;padding:0 12px;border:1px solid var(--product-line,var(--border,var(--line,#555)));border-radius:9px;background:var(--product-surface,var(--panel,var(--black-light,#1b1b1b)));color:inherit;font:inherit;cursor:pointer}
+.page-phone-header > .page-phone-links{display:none!important}
+.page-phone-header.phone-links-open{z-index:110}
+.page-phone-header.phone-links-open > .page-phone-links{display:flex!important;position:absolute!important;inset:auto!important;inset-inline-end:12px!important;top:calc(100% + 4px)!important;z-index:2;box-sizing:border-box;width:min(280px,calc(100vw - 24px))!important;max-height:min(60dvh,360px);overflow:auto;flex-direction:column!important;align-items:stretch!important;gap:4px!important;padding:8px!important;border:1px solid var(--product-line,var(--border,var(--line,#555)));border-radius:12px;background:var(--product-surface,var(--panel,var(--black-light,#1b1b1b)));box-shadow:0 10px 28px #0005}
+.page-phone-links > :is(a,button,.site-language){min-height:40px;text-align:start;padding:8px 10px}
+}
+</style><script>
+(function () {
+  function setOpen(button, open) {
+    button.setAttribute('aria-expanded', String(open));
+    button.closest('.page-phone-header').classList.toggle('phone-links-open', open);
+  }
+  document.addEventListener('click', function (event) {
+    const toggle = event.target.closest('.page-phone-menu');
+    document.querySelectorAll('.page-phone-menu[aria-expanded="true"]').forEach(function (button) {
+      if (button !== toggle && (!button.closest('.page-phone-header').contains(event.target) || event.target.closest('.page-phone-links a'))) setOpen(button, false);
+    });
+    if (toggle) setOpen(toggle, toggle.getAttribute('aria-expanded') !== 'true');
+  });
+  document.addEventListener('keydown', function (event) {
+    if (event.key !== 'Escape') return;
+    document.querySelectorAll('.page-phone-menu[aria-expanded="true"]').forEach(function (button) {
+      setOpen(button, false);
+      button.focus();
+    });
+  });
+})();
+</script></head>
 <body class="gsa-polished gsa-site-page gsa-imagine">
 <main class="shell">
-<header class="top"><a class="brand" href="/"><img src="/icon-192.png" alt="">GoldenoAI</a><div class="top-actions"><button class="theme-toggle" id="themeToggle" type="button" aria-label="Switch to light mode" title="Switch to light mode"><span aria-hidden="true">☼</span><span id="themeLabel">Light</span></button><a class="back" href="/">← Back to chat</a></div></header>
+<header class="top page-phone-header"><a class="brand" href="/"><img src="/icon-192.png" alt="">GoldenoAI</a><button type="button" class="page-phone-menu mobile-nav-toggle" aria-controls="phone-page-links-0" aria-expanded="false">Menu</button><div class="top-actions page-phone-links" id="phone-page-links-0"><button class="theme-toggle" id="themeToggle" type="button" aria-label="Switch to light mode" title="Switch to light mode"><span aria-hidden="true">☼</span><span id="themeLabel">Light</span></button><a class="back" href="/">← Back to chat</a></div></header>
 <section class="hero"><div class="eyebrow">A new way to find inspiration</div><h1>Imagine it. Find it.</h1><p>Describe the image or clip you have in mind. We’ll search Pexels and bring back a hand-picked page of inspiring results.</p></section>
 <section class="workbench" aria-label="Search Pexels">
 <div class="toolbar"><div class="tabs" role="tablist" aria-label="Media type"><button class="tab" id="imagesTab" type="button" role="tab" aria-selected="true">Images</button><button class="tab" id="videosTab" type="button" role="tab" aria-selected="false">Videos</button></div><span class="cap" id="resultLimit">Up to 20 images per search</span></div>

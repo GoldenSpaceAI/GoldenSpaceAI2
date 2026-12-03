@@ -4765,7 +4765,38 @@ html[data-reply-appearance="signature"] .reply-appearance-sample {
 .gsa-chat-dialog button { min-height:42px; padding:8px 13px; border-radius:9px; border:1px solid var(--border); background:var(--black); color:var(--text); font:inherit; cursor:pointer; }
 .gsa-chat-dialog button[value="accept"] { background:#d4af37; color:#15120a; }
 </style>
-</head>
+<style>
+.page-phone-menu{display:none}
+@media(max-width:700px){
+.page-phone-header{position:relative!important;inset:auto!important;display:flex!important;flex-flow:row nowrap!important;align-items:center!important;gap:8px!important;height:auto!important;min-height:48px!important;padding:5px 12px!important}
+.page-phone-header > .page-phone-menu{display:inline-flex!important;align-items:center;flex:none;margin-inline-start:auto;min-height:40px;padding:0 12px;border:1px solid var(--product-line,var(--border,var(--line,#555)));border-radius:9px;background:var(--product-surface,var(--panel,var(--black-light,#1b1b1b)));color:inherit;font:inherit;cursor:pointer}
+.page-phone-header > .page-phone-links{display:none!important}
+.page-phone-header.phone-links-open{z-index:110}
+.page-phone-header.phone-links-open > .page-phone-links{display:flex!important;position:absolute!important;inset:auto!important;inset-inline-end:12px!important;top:calc(100% + 4px)!important;z-index:2;box-sizing:border-box;width:min(280px,calc(100vw - 24px))!important;max-height:min(60dvh,360px);overflow:auto;flex-direction:column!important;align-items:stretch!important;gap:4px!important;padding:8px!important;border:1px solid var(--product-line,var(--border,var(--line,#555)));border-radius:12px;background:var(--product-surface,var(--panel,var(--black-light,#1b1b1b)));box-shadow:0 10px 28px #0005}
+.page-phone-links > :is(a,button,.site-language){min-height:40px;text-align:start;padding:8px 10px}
+}
+</style><script>
+(function () {
+  function setOpen(button, open) {
+    button.setAttribute('aria-expanded', String(open));
+    button.closest('.page-phone-header').classList.toggle('phone-links-open', open);
+  }
+  document.addEventListener('click', function (event) {
+    const toggle = event.target.closest('.page-phone-menu');
+    document.querySelectorAll('.page-phone-menu[aria-expanded="true"]').forEach(function (button) {
+      if (button !== toggle && (!button.closest('.page-phone-header').contains(event.target) || event.target.closest('.page-phone-links a'))) setOpen(button, false);
+    });
+    if (toggle) setOpen(toggle, toggle.getAttribute('aria-expanded') !== 'true');
+  });
+  document.addEventListener('keydown', function (event) {
+    if (event.key !== 'Escape') return;
+    document.querySelectorAll('.page-phone-menu[aria-expanded="true"]').forEach(function (button) {
+      setOpen(button, false);
+      button.focus();
+    });
+  });
+})();
+</script></head>
 <body class="gsa-polished gsa-chat">
     <script>
       (function removeStrayNewlineToken(){
@@ -4778,14 +4809,14 @@ html[data-reply-appearance="signature"] .reply-appearance-sample {
       })();
     </script>
     <div class="app-container">
-        <div class="top-bar">
+        <div class="top-bar page-phone-header">
             <button class="hamburger" onclick="toggleChatsPanel()" aria-label="Menu">&#9776;</button>
             <img class="brand-mark" src="/icon-192.png" width="36" height="42" alt="">
             <div class="top-bar-title-wrap">
                 <span class="top-bar-title" id="topBarTitle" contenteditable="false" spellcheck="false" title="Tap to rename chat" role="textbox" aria-label="Chat title">GoldenoAI</span>
                 <span class="top-bar-sub" id="topBarSub">AI assistant</span>
             </div>
-            <div class="top-bar-actions">
+            <button type="button" class="page-phone-menu mobile-nav-toggle" aria-controls="phone-page-links-0" aria-expanded="false">Menu</button><div class="top-bar-actions page-phone-links" id="phone-page-links-0">
                 <button class="icon-btn" onclick="exportCurrentChat()" title="Export chat" aria-label="Export">Export</button><button type="button" class="icon-btn header-install" id="installAppBtn" aria-label="Install app" hidden>Install App</button>
                 <button class="icon-btn" id="themeBtn" onclick="toggleTheme()" title="Toggle theme" aria-label="Theme">Theme</button>
             </div>

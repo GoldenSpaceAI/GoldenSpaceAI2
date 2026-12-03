@@ -4605,6 +4605,22 @@ body:has(#plusMenu.show) #jumpLatestBtn {display:none!important}
 #notificationPanel .notification-item.unread {border-color:transparent}
 #notificationPanel .notification-item.unread::before {content:'';position:absolute;top:16px;left:8px;width:6px;height:6px;border-radius:50%;background:var(--gold,#d4af37)}
 @media(max-width:600px){#notificationPanel {left:12px;right:12px;top:max(60px,env(safe-area-inset-top));width:auto}}
+</style><style>
+.guest-signin-banner{width:min(600px,92vw);display:flex;justify-content:space-between;align-items:center;gap:16px;padding:14px 18px;border:1px solid var(--border);border-radius:16px;background:var(--surface-1);color:var(--text);font-size:14px}
+.guest-signin-banner a{flex:0 0 auto;color:var(--gold);font-weight:750}
+@media(max-width:640px){
+ .messages-container .empty-state{gap:20px!important;padding:18px 8px!important}
+ .empty-hero{align-items:flex-start!important;gap:12px!important}
+ .empty-hero-copy{padding:0!important}
+ .empty-title{font-size:22px!important;line-height:1.2}
+ .empty-value,.empty-eyebrow,.chat-feature-card small,.empty-chips-label,.empty-chips{display:none!important}
+ .chat-feature-grid{grid-template-columns:1fr!important;gap:12px!important;width:100%}
+ .chat-feature-card{min-height:72px!important;padding:16px!important;border-radius:15px!important;gap:14px!important}
+ .chat-feature-icon{display:grid!important;width:36px;height:36px;place-items:center;border-radius:11px;background:rgba(212,175,55,.1)}
+ .guest-signin-banner{width:100%;padding:14px;line-height:1.35}
+ .study-entry{width:100%!important;padding:16px!important}
+ .settings-instr-hint{display:none}
+}
 </style></head>
 <body class="gsa-polished gsa-chat">
     <script>
@@ -5421,6 +5437,7 @@ body:has(#plusMenu.show) #jumpLatestBtn {display:none!important}
             if (!panel) return;
             const shouldOpen = typeof forceOpen === 'boolean' ? forceOpen : panel.hidden;
             panel.hidden = !shouldOpen;
+            if (shouldOpen && document.body.classList.contains('chats-open')) closeChatsPanel();
             if (shouldOpen) refreshNotifications();
         }
         function renderNotifications(items, requiresLogin) {
@@ -6656,7 +6673,8 @@ body:has(#plusMenu.show) #jumpLatestBtn {display:none!important}
             }
             const hintText = hint;
             return '<div class="empty-state">' +
-                '<div class="empty-hero"><img class="empty-logo" src="/icon-192.png" width="84" height="84" alt="" /><div class="empty-hero-copy"><span class="empty-eyebrow">GOLDENOAI CHAT</span><div class="empty-title">What can we work on?</div><div class="empty-value">Ask, learn, analyze, or create. Use Chat for everyday work and move into Studio when you need an editable result.</div></div></div>' +
+                '<div class="empty-hero"><img class="empty-logo" src="/icon-192.png" width="84" height="84" alt="" /><div class="empty-hero-copy"><span class="empty-eyebrow">GOLDENOAI</span><div class="empty-title">What would you like to do?</div><div class="empty-value">Learn, explore, write, research, or create. GoldenoAI brings focused learning together with tools for everyday work.</div></div></div>' +
+                (!isLoggedIn() ? '<div class="guest-signin-banner"><span>Sign in for higher usage and saved Studio projects.</span><a href="/login?next=%2Fstudio">Sign in</a></div>' : '') +
                 '<div class="study-entry" style="width:min(520px,92vw);display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 16px;border:1px solid rgba(212,175,55,.28);border-radius:16px;background:rgba(212,175,55,.06);text-align:left"><div><strong style="display:block;color:var(--text);font-size:14px">Study mode</strong><span style="display:block;color:var(--text-muted);font-size:12px;margin-top:3px">Turn this empty chat into a focused learning workspace.</span></div><button type="button" onclick="openStudyConfirm()" style="border:0;border-radius:10px;padding:9px 14px;background:var(--gold);color:#1b160b;font-weight:800;cursor:pointer;white-space:nowrap">Study</button></div>' +
                 '<div class="chat-feature-grid" role="list">' +
                   '<button type="button" class="chat-feature-card" data-prompt="Explain this topic clearly, then quiz me with five interactive questions." onclick="useEmptyStarter(this)"><span class="chat-feature-icon">◎</span><span><strong>Learn & quiz</strong><small>Clear explanations and interactive practice</small></span></button>' +

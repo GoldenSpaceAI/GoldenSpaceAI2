@@ -580,9 +580,9 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
         <p class="custom-step-help">Includes a $1 base fee plus $1 of Fast model usage for 30 days.</p>
         <div class="custom-grid">
           <div class="custom-choice"><label><input type="checkbox" id="customThinking"><span>Thinking</span></label><small>$2.50</small></div>
-          <div class="custom-choice"><label><input type="checkbox" id="customExpert4"><span>Expert 4</span></label><small>$6.00</small></div>
-          <div class="custom-choice"><label><input type="checkbox" id="customExpert16"><span>Expert 16</span></label><small>$12.00</small></div>
-          <div class="custom-choice"><label><input type="checkbox" id="customAllModels"><span>Select all models</span></label><small>$20.50 for all three models</small></div>
+          <div class="custom-choice"><label><input type="checkbox" id="customExpert4"><span>Expert 4</span></label><small>$3.50</small></div>
+          <div class="custom-choice"><label><input type="checkbox" id="customExpert16"><span>Expert 16</span></label><small>$7.00</small></div>
+          <div class="custom-choice"><label><input type="checkbox" id="customAllModels"><span>Select all models</span></label><small>$12.00 for all three models</small></div>
           <div class="custom-field custom-field-wide">
             <label for="customExtraCount">Extra chat usage packs</label>
             <div class="custom-extra-fields">
@@ -929,7 +929,7 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
   }
   window.showStep = showStep;
 
-  const CUSTOM_ACCESS = { thinking: 1.5, expert4: 3.5, expert16: 7 };
+  const CUSTOM_ACCESS = { thinking: 2.5, expert4: 3.5, expert16: 7 };
   const CUSTOM_USAGE = { thinking: 1, expert4: 2.5, expert16: 5 };
   const CUSTOM_EXPIRY = { '30d': 0, '1y': .10, never: .20 };
   function customChoice() {
@@ -945,12 +945,13 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
     const media = Math.round(Math.max(0, Number(document.getElementById('customMediaCredits').value) || 0) * 100) / 100;
     const expiry = document.getElementById('customExpiry').value;
     const baseFee = 1;
-    const access = all ? 12 : Object.keys(models).reduce((sum, key) => sum + (models[key] ? CUSTOM_ACCESS[key] : 0), 0);
+    const allSelected = Object.values(models).every(Boolean);
+    const access = allSelected ? 12 : Object.keys(models).reduce((sum, key) => sum + (models[key] ? CUSTOM_ACCESS[key] : 0), 0);
     const usage = Object.keys(models).reduce((sum, key) => sum + (models[key] ? CUSTOM_USAGE[key] : 0), 1);
     const baseCredits = studio + media;
     const margin = Math.round(baseCredits * (CUSTOM_EXPIRY[expiry] || 0) * 100) / 100;
-    const total = Math.round((baseFee + 1 + access + usage + extraCount * 5 + baseCredits + margin) * 100) / 100;
-    return { models, extraCount, extraModel, studio, media, studioCreditsUsd:studio, mediaCreditsUsd:media, expiry, baseFee, access, accessUsd:access, usage, budgets:{fastUsd:1, thinkingUsd:models.thinking?1:0, expert4Usd:models.expert4?2.5:0, expert16Usd:models.expert16?5:0}, margin, total, validExtra:true };
+    const total = Math.round((baseFee + 1 + access + extraCount * 5 + baseCredits + margin) * 100) / 100;
+    return { models, allSelected, extraCount, extraModel, studio, media, studioCreditsUsd:studio, mediaCreditsUsd:media, expiry, baseFee, access, accessUsd:access, usage, budgets:{fastUsd:1, thinkingUsd:models.thinking?1:0, expert4Usd:models.expert4?2.5:0, expert16Usd:models.expert16?5:0}, margin, total, validExtra:true };
   }
   function customTotalError(total) {
     if (total < 2) return 'The minimum custom plan total is $2.00.';
@@ -961,19 +962,18 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
     const c = customChoice();
     const error = document.getElementById('customBuilderError');
     const expiryText = c.expiry === '30d' ? '30 days' : c.expiry === '1y' ? '1 year' : 'never';
-    const modelRows = [];
-    if (c.models.thinking) modelRows.push('<li>Thinking <b>$2.50</b></li>');
-    if (c.models.expert4) modelRows.push('<li>Expert 4 <b>$6.00</b></li>');
-    if (c.models.expert16) modelRows.push('<li>Expert 16 <b>$12.00</b></li>');
+    const modelRows = c.allSelected ? ['<li>All models <b>$' + c.access.toFixed(2) + '</b></li>'] :
+      Object.entries({ thinking: 'Thinking', expert4: 'Expert 4', expert16: 'Expert 16' })
+        .filter(([key]) => c.models[key])
+        .map(([key, label]) => '<li>' + label + ' <b>$' + CUSTOM_ACCESS[key].toFixed(2) + '</b></li>');
     const rows = [
-      '<li>Custom plan base fee <b>$' + c.baseFee.toFixed(2) + '</b></li>',
-      '<li>Fast AI <b>$1.00</b></li>',
-      ...modelRows,
-      '<li>Extra chat usage packs (' + c.extraCount + ' × $5) <b>$' + (c.extraCount * 5).toFixed(2) + '</b></li>',
-      '<li>Studio credits <b>$' + c.studio.toFixed(2) + '</b></li>',
-      '<li>Media credits <b>$' + c.media.toFixed(2) + '</b></li>',
-      '<li>Credit expiry: ' + expiryText + (c.margin ? ' (expiry fee $' + c.margin.toFixed(2) + ')' : '') + '</li>'
+      '<li>Custom plan with Fast <b>$' + (c.baseFee + 1).toFixed(2) + '</b></li>',
+      ...modelRows
     ];
+    if (c.extraCount) rows.push('<li>Extra chat usage <b>$' + (c.extraCount * 5).toFixed(2) + '</b></li>');
+    if (c.studio) rows.push('<li>Studio credits <b>$' + c.studio.toFixed(2) + '</b></li>');
+    if (c.media) rows.push('<li>Media credits <b>$' + c.media.toFixed(2) + '</b></li>');
+    if (c.studio || c.media) rows.push('<li>Credit expiry: ' + expiryText + (c.margin ? ' · <b>$' + c.margin.toFixed(2) + '</b>' : '') + '</li>');
     document.getElementById('customBreakdown').innerHTML = rows.join('');
     document.getElementById('customTotal').textContent = '$' + c.total.toFixed(2);
     const totalError = customTotalError(c.total);

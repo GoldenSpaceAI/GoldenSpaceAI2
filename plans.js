@@ -162,7 +162,7 @@ const PLAN_DEFS = {
 };
 
 const PLAN_RANK = { free: 0, plus: 1, pro: 2, max: 3, custom: 1 };
-const CUSTOM_MODEL_ACCESS_FEES = { thinking: 1.50, expert4: 3.50, expert16: 7.00 };
+const CUSTOM_MODEL_ACCESS_FEES = { thinking: 2.50, expert4: 3.50, expert16: 7.00 };
 const CUSTOM_MODEL_USAGE = { thinking: 1.00, expert4: 2.50, expert16: 5.00 };
 const CUSTOM_ALL_MODELS_FEE = 12.00;
 const CUSTOM_BASE_FEE = 1.00;
@@ -313,7 +313,7 @@ function modesForPlan(planId, customPlan) {
     };
 }
 
-function priceCustomPlan(selection = {}) {
+function priceCustomPlan(selection = {}, legacy = false) {
     const modelSelection = selection.models && typeof selection.models === 'object' ? selection.models : selection;
     const models = {
         thinking: !!modelSelection.thinking,
@@ -323,7 +323,7 @@ function priceCustomPlan(selection = {}) {
     const allSelected = models.thinking && models.expert4 && models.expert16;
     const accessUsd = allSelected
         ? CUSTOM_ALL_MODELS_FEE
-        : (models.thinking ? CUSTOM_MODEL_ACCESS_FEES.thinking : 0) +
+        : (models.thinking ? (legacy ? 1.50 : CUSTOM_MODEL_ACCESS_FEES.thinking) : 0) +
           (models.expert4 ? CUSTOM_MODEL_ACCESS_FEES.expert4 : 0) +
           (models.expert16 ? CUSTOM_MODEL_ACCESS_FEES.expert16 : 0);
     const extraCount = Math.max(0, Math.min(19, Math.floor(Number(selection.extraCount) || 0)));
@@ -349,7 +349,7 @@ function priceCustomPlan(selection = {}) {
         (models.expert16 ? CUSTOM_MODEL_USAGE.expert16 : 0);
     const extraUsagePriceUsd = extraCount * 5;
     const baseFeeUsd = CUSTOM_BASE_FEE;
-    const amountUsd = Math.round((baseFeeUsd + 1 + accessUsd + initialModelBudgetUsd + extraUsagePriceUsd + creditsUsd + expiryMarkupUsd) * 100) / 100;
+    const amountUsd = Math.round((baseFeeUsd + 1 + accessUsd + (legacy ? initialModelBudgetUsd : 0) + extraUsagePriceUsd + creditsUsd + expiryMarkupUsd) * 100) / 100;
     if (amountUsd < 2 || amountUsd > 200) return { ok: false, error: 'A custom plan must total between $2 and $200.' };
     return {
         ok: true,
@@ -2865,7 +2865,11 @@ function createPlansStore(dataDir, options = {}) {
 
         const planId = payment.plan;
         if (planId === 'custom') {
-            const custom = priceCustomPlan(payment.customPlan || {});
+            let custom = priceCustomPlan(payment.customPlan || {});
+            // Honor the original quote on requests submitted before this pricing change.
+            if (custom.ok && Math.abs(Number(payment.amount) - custom.amountUsd) > 0.001) {
+                custom = priceCustomPlan(payment.customPlan || {}, true);
+            }
             if (!custom.ok || Math.abs(Number(payment.amount) - Number(custom.amountUsd)) > 0.001) {
                 return { ok: false, error: 'Custom plan details do not match the requested amount.' };
             }

@@ -107,7 +107,44 @@ if(window.visualViewport){
  syncStudioViewport();
 }
 </script>
-</head>
+<style>
+.studio-guest-banner{display:flex;align-items:center;justify-content:space-between;gap:14px;max-width:900px;margin:10px auto;padding:13px 16px;border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--text);font-size:14px}
+.studio-guest-banner[hidden]{display:none}
+.studio-guest-banner a{flex:0 0 auto;color:var(--product-accent,var(--gold));font-weight:750}
+.gsa-studio .studio-home-shell{max-width:1120px}
+.gsa-studio .studio-home-intro{gap:24px;padding:clamp(22px,4vw,44px);border-radius:22px}
+.gsa-studio .studio-home-intro p{max-width:520px;line-height:1.55}
+.gsa-studio .studio-section-title{margin:28px 0 14px}
+.gsa-studio .studio-project-grid{gap:14px}
+@media(max-width:760px){
+ body.gsa-studio .studio-guest-banner{margin:8px 12px;padding:12px;font-size:13px}
+ body.gsa-studio .studio-home{padding:12px!important}
+ body.gsa-studio .studio-home-header{align-items:center!important;flex-direction:row!important;flex-wrap:wrap}
+ body.gsa-studio .studio-home-actions{gap:8px}
+ body.gsa-studio .studio-home-intro{padding:18px!important;border-radius:18px;gap:16px}
+ body.gsa-studio .studio-home-intro p{display:none}
+ body.gsa-studio .studio-home-intro h1{font-size:clamp(28px,8vw,38px)!important}
+ body.gsa-studio .studio-hero-actions{display:grid;grid-template-columns:1fr;gap:10px}
+ body.gsa-studio .studio-hero-actions>*{min-height:46px;display:flex;align-items:center;justify-content:center}
+ body.gsa-studio .creation-shelf{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:10px!important}
+ body.gsa-studio .creation-shelf a{min-height:54px;padding:12px!important;border-radius:13px}
+ body.gsa-studio .studio-section-title{margin:22px 2px 12px}
+ body.gsa-studio .studio-project-grid{grid-template-columns:1fr!important;gap:12px}
+ body.gsa-studio .studio-project-card{padding:16px}
+ body.gsa-studio .topbar{padding-inline:12px}
+ body.gsa-studio .top-actions .top-plan{font-size:12px}
+ body.gsa-studio .studio-capability-grid{grid-template-columns:1fr!important;gap:10px!important}
+ body.gsa-studio .studio-capability-grid .starter{min-height:62px!important;display:grid!important;grid-template-columns:36px minmax(0,1fr)!important;align-items:center!important;gap:12px;padding:12px 14px!important}
+ body.gsa-studio .studio-capability-grid .starter .feature-icon{display:grid!important}
+ body.gsa-studio .studio-capability-grid .starter small{display:none!important}
+ body.gsa-studio .studio-start-note,.gsa-studio .hint{display:none!important}
+ body.gsa-studio .studio-welcome-copy h1{font-size:26px!important}
+}
+@media(prefers-color-scheme:light){
+ html:not(.dark) .studio-guest-banner{background:#fff;color:#202124;border-color:#e4e1d9}
+}
+html.light .studio-guest-banner{background:#fff;color:#202124;border-color:#e4e1d9}
+</style></head>
 <body class="gsa-polished gsa-studio">
 <script>
 const studioAgent=navigator.userAgent||'';
@@ -132,6 +169,7 @@ document.body.classList.add(studioPhone?'studio-lite':'studio-full');
 </aside>
 <main class="workspace">
  <header class="topbar"><div class="title-line"><button class="icon-btn mobile-menu" aria-controls="projectSidebar" aria-expanded="false" aria-label="Open Studio navigation">▦</button><strong>Studio</strong><span class="lite-label">Lite</span></div><div class="top-actions"><a class="icon-btn top-chat" href="/" aria-label="Open main chat">Chat</a><a class="top-plan" id="topPlan" href="/my-plan">Usage</a><button class="icon-btn" id="themeBtn">Light</button><button class="icon-btn" id="previewToggle" style="display:none">Preview</button></div></header>
+ <div class="studio-guest-banner" id="studioGuestBanner" hidden><span>Sign in for higher usage and saved Studio projects.</span><a href="/login?next=%2Fstudio">Sign in</a></div>
  <section class="chat" id="chat">
   <div class="empty" id="empty">
    <div class="studio-welcome">
@@ -708,6 +746,7 @@ async function loadStudioAccount(){
   $('accountUsage').textContent='Studio AI · '+(credits.available?.studioAi??0)+' credits';
   $('studioUsage').textContent='Media · '+(credits.available?.media??0)+' credits';
   $('accountEmail').textContent=auth.user&&auth.user.email?auth.user.email:'Guest account';
+  const guestBanner=$('studioGuestBanner');if(guestBanner)guestBanner.hidden=!!(auth.user&&auth.user.email);
   $('accountAction').textContent=plan.plan==='free'?'Upgrade plan':'View usage & plan';$('accountAction').href=plan.plan==='free'?'/upgrade':'/my-plan';
   $('topPlan').textContent='Studio credits · '+(credits.available?.studioAi??0);
  }catch(e){$('accountPlan').textContent='Account';$('accountUsage').textContent='Usage unavailable';$('topPlan').textContent='Usage'}
@@ -876,6 +915,7 @@ async function showStudioHome(){
       <h1>What will you make?</h1>
       <p>Start with a format or open a project to pick up where you left off.</p>
       <div class="studio-hero-actions"><button class="primary" id="studioNewProject" type="button">New project</button><a href="/studio/chat">Open Studio chat</a></div>
+      <div class="studio-guest-banner" id="studioHomeGuest" hidden><span>Sign in for higher usage and saved projects.</span><a href="/login?next=%2Fstudio">Sign in</a></div>
      </div>
      <div class="studio-home-stats" id="studioHomeStats" aria-label="Workspace summary" hidden>
       <div class="studio-home-stat"><strong id="studioProjectCount">—</strong><span>Projects</span></div>
@@ -892,6 +932,7 @@ async function showStudioHome(){
  const updateThemeLabel=()=>{themeButton.textContent=document.documentElement.classList.contains('light')?'Dark mode':'Light mode'};
  themeButton.onclick=()=>{$('themeBtn').click();updateThemeLabel()};
  updateThemeLabel();
+ fetch('/api/auth/status',{credentials:'same-origin',cache:'no-store'}).then(r=>r.json()).then(auth=>{if(!auth.user?.email){const note=$('studioHomeGuest');if(note)note.hidden=false}}).catch(()=>{});
  $('studioNewProject').onclick=studioModal;
  const grid=$('studioProjectGrid');
  fetch('/api/studio/usage',{credentials:'same-origin',cache:'no-store',headers:{'X-Client-Id':ensureClientId()}})

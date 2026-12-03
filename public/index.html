@@ -6138,8 +6138,17 @@ body:has(#plusMenu.show) #jumpLatestBtn {display:none!important}
             void loadPlanStatus();
             const projectsReady = loadProjects();
             if (isLoggedIn()) {
-                await hydrateAccountChatsFromServer({ adoptGuest: false });
+                // The local account copy renders immediately. Cloud history updates behind it.
                 clearGuestChatSession();
+                const openingChatId = currentChatId;
+                void syncFromServer({ replaceLocal: false }).then(function(result) {
+                    if (!result || !result.ok) return;
+                    renderChatsList();
+                    const input = document.getElementById('messageInput');
+                    const current = currentChatId && chats[currentChatId];
+                    if (openingChatId && currentChatId === openingChatId && current &&
+                        !(input && input.value.trim()) && !isSending) loadChat();
+                });
             }
             if (Object.keys(chats).length === 0) createNewChat();
             else {
@@ -6400,6 +6409,13 @@ body:has(#plusMenu.show) #jumpLatestBtn {display:none!important}
                             });
                             if (!full.ok) throw new Error('Could not load chat');
                             const chat = await full.json();
+                            // Keep a newer local edit if the user sent a message while this
+                            // background refresh was in flight.
+                            const latestLocal = chats[meta.id];
+                            if (latestLocal && chatUpdatedMs(latestLocal) > remoteMs) {
+                                refreshedChats[meta.id] = latestLocal;
+                                return;
+                            }
                             refreshedChats[meta.id] = {
                                 name: chat.name || 'New Chat',
                                 messages: Array.isArray(chat.messages) ? chat.messages : [],

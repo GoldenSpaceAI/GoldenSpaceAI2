@@ -253,7 +253,39 @@ app.get('/api/maintenance/status', (req, res) => {
     res.json({ paused: state.paused, pauseUntil: state.pauseUntil, pauseMessage: state.pauseMessage });
 });
 
-app.use(express.static(path.join(__dirname, 'public')));
+// Keep page documents and the service worker fresh; cache versioned static assets
+// for repeat visits, with a shorter revalidation window for unversioned assets.
+app.use((req, res, next) => {
+    if (req.method !== 'GET' && req.method !== 'HEAD') return next();
+    const pathname = String(req.path || '');
+    const accept = String(req.headers.accept || '');
+    const isHtmlDocument = pathname.endsWith('.html') || accept.includes('text/html') ||
+        pathname === '/manifest.json' || pathname === '/sw.js';
+    let cacheControl = null;
+    if (isHtmlDocument) {
+        cacheControl = 'no-cache';
+    } else if (/\.(?:css|js|mjs|svg|woff2?|ttf|otf|png|jpe?g|webp|gif|ico|json|xml)$/i.test(pathname)) {
+        const hasVersion = typeof req.query?.v === 'string' && req.query.v.length > 0;
+        cacheControl = hasVersion
+            ? 'public, max-age=31536000, immutable'
+            : 'public, max-age=3600, stale-while-revalidate=86400';
+    }
+    if (cacheControl) {
+        res.locals.gsaStaticCacheControl = cacheControl;
+        res.setHeader('Cache-Control', cacheControl);
+    }
+    next();
+});
+
+app.use(express.static(path.join(__dirname, 'public'), {
+    setHeaders: (res) => {
+        // express.static applies its own Cache-Control after earlier middleware.
+        // Reapply the route-specific policy after those defaults are set.
+        if (res.locals && res.locals.gsaStaticCacheControl) {
+            res.setHeader('Cache-Control', res.locals.gsaStaticCacheControl);
+        }
+    }
+}));
 
 // ==================== AI generation rate limit ====================
 // Chat history, autosave, titles, and loading must never consume AI-message quota.
@@ -5027,8 +5059,23 @@ app.get('*', (req, res) => {
 
 // ==================== ERROR HANDLING ====================
 app.use((err, req, res, next) => {
-    console.error('Error:', err.message);
-    res.status(500).json({ reply: '⚠️ Server error.' });
+    // A streamed response may already have sent headers; let Express close it
+    // instead of attempting to send a second response.
+    if (res.headersSent) return next(err);
+
+    console.error('Request error:', err && (err.stack || err.message || err));
+    res.setHeader('Cache-Control', 'no-store');
+    const requestedStatus = Number(err && (err.status || err.statusCode));
+    const status = requestedStatus >= 400 && requestedStatus < 500 ? requestedStatus : 500;
+    if (String(req.path || '').startsWith('/api/')) {
+        const reply = status === 413
+            ? 'That request is too large. Please reduce the file or try a smaller request.'
+            : status === 400
+                ? 'The request could not be read. Please check it and try again.'
+                : 'Something went wrong. Please try again.';
+        return res.status(status).json({ reply });
+    }
+    return res.status(status).type('text/plain').send('GoldenoAI could not load this page. Please refresh.');
 });
 
 // ==================== START SERVER ====================

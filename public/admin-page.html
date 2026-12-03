@@ -491,7 +491,8 @@
   }
 
   function renderRows() {
-    const list = filter === 'all' ? cache : cache.filter(p => (p.status || 'waiting') === filter);
+    const newestFirst = cache.slice().sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+    const list = filter === 'all' ? newestFirst : newestFirst.filter(p => (p.status || 'waiting') === filter);
     const tbody = document.getElementById('rows');
     const empty = document.getElementById('empty');
     empty.hidden = list.length > 0;
@@ -508,6 +509,8 @@
       const current = planLabel(p.currentPlan || p.livePlan || 'free');
       const requested = planLabel(p.requestedPlan || p.plan);
       const ipLine = p.ip ? escapeHtml(p.ip) : '—';
+      const custom = p.customPlan || null;
+      const customDetails = custom ? '<div class="custom-admin"><strong>Custom plan configuration</strong><br>Models: ' + escapeHtml(Object.keys(custom.models || {}).filter(key => custom.models[key]).join(', ') || 'Fast only') + '<br>Access fees: $' + escapeHtml(String(custom.accessUsd || 0)) + ' · Usage budgets: ' + escapeHtml(JSON.stringify(custom.budgets || {})) + '<br>Extra packs: ' + escapeHtml(String(custom.extraCount || 0)) + ' · Studio: $' + escapeHtml(String(custom.studioCreditsUsd || 0)) + ' · Media: $' + escapeHtml(String(custom.mediaCreditsUsd || 0)) + ' · Expiry: ' + escapeHtml(String(custom.expiry || '30d')) + '<br>Age confirmation: ' + (p.ageConsent ? 'Yes' : 'No') + '</div>' : '';
       return (
         '<article class="req-card ' + st + '">' +
           '<div class="req-head">' +
@@ -532,6 +535,7 @@
               '<div><dt>Device / client ID</dt><dd class="mono">' + escapeHtml(p.deviceId || '—') + '</dd></div>' +
             '</dl>' +
           '</div>' +
+          (customDetails ? '<div class="req-body">' + customDetails + '</div>' : '') +
           '<div class="req-foot">' +
             '<div class="when">Submitted ' + escapeHtml(fmtDate(p.createdAt)) +
               (p.decidedAt ? ' · Decided ' + escapeHtml(fmtDate(p.decidedAt)) : '') +

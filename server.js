@@ -1708,14 +1708,14 @@ app.post('/api/documents/export', async (req, res) => {
 
 
 
-// ==================== BUILT-IN BROWSER SPEECH ====================
-const TTS_VOICES = [{ id: 'system', label: 'Device default', desc: 'Uses the browser voice' }];
-const TTS_VOICE_IDS = new Set(['system']);
+// ==================== CARTESIA TTS + BROWSER FALLBACK ====================
 const TTS_MAX_CHARS = 4000;
-const TTS_DEFAULT_SPEED = 1.25; // snappier speak-aloud / Live
-const ttsRateBuckets = new Map();
+const TTS_DEFAULT_SPEED = 1.25;
+const CARTESIA_TTS_MODEL = process.env.CARTESIA_TTS_MODEL || 'sonic-3.6';
+const CARTESIA_TTS_VOICE = process.env.CARTESIA_TTS_VOICE || 'db6b0ed5-d5d3-463d-ae85-518a07d3c2b4';
 const TTS_RATE_LIMIT = 20;
 const TTS_RATE_WINDOW_MS = 60 * 1000;
+const ttsRateBuckets = new Map();
 
 function ttsRateLimit(req, res) {
     const ip = req.headers['x-forwarded-for']?.split(',')[0]?.trim() || req.ip || 'unknown';
@@ -1734,11 +1734,14 @@ function ttsRateLimit(req, res) {
 }
 
 app.get('/api/tts/status', (req, res) => {
+    const cartesiaReady = !!process.env.CARTESIA_API_KEY;
+    const voices = [{ id: 'system', label: 'Device default', desc: 'Uses the browser voice' }];
+    if (cartesiaReady) voices.push({ id: 'cartesia', label: 'GoldenoAI voice', desc: 'Powered by Cartesia' });
     res.json({
-        provider: 'browser',
-        model: null,
-        voices: TTS_VOICES,
-        defaultVoice: 'system',
+        provider: cartesiaReady ? 'cartesia' : 'browser',
+        model: cartesiaReady ? CARTESIA_TTS_MODEL : null,
+        voices,
+        defaultVoice: cartesiaReady ? 'cartesia' : 'system',
         maxChars: TTS_MAX_CHARS
     });
 });
@@ -1749,14 +1752,12 @@ app.post('/api/tts', async (req, res) => {
         const raw = String(req.body?.text || '').trim();
         if (!raw) return res.status(400).json({ error: 'Missing text', fallback: true });
         const text = raw.length > TTS_MAX_CHARS ? raw.slice(0, TTS_MAX_CHARS) : raw;
-        const voiceRaw = String(req.body?.voice || 'system').trim().toLowerCase();
-        const voice = TTS_VOICE_IDS.has(voiceRaw) ? voiceRaw : 'system';
+        const voice = String(req.body?.voice || 'system').trim().toLowerCase();
 
         let speed = Number(req.body?.speed);
         if (!Number.isFinite(speed)) speed = TTS_DEFAULT_SPEED;
         speed = Math.max(0.25, Math.min(4, speed));
 
-        // Talk minutes: Live / speak-aloud voice time (hard-stop, % only in UI)
         const deviceId = resolvePlanOwnerKey(req) || getClientId(req);
         const estSec = plansStore.estimateTalkSeconds(text, speed);
         const talkGate = plansStore.checkTalkAllowed(deviceId, estSec);
@@ -1780,21 +1781,49 @@ app.post('/api/tts', async (req, res) => {
             }
         };
 
-        // Cloud TTS is disabled; the client uses the browser's built-in speech synthesis.
+        if (voice !== 'cartesia' || !process.env.CARTESIA_API_KEY) {
+            recordTalkSafe();
+            return res.status(503).json({ error: 'Using device speech.', fallback: true, provider: 'browser' });
+        }
+
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 20000);
+        let upstream;
+        try {
+            upstream = await fetch('https://api.cartesia.ai/tts/bytes', {
+                method: 'POST',
+                headers: {
+                    'Authorization': 'Bearer ' + process.env.CARTESIA_API_KEY,
+                    'Cartesia-Version': '2026-08-14',
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                    model_id: CARTESIA_TTS_MODEL,
+                    transcript: text,
+                    voice: CARTESIA_TTS_VOICE,
+                    output_format: { container: 'wav', encoding: 'pcm_s16le', sample_rate: 44100 },
+                    generation_config: { speed: Math.max(0.6, Math.min(1.5, speed)) }
+                }),
+                signal: controller.signal
+            });
+        } finally {
+            clearTimeout(timeout);
+        }
+
+        if (!upstream.ok) {
+            console.error('Cartesia TTS request failed:', upstream.status);
+            return res.status(502).json({ error: 'Cartesia voice is temporarily unavailable.', fallback: true, provider: 'browser' });
+        }
+        const audio = Buffer.from(await upstream.arrayBuffer());
+        if (!audio.length) return res.status(502).json({ error: 'Cartesia returned no audio.', fallback: true, provider: 'browser' });
         recordTalkSafe();
-        return res.status(503).json({
-            error: 'Browser speech is used for voice playback.',
-            fallback: true,
-            provider: 'browser'
-        });
+        res.setHeader('Content-Type', 'audio/wav');
+        res.setHeader('Cache-Control', 'no-store');
+        res.setHeader('X-TTS-Provider', 'cartesia');
+        return res.status(200).send(audio);
     } catch (e) {
         console.error('TTS error:', e.message || e);
-        return res.status(502).json({
-            error: 'TTS failed',
-            fallback: true,
-            provider: 'browser',
-            detail: String(e.message || e).slice(0, 200)
-        });
+        return res.status(502).json({ error: 'TTS failed', fallback: true, provider: 'browser' });
     }
 });
 

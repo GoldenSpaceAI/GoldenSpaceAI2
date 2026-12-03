@@ -5319,7 +5319,7 @@ html[data-reply-appearance="signature"] .reply-appearance-sample {
         function planPeriodNote(data) {
             if (!data) return '';
             if (data.plan === 'free') return 'Free Fast + images reset at UTC midnight. Talk (Live/speak-aloud) resets each UTC week. Word and PowerPoint: 2 files per rolling 3 days.';
-            if (data.endsAt) return 'Period ends ' + new Date(data.endsAt).toLocaleDateString() + '. Modes do not borrow. Talk is per paid period.';
+            if (data.endsAt) return 'Period ends ' + new Date(data.endsAt).toLocaleDateString() + '. When a paid feature allowance runs out, its Free allowance applies.';
             return 'Paid mode allowances reset each paid period; chat images use model allowance; Talk is per paid period.';
         }
         function updateAccountPlanBadge(data) {

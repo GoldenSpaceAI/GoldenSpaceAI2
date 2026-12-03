@@ -1727,7 +1727,7 @@ app.post('/api/documents/export', async (req, res) => {
         const documentAllowance = plansStore.getOfficeDocumentAllowance(documentOwnerKey);
         if (!documentAllowance.ok) {
             return res.status(429).json({
-                error: 'You have reached your Word and PowerPoint limit for the last 3 days. Your oldest file allowance returns at ' + (documentAllowance.resetsAt || 'the end of the rolling window') + '.',
+                error: 'You have used your Free Word and PowerPoint allowance. Your oldest file allowance returns at ' + (documentAllowance.resetsAt || 'the end of the rolling window') + '.',
                 code: 'office_document_limit_reached',
                 used: documentAllowance.used,
                 limit: documentAllowance.limit,
@@ -1739,7 +1739,7 @@ app.post('/api/documents/export', async (req, res) => {
         const recordedDocument = plansStore.recordOfficeDocumentExport(documentOwnerKey);
         if (!recordedDocument.ok) {
             return res.status(429).json({
-                error: 'You have reached your Word and PowerPoint limit for the last 3 days.',
+                error: 'You have used your Free Word and PowerPoint allowance.',
                 code: 'office_document_limit_reached',
                 used: recordedDocument.used,
                 limit: recordedDocument.limit,

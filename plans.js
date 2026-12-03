@@ -1512,38 +1512,36 @@ function createPlansStore(dataDir, options = {}) {
 
     function getOfficeDocumentAllowance(deviceId) {
         const effective = getEffectivePlan(deviceId || '');
-        const cap = Number(OFFICE_DOCUMENT_CAPS[effective.plan]);
-        if (!deviceId) return { ok: true, used: 0, limit: cap, unlimited: cap === 0, remaining: cap === 0 ? null : cap, resetsAt: null };
-        const u = ensureUsage(deviceId);
+        const u = deviceId ? ensureUsage(deviceId) : {};
         const now = Date.now();
-        const cutoff = now - OFFICE_DOCUMENT_WINDOW_MS;
-        const source = Array.isArray(u.officeDocumentExports) ? u.officeDocumentExports : [];
-        const recent = source.filter((value) => {
-            const time = typeof value === 'number' ? value : Date.parse(value);
-            return Number.isFinite(time) && time > cutoff && time <= now;
+        const recent = (u.officeDocumentExports || []).filter(time => {
+            const ms = typeof time === 'number' ? time : Date.parse(time);
+            return ms > now - OFFICE_DOCUMENT_WINDOW_MS && ms <= now;
         });
-        if (recent.length !== source.length) {
-            u.officeDocumentExports = recent;
-            flushSync();
-        }
-        const used = recent.length;
-        const unlimited = cap === 0;
-        return {
-            ok: unlimited || used < cap,
-            used,
-            limit: cap,
-            unlimited,
-            remaining: unlimited ? null : Math.max(0, cap - used),
-            resetsAt: recent.length ? new Date((typeof recent[0] === 'number' ? recent[0] : Date.parse(recent[0])) + OFFICE_DOCUMENT_WINDOW_MS).toISOString() : null
-        };
+        const period = effective.startsAt;
+        const paidLimit = OFFICE_DOCUMENT_CAPS[effective.plan];
+        const paidUsed = u.paidOfficeExports?.period === period ? Number(u.paidOfficeExports.used) || 0 : 0;
+        const paid = !!period && Number.isFinite(paidLimit) && (paidLimit === 0 || paidUsed < paidLimit);
+        const limit = paid ? paidLimit : OFFICE_DOCUMENT_CAPS.free;
+        const used = paid ? paidUsed : recent.length;
+        const unlimited = limit === 0;
+        return { ok:unlimited || used < limit, used, limit, paid, period,
+            unlimited, remaining:unlimited ? null : Math.max(0, limit - used),
+            resetsAt:paid ? effective.endsAt : recent.length ? new Date((typeof recent[0] === 'number' ? recent[0] : Date.parse(recent[0])) + OFFICE_DOCUMENT_WINDOW_MS).toISOString() : null };
     }
 
     function recordOfficeDocumentExport(deviceId) {
-        if (!deviceId) return { ok: false, used: 0, limit: 2, unlimited: false, remaining: 2, resetsAt: null };
         const current = getOfficeDocumentAllowance(deviceId);
-        if (!current.ok) return current;
+        if (!deviceId || !current.ok) return current;
         const u = ensureUsage(deviceId);
-        u.officeDocumentExports.push(Date.now());
+        if (current.paid) {
+            u.paidOfficeExports = { period:current.period, used:current.used + 1 };
+        } else {
+            const cutoff = Date.now() - OFFICE_DOCUMENT_WINDOW_MS;
+            u.officeDocumentExports = (u.officeDocumentExports || []).filter(time =>
+                (typeof time === 'number' ? time : Date.parse(time)) > cutoff);
+            u.officeDocumentExports.push(Date.now());
+        }
         flushSync();
         return getOfficeDocumentAllowance(deviceId);
     }
@@ -2087,11 +2085,12 @@ function createPlansStore(dataDir, options = {}) {
             }
         }
 
-        const documentQuota = quotaRow('officeDocuments', 'Word & PowerPoint', '3 days', status.officeDocumentsUsed || 0, status.officeDocumentsPer3Days || 0, 'Created files in a rolling 3-day window.');
-        const documentLimit = Number(status.officeDocumentsPer3Days) || 0;
+        const docs = getOfficeDocumentAllowance(deviceId);
+        const documentQuota = quotaRow('officeDocuments', 'Word & PowerPoint', docs.paid ? 'monthly' : '3 days', docs.used, docs.limit, docs.paid ? 'Paid period allowance.' : 'Free rolling allowance.');
+        const documentLimit = docs.limit;
         documentQuota.displayMeta = documentLimit === 0
             ? 'Unlimited'
-            : (Number(status.officeDocumentsUsed || 0) + ' of ' + documentLimit + ' used · ' + Math.max(0, documentLimit - Number(status.officeDocumentsUsed || 0)) + ' left in 3 days');
+            : (docs.used + ' of ' + documentLimit + ' used · ' + Math.max(0, documentLimit - docs.used) + ' left');
         quotas.push(documentQuota);
 
         if ((u.imagesCap || 0) > 0) {
@@ -2306,8 +2305,18 @@ function createPlansStore(dataDir, options = {}) {
         pruneCustomCreditLots(c, 'studioCustomLots');
         pruneCustomCreditLots(c, 'mediaCustomLots');
         if(!c.signupMediaBonusGranted){ c.mediaUsd=roundUsd((Number(c.mediaUsd)||0)+0.08); c.signupMediaBonusGranted=true; store.credits[ownerKey]=c; save(); }
+        const freeWeek = utcWeekKey();
+        if (c.freeCreditWeek !== freeWeek) {
+            const migrating = !c.freeCreditWeek && c.studioPlan === 'free' && c.studioPeriod === freeWeek;
+            c.freeStudioAi = migrating ? Number(c.monthlyStudioAi) || 0 : grants.free[0];
+            c.freeMedia = migrating ? Number(c.monthlyMedia) || 0 : grants.free[1];
+            c.freeCreditWeek = freeWeek;
+            if (migrating) { c.monthlyStudioAi = 0; c.monthlyMedia = 0; }
+            store.credits[ownerKey] = c;
+            save();
+        }
         if(c.studioPeriod !== period || c.studioPlan !== effective.plan){
-            const [ai,media]=grants[effective.plan] || [0,0];
+            const [ai,media]=effective.plan === 'free' ? [0,0] : grants[effective.plan] || [0,0];
             c.monthlyStudioAi=ai; c.monthlyMedia=media;
             c.studioPeriod=period; c.studioPlan=effective.plan;
             store.credits[ownerKey]=c; save();
@@ -2324,7 +2333,9 @@ function createPlansStore(dataDir, options = {}) {
         const monthly=monthlyKey?Math.max(0,Number(c[monthlyKey])||0):0;
         const custom=customLotsCents(lots);
         const topup=Math.max(0,Math.round((Number(c[key])||0)*100));
-        if(monthly+custom+topup<amount)return {ok:false,chargedUsd:0,remainingUsd:(monthly+custom+topup)/100,shortfallUsd:(amount-monthly-custom-topup)/100};
+        const freeKey = monthlyKey === 'monthlyMedia' ? 'freeMedia' : monthlyKey ? 'freeStudioAi' : null;
+        const free = freeKey ? Number(c[freeKey]) || 0 : 0;
+        if(monthly+custom+topup+free<amount)return {ok:false,chargedUsd:0,remainingUsd:(monthly+custom+topup+free)/100,shortfallUsd:(amount-monthly-custom-topup-free)/100};
         const fromMonthly=Math.min(monthly,amount); if(monthlyKey)c[monthlyKey]=monthly-fromMonthly;
         let remainder=amount-fromMonthly;
         const fromCustomLots=[];
@@ -2338,10 +2349,12 @@ function createPlansStore(dataDir, options = {}) {
                 fromCustomLots.push({id:lot.id,amountUsd:roundUsd(take/100),expiresAt:lot.expiresAt||null});
             }
         }
-        const fromTopup=remainder;
+        const fromTopup=Math.min(topup,remainder);
+        const fromFree=remainder-fromTopup;
+        if (freeKey) c[freeKey]=free-fromFree;
         c[key]=roundUsd((topup-fromTopup)/100);
         read().credits[ownerKey]=c;save();flushSync();
-        return {ok:true,chargedUsd:amount/100,remainingUsd:(monthly+custom+topup-amount)/100,fromMonthly,fromTopup,fromCustomLots};
+        return {ok:true,chargedUsd:amount/100,remainingUsd:(monthly+custom+topup+free-amount)/100,fromMonthly,fromTopup,fromCustomLots,fromFree,freeWeek:c.freeCreditWeek};
     }
     function refundCredits(ownerKey,bucket,amountUsd,receipt){
         const amount=Math.round((Number(amountUsd)||0)*100);if(!ownerKey||amount<=0)return null;
@@ -2361,7 +2374,10 @@ function createPlansStore(dataDir, options = {}) {
                 lot.amountUsd=roundUsd((Number(lot.amountUsd)||0)+(Number(part.amountUsd)||0));
             });
         }
-        const topupCents=Math.max(0,amount-monthly-customCents);
+        const freeCents = Math.max(0, Number(receipt?.fromFree) || 0);
+        const freeKey = monthlyKey === 'monthlyMedia' ? 'freeMedia' : monthlyKey ? 'freeStudioAi' : null;
+        if (freeKey && freeCents && receipt.freeWeek === c.freeCreditWeek) c[freeKey] = (Number(c[freeKey]) || 0) + freeCents;
+        const topupCents=Math.max(0,amount-monthly-customCents-freeCents);
         c[key]=roundUsd((Number(c[key])||0)+topupCents/100);read().credits[ownerKey]=c;save();flushSync();return c;
     }
     function getCredits(ownerKey){
@@ -2371,8 +2387,8 @@ function createPlansStore(dataDir, options = {}) {
         return {totalUsd:roundUsd(c.totalUsd),rateUsd:0.01, monthly:{studioAi:Number(c.monthlyStudioAi)||0,media:Number(c.monthlyMedia)||0},remaining:{
             chatUsd:roundUsd(c.chatUsd),studioUsd:roundUsd(c.studioUsd),mediaUsd:roundUsd(c.mediaUsd),documentsUsd:roundUsd(c.documentsUsd)
         },available:{
-            studioAi:(Number(c.monthlyStudioAi)||0)+customLotsCents(studioLots)+Math.round((Number(c.studioUsd)||0)*100),
-            media:(Number(c.monthlyMedia)||0)+customLotsCents(mediaLots)+Math.round((Number(c.mediaUsd)||0)*100)
+            studioAi:(Number(c.monthlyStudioAi)||0)+(Number(c.freeStudioAi)||0)+customLotsCents(studioLots)+Math.round((Number(c.studioUsd)||0)*100),
+            media:(Number(c.monthlyMedia)||0)+(Number(c.freeMedia)||0)+customLotsCents(mediaLots)+Math.round((Number(c.mediaUsd)||0)*100)
         },customExpiry:{studio:studioLots.map(l=>l.expiresAt||null),media:mediaLots.map(l=>l.expiresAt||null)}};
     }
 

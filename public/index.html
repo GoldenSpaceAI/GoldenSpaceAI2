@@ -10476,7 +10476,7 @@ body:has(#plusMenu.show) #jumpLatestBtn {display:none!important}
         function loadTtsPrefs() {
             try {
                 const v = localStorage.getItem(TTS_VOICE_KEY);
-                if (v === 'system') ttsVoice = v;
+                if (v === 'system' || v === 'cartesia') ttsVoice = v;
             } catch (e) {}
             try {
                 ttsAutoRead = localStorage.getItem(TTS_AUTOREAD_KEY) === '1';
@@ -10500,7 +10500,9 @@ body:has(#plusMenu.show) #jumpLatestBtn {display:none!important}
             }
             const hint = document.getElementById('settingsTtsHint');
             if (hint) {
-                hint.textContent = 'Built-in browser voice. No separate voice API key needed. Mic input is unchanged.';
+                hint.textContent = ttsProvider === 'cartesia'
+                    ? 'Cartesia voice for spoken replies. Mic input uses your device speech recognition.'
+                    : 'Device voice is active. Cartesia voice will appear when it is connected.';
             }
         }
 
@@ -10508,7 +10510,7 @@ body:has(#plusMenu.show) #jumpLatestBtn {display:none!important}
             const sel = document.getElementById('settingsTtsVoice');
             if (!sel) return;
             const v = String(sel.value || 'system');
-            if (v === 'system') ttsVoice = v;
+            if (v === 'system' || (v === 'cartesia' && ttsProvider === 'cartesia')) ttsVoice = v;
             saveTtsPrefs();
         }
 
@@ -10525,14 +10527,26 @@ body:has(#plusMenu.show) #jumpLatestBtn {display:none!important}
                 const res = await fetch('/api/tts/status', { headers: clientHeaders() });
                 if (res.ok) {
                     const data = await res.json();
-                    ttsProvider = 'browser';
-                    if (data && data.defaultVoice && !localStorage.getItem(TTS_VOICE_KEY)) {
-                        ttsVoice = data.defaultVoice;
+                    ttsProvider = data && data.provider === 'cartesia' ? 'cartesia' : 'browser';
+                    const sel = document.getElementById('settingsTtsVoice');
+                    if (sel && Array.isArray(data.voices)) {
+                        sel.innerHTML = '';
+                        data.voices.forEach(function(voice) {
+                            const option = document.createElement('option');
+                            option.value = voice.id;
+                            option.textContent = voice.label;
+                            sel.appendChild(option);
+                        });
                     }
+                    const validVoices = Array.isArray(data.voices) ? data.voices.map(function(v) { return v.id; }) : ['system'];
+                    if (!validVoices.includes(ttsVoice)) ttsVoice = data.defaultVoice || 'system';
+                    if (!localStorage.getItem(TTS_VOICE_KEY) && data.defaultVoice) ttsVoice = data.defaultVoice;
                 }
             } catch (e) {
                 ttsProvider = 'browser';
+                ttsVoice = 'system';
             }
+            saveTtsPrefs();
             syncTtsSettingsUI();
         }
 

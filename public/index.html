@@ -4754,6 +4754,17 @@ html[data-reply-appearance="signature"] .reply-appearance-sample {
 }
 [dir="rtl"] .reply-appearance-sample { border-radius:12px 0 0 12px; }
 </style>
+<style>
+.gsa-chat-dialog { width:min(480px,calc(100% - 28px)); max-height:85dvh; margin:auto; border:1px solid var(--border); border-radius:18px; padding:20px; background:var(--black-light); color:var(--text); box-shadow:0 16px 60px #0006; }
+.gsa-chat-dialog::backdrop { background:#0009; }
+.gsa-chat-dialog h2 { font-size:1.2rem; }
+.gsa-chat-dialog p { margin-top:8px; color:var(--text-muted); }
+.gsa-chat-dialog :is(input,textarea) { display:block; width:100%; margin-top:14px; padding:10px; border:1px solid var(--border); border-radius:9px; font:inherit; background:var(--black); color:var(--text); }
+.gsa-chat-dialog textarea { min-height:110px; resize:vertical; }
+.gsa-chat-dialog footer { display:flex; justify-content:flex-end; gap:8px; margin-top:16px; }
+.gsa-chat-dialog button { min-height:42px; padding:8px 13px; border-radius:9px; border:1px solid var(--border); background:var(--black); color:var(--text); font:inherit; cursor:pointer; }
+.gsa-chat-dialog button[value="accept"] { background:#d4af37; color:#15120a; }
+</style>
 </head>
 <body class="gsa-polished gsa-chat">
     <script>
@@ -5815,8 +5826,8 @@ html[data-reply-appearance="signature"] .reply-appearance-sample {
         document.getElementById('conversationMemoryEnabled').addEventListener('change', event => {
             loadConversationMemory({ enabled: event.target.checked });
         });
-        document.getElementById('conversationMemoryClear').addEventListener('click', () => {
-            if (confirm('Clear the saved notes for this chat?')) loadConversationMemory({ clear: true });
+        document.getElementById('conversationMemoryClear').addEventListener('click', async () => {
+            if (await chatDialog('Clear the saved notes for this chat?')) loadConversationMemory({ clear: true });
         });
 
         function closeSettingsPanel() {
@@ -5889,7 +5900,7 @@ html[data-reply-appearance="signature"] .reply-appearance-sample {
         }
         async function clearAccountMemory() {
             if (!isLoggedIn()) return;
-            if (!confirm('Clear all remembered facts about you?')) return;
+            if (!await chatDialog('Clear all remembered facts about you?')) return;
             try {
                 const res = await apiFetch('/api/memory', { method: 'DELETE' });
                 const data = await res.json().catch(function() { return {}; });
@@ -6759,8 +6770,8 @@ html[data-reply-appearance="signature"] .reply-appearance-sample {
             }
         }
 
-        function deleteChat(id) {
-            if(!confirm('Delete this chat? This cannot be undone.')) return;
+        async function deleteChat(id) {
+            if(!await chatDialog('Delete this chat? This cannot be undone.')) return;
             delete chats[id];
             saveChatsLocal();
             deleteChatOnServer(id);
@@ -6773,8 +6784,40 @@ html[data-reply-appearance="signature"] .reply-appearance-sample {
             renderChatsList();
         }
 
-        function renameChat(id) {
-            const name = prompt('Rename chat:', chats[id].name);
+        function chatDialog(title, options = {}) {
+            return new Promise(resolve => {
+                const dialog = document.createElement('dialog');
+                const editing = Object.hasOwn(options, 'value');
+                dialog.className = 'gsa-chat-dialog';
+                dialog.setAttribute('aria-labelledby', 'gsa-chat-dialog-title');
+                dialog.innerHTML = '<form method="dialog"><h2 id="gsa-chat-dialog-title"></h2><p hidden></p><footer><button value="cancel" formnovalidate>Cancel</button><button value="accept"></button></footer></form>';
+                dialog.querySelector('h2').textContent = title;
+                const detail = dialog.querySelector('p');
+                if (options.detail) { detail.hidden = false; detail.textContent = options.detail; }
+                const accept = dialog.querySelector('[value="accept"]');
+                accept.textContent = options.action || 'Confirm';
+                let field;
+                if (editing) {
+                    field = document.createElement(options.multiline ? 'textarea' : 'input');
+                    field.value = options.value || '';
+                    field.setAttribute('aria-label', title);
+                    dialog.querySelector('footer').before(field);
+                }
+                dialog.addEventListener('close', () => {
+                    const accepted = dialog.returnValue === 'accept';
+                    const result = editing ? (accepted ? field.value : null) : accepted;
+                    dialog.remove();
+                    resolve(result);
+                }, { once:true });
+                document.body.appendChild(dialog);
+                dialog.showModal();
+                (field || dialog.querySelector('[value="cancel"]')).focus();
+                if (field && !options.multiline) field.select();
+            });
+        }
+
+        async function renameChat(id) {
+            const name = await chatDialog('Rename chat', {value:chats[id].name, action:'Save name'});
             if(name && name.trim()) {
                 chats[id].name = name.trim();
                 chats[id].named = true;
@@ -7064,20 +7107,20 @@ html[data-reply-appearance="signature"] .reply-appearance-sample {
             setTimeout(() => URL.revokeObjectURL(url), 1000);
         }
 
-        function editStudyNote(index, position) {
+        async function editStudyNote(index, position) {
             const note = studyMessageAt(index)?.studyArtifact?.notes?.[position];
             if (!note) return;
-            const text = window.prompt('Edit note', note.text);
+            const text = await chatDialog('Edit note', {value:note.text, multiline:true, action:'Save note'});
             if (!text?.trim()) return;
             note.text = text.trim().slice(0, 1200);
             saveStudyState();
             loadChat();
         }
 
-        function addStudyNote(index) {
+        async function addStudyNote(index) {
             const msg = studyMessageAt(index), artifact = msg && msg.studyArtifact;
             if (!artifact || artifact.type !== 'notes') return;
-            const text = window.prompt('Write a note');
+            const text = await chatDialog('Write a note', {value:'', multiline:true, action:'Add note'});
             if (!text || !text.trim()) return;
             artifact.notes.push({ id: 'note_' + Date.now(), text: text.trim().slice(0, 1200), color: ['gold','mint','rose','sky'][artifact.notes.length % 4] });
             saveStudyState(); loadChat();
@@ -7326,7 +7369,7 @@ html[data-reply-appearance="signature"] .reply-appearance-sample {
             else createNewChat();
         }
         function openProjectEditor(projectId, chatId) {
-            if (!isLoggedIn()) { alert('Sign in to create and sync projects across your devices.'); return; }
+            if (!isLoggedIn()) { showToast('Sign in to create and sync projects across your devices.', 'err', 4500); return; }
             projectDialogId = projectId || null;
             projectDialogChatId = chatId || null;
             projectDialogMode = chatId ? 'move' : (projectId ? 'edit' : 'create');
@@ -7382,7 +7425,7 @@ html[data-reply-appearance="signature"] .reply-appearance-sample {
                     color: projectSelectedColor,
                     icon: projectSelectedIcon
                 };
-                if (!body.name) { alert('Enter a project name.'); return; }
+                if (!body.name) { showToast('Enter a project name.', 'err', 4500); return; }
                 const url = projectDialogMode === 'edit' ? '/api/projects/' + encodeURIComponent(projectDialogId) : '/api/projects';
                 const res = await apiFetch(url, { method: projectDialogMode === 'edit' ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
                 const data = await res.json();
@@ -7394,12 +7437,12 @@ html[data-reply-appearance="signature"] .reply-appearance-sample {
                     try { localStorage.setItem('goldenspaceai2_active_project', activeProjectId); } catch (_) {}
                     createNewChat();
                 } else { renderProjectsList(); renderChatsList(); }
-            } catch (error) { alert(error.message || 'Could not save project.'); }
+            } catch (error) { showToast(error.message || 'Could not save project.', 'err', 4500); }
             finally { if (button) button.disabled = false; }
         }
         async function deleteProjectFromDialog() {
             const project = projects.find(function(p) { return p.id === projectDialogId; });
-            if (!project || !confirm('Delete project "' + project.name + '"? Its chats will stay in All chats.')) return;
+            if (!project || !await chatDialog('Delete project "' + project.name + '"? Its chats will stay in All chats.')) return;
             try {
                 const res = await apiFetch('/api/projects/' + encodeURIComponent(project.id), { method: 'DELETE' });
                 const data = await res.json();
@@ -7408,7 +7451,7 @@ html[data-reply-appearance="signature"] .reply-appearance-sample {
                 Object.keys(chats).forEach(function(id) { if (chats[id].projectId === project.id) { chats[id].projectId = null; syncChatToServer(id); } });
                 if (activeProjectId === project.id) selectProject(null);
                 closeProjectDialog(); renderProjectsList(); renderChatsList(); saveChatsLocal();
-            } catch (error) { alert(error.message || 'Could not delete project.'); }
+            } catch (error) { showToast(error.message || 'Could not delete project.', 'err', 4500); }
         }
 
         function renderChatsList() {
@@ -8613,17 +8656,18 @@ html[data-reply-appearance="signature"] .reply-appearance-sample {
             requestAiReply(lastUser.image || null);
         }
 
-        function editLastUserMessage(index) {
+        async function editLastUserMessage(index) {
             if (isSending || !currentChatId || !chats[currentChatId]) return;
             const msgs = chats[currentChatId].messages;
             if (index < 0 || index >= msgs.length || msgs[index].role !== 'user') return;
             const current = msgs[index].content || '';
-            const next = prompt('Edit message and resend:', current);
+            const chatId = currentChatId;
+            const next = await chatDialog('Edit message', {value:current, multiline:true, action:'Save and resend', detail:'Resending replaces the messages that follow.'});
+            if (currentChatId !== chatId || isSending || chats[chatId]?.messages !== msgs) return;
             if (next === null) return;
             const trimmed = next.trim();
             const attachedFile = msgs[index].attachedFile || null;
             if (!trimmed && !attachedFile && !msgs[index].image) return;
-            if (!confirm('Resend from this message? Later messages will be removed.')) return;
             const image = msgs[index].image || null;
             chats[currentChatId].messages = msgs.slice(0, index);
             saveChats();
@@ -10210,7 +10254,7 @@ html[data-reply-appearance="signature"] .reply-appearance-sample {
                     if (micPermissionGranted) {
                         try { recognition.start(); } catch (e) { liveMicOpen = false; setLivePhase('ready'); updateLiveMicButton(); }
                     } else {
-                        alert('Please allow microphone access first.');
+                        showToast('Please allow microphone access first.', 'err', 4500);
                         liveMicOpen = false;
                         voiceSessionActive = false;
                         setLivePhase('ready');
@@ -10629,7 +10673,7 @@ html[data-reply-appearance="signature"] .reply-appearance-sample {
             recognition.onerror = function(event) {
                 console.error('Speech error:', event.error);
                 if (event.error === 'not-allowed') {
-                    alert('Microphone access denied. Please allow it in browser settings.');
+                    showToast('Microphone access denied. Please allow it in browser settings.', 'err', 4500);
                     micPermissionGranted = false;
                     voiceCancelled = true;
                     voiceSessionActive = false;
@@ -10671,7 +10715,7 @@ html[data-reply-appearance="signature"] .reply-appearance-sample {
         function toggleVoiceInput() {
             if (liveModeActive) return;
             if (!recognition) { 
-                alert('Voice input not supported in this browser.'); 
+                showToast('Voice input not supported in this browser.', 'err', 4500); 
                 return; 
             }
             if (isRecording || voiceSessionActive) {
@@ -10681,7 +10725,7 @@ html[data-reply-appearance="signature"] .reply-appearance-sample {
                     requestMicPermission();
                     setTimeout(function() {
                         if (micPermissionGranted) startRecording();
-                        else alert('Please allow microphone access first.');
+                        else showToast('Please allow microphone access first.', 'err', 4500);
                     }, 500);
                     return;
                 }

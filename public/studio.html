@@ -71,6 +71,42 @@ button,input,textarea{font:inherit}.app{height:100dvh;display:grid;grid-template
 #studioGmailDialog li button{width:100%;overflow-wrap:anywhere;text-align:start}
 </style><script defer src="/studio-commands.js"></script><link rel="stylesheet" href="/studio-layout.css?v=4"><link rel="stylesheet" href="/writing-drafts.css"><script src="/writing-drafts.js"></script>
 <script defer src="/account-restriction.js" data-composer="input"></script>
+<style>
+.gsa-studio .studio-progress .progress-avatar {display:none}
+@media (max-width: 760px), (pointer: coarse) {
+ body.gsa-studio #app {height:var(--studio-visible-height,100dvh);overflow:hidden}
+ body.gsa-studio #app>.workspace {height:100%;min-height:0;min-width:0}
+ body.gsa-studio.studio-lite #app>.workspace,
+ body.gsa-studio.studio-lite #app.preview-open>.preview {
+  height:calc(var(--studio-visible-height,100dvh) - 49px - env(safe-area-inset-bottom))
+ }
+ body.gsa-studio.studio-lite .lite-views {bottom:var(--studio-keyboard-inset,0px)}
+ body.gsa-studio #app .topbar {flex:none}
+ body.gsa-studio #app .chat {flex:1 1 0;min-height:0;padding:14px clamp(10px,3vw,24px);overscroll-behavior:contain}
+ body.gsa-studio #app .composer-wrap {
+  position:relative;inset:auto;flex:0 0 auto;
+  padding:6px clamp(8px,2vw,18px) max(8px,env(safe-area-inset-bottom));background:var(--bg)
+ }
+ body.gsa-studio #app .composer {padding:7px 8px;border-radius:16px}
+ body.gsa-studio .compose-row textarea {font-size:16px;max-height:min(100px,23dvh)}
+ body.gsa-studio #app .hint {display:none}
+ body.gsa-studio .message-body {min-width:0;overflow-wrap:anywhere}
+}
+</style>
+<script>
+if(window.visualViewport){
+ const syncStudioViewport=()=>{
+  const viewport=window.visualViewport;
+  const root=document.documentElement;
+  if(viewport.scale>1.05)return;
+  root.style.setProperty('--studio-visible-height',viewport.height+'px');
+  root.style.setProperty('--studio-keyboard-inset',Math.max(0,window.innerHeight-viewport.height-viewport.offsetTop)+'px');
+ };
+ window.visualViewport.addEventListener('resize',syncStudioViewport);
+ window.visualViewport.addEventListener('scroll',syncStudioViewport);
+ syncStudioViewport();
+}
+</script>
 </head>
 <body class="gsa-polished gsa-studio">
 <script>
@@ -293,7 +329,15 @@ async function addStudioFiles(files){
   }catch(err){add('assistant',err.message||'Could not attach this file. Please try again.')}
  }
 }
-function cloneArtifact(a){try{return a?JSON.parse(JSON.stringify(a)):null}catch(e){return null}}function add(role,text,quick,artifact,mode){messages.push({role,text,quick:quick||[],sources:role==='assistant'?studioLastSources:[],artifact:cloneArtifact(artifact),mode:mode||null,at:new Date().toISOString()});renderMessages();save()}
+function studioChatText(value){
+ const raw=String(value||'').replace(/\\(?=[<>`])/g,'');
+ const cleaned=raw.replace(/(^|\n)[ \t]*(?:\x60{3,}|~{3,})[^\n]*\n[\s\S]*?(?:\n[ \t]*(?:\x60{3,}|~{3,})[^\n]*(?=\n|$)|$)/g,'$1').trim();
+ if(/<!doctype\s+html|<\/?(?:html|head|body|script|canvas|style)\b|document\.(?:querySelector|getElementById|createElement)\s*\(|\b(?:requestAnimationFrame|addEventListener)\s*\(|\b(?:function\s+\w+\s*\([^)]*\)\s*\{|(?:const|let|var)\s+\w+\s*=)/i.test(cleaned)){
+  return 'Open the project in Preview to see its source or run it.';
+ }
+ return cleaned||'Open Preview to work with project code.';
+}
+function cloneArtifact(a){try{return a?JSON.parse(JSON.stringify(a)):null}catch(e){return null}}function add(role,text,quick,artifact,mode){messages.push({role,text:role==='assistant'?studioChatText(text):text,quick:quick||[],sources:role==='assistant'?studioLastSources:[],artifact:cloneArtifact(artifact),mode:mode||null,at:new Date().toISOString()});renderMessages();save()}
 function renderStudioReply(text){
  try{return richText(text)||esc(text)}
  catch(error){
@@ -304,13 +348,14 @@ function renderStudioReply(text){
 function renderMessages(){
  $('empty').style.display=messages.length?'none':'grid';
  $('messages').innerHTML=messages.map((m,i)=>{
-  const copy='<div class="message-copy">'+(m.role==='assistant'?(window.WritingDrafts?.render(m.text,renderStudioReply)??renderStudioReply(m.text)):esc(m.text))+'</div>'+(m.role==='assistant'?studioSourcesHtml(m.sources):'')+(m.role==='user'&&m.attachments?.length?'<div class="studio-message-attachments">'+m.attachments.map(a=>'<span> '+(a.kind==='image'?'▧':'▤')+' '+esc(a.name)+'</span>').join('')+'</div>':'');
+  const visibleText=m.role==='assistant'?studioChatText(m.text):m.text;
+  const copy='<div class="message-copy">'+(m.role==='assistant'?(window.WritingDrafts?.render(visibleText,renderStudioReply)??renderStudioReply(visibleText)):esc(visibleText))+'</div>'+(m.role==='assistant'?studioSourcesHtml(m.sources):'')+(m.role==='user'&&m.attachments?.length?'<div class="studio-message-attachments">'+m.attachments.map(a=>'<span> '+(a.kind==='image'?'▧':'▤')+' '+esc(a.name)+'</span>').join('')+'</div>':'');
   const quick=m.quick&&m.quick.length?'<div class="quick-answers">'+m.quick.map(q=>'<button data-quick="'+esc(q)+'">'+esc(q)+'</button>').join('')+'</div>':'';
   const artifact=m.artifact?artifactCardHtml(m.artifact,i):'';
   if(m.role==='user'){const mode=m.mode?'<span class="message-mode">'+esc(toolLabels[m.mode]||m.mode)+'</span>':'';return '<article class="message user">'+mode+'<div class="message-body">'+copy+'</div></article>'};
   const sent=m.at?new Date(m.at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):'';
   const actions='<div class="message-actions"><button data-action="copy" data-index="'+i+'">Copy</button><button data-action="retry" data-index="'+i+'">Retry</button><button data-action="speak" data-index="'+i+'">Listen</button><button class="feedback-action '+(m.feedback==='like'?'active':'')+'" data-action="like" data-rating="like" data-index="'+i+'" title="Like response" aria-label="Like response">👍</button><button class="feedback-action '+(m.feedback==='dislike'?'active':'')+'" data-action="dislike" data-rating="dislike" data-index="'+i+'" title="Dislike response" aria-label="Dislike response">👎</button><time title="'+esc(m.at||'')+'">'+esc(sent)+'</time></div>';
-  return '<article class="message assistant"><div class="avatar">G</div><div class="message-body"><div class="message-head">GoldenoAI</div>'+copy+quick+artifact+actions+'</div></article>';
+  return '<article class="message assistant"><div class="message-body"><div class="message-head">GoldenoAI</div>'+copy+quick+artifact+actions+'</div></article>';
  }).join('');
  $('messages').querySelectorAll('[data-quick]').forEach(button=>button.addEventListener('click',()=>useQuick(0,button.dataset.quick)));
  $('messages').querySelectorAll('[data-action]').forEach(button=>button.addEventListener('click',()=>handleMessageAction(button.dataset.action,Number(button.dataset.index),button)));
@@ -515,11 +560,18 @@ async function editCurrentArtifact(request,redesign=false){
 }
 async function generalChat(){
  thinking(true);
- let reply=await apiChat((window.WritingDrafts?.instruction||'')+'\nReply as GoldenoAI Studio. Be concise, polished, and highly organized. Use short paragraphs, meaningful bold labels, and real Markdown lists when useful. Never print escaped Markdown such as \\*\\*bold\\*\\*. Do not repeat greetings, do not offer unnecessary options, and do not ask a follow-up question unless the missing answer materially changes the result.');
+ let reply=await apiChat((window.WritingDrafts?.instruction||'')+'\nReply as GoldenoAI Studio. Keep runnable code in Preview and describe changes in chat. Be concise, polished, and highly organized. Use short paragraphs, meaningful bold labels, and real Markdown lists when useful. Never print escaped Markdown such as \\*\\*bold\\*\\*. Do not repeat greetings, do not offer unnecessary options, and do not ask a follow-up question unless the missing answer materially changes the result.');
  if(!String(reply||'').trim()||/^(?:no response generated\.?|empty response)$/i.test(String(reply).trim())){
-  reply=await apiChat((window.WritingDrafts?.instruction||'')+'\nGive the user a complete direct answer now. If they accepted an earlier offer, perform the requested work instead of discussing it. Do not return an empty response.')
+  reply=await apiChat((window.WritingDrafts?.instruction||'')+'\nGive the user a complete direct answer now. Keep runnable code in Preview. If they accepted an earlier offer, perform the requested work instead of discussing it. Do not return an empty response.')
  }
  if(!String(reply||'').trim())throw new Error('GoldenoAI did not return a response. Press Retry.');
+ const html=extractRunnableHtml(reply);
+ if(html){
+  currentArtifact={kind:'code',data:html,title:'Runnable project'};
+  add('assistant','Your project is ready in Preview.',[],currentArtifact);
+  renderArtifact(currentArtifact);
+  return;
+ }
  add('assistant',reply)
 }
 function extractRunnableHtml(text){
@@ -726,7 +778,7 @@ async function handleMessageAction(action,index,button){
   return;
  }
  if(action==='copy'){
-  try{await navigator.clipboard.writeText(msg.text);button.textContent='Copied';setTimeout(()=>button.textContent='Copy',1200)}catch(e){const area=document.createElement('textarea');area.value=msg.text;document.body.appendChild(area);area.select();document.execCommand('copy');area.remove()}
+  try{await navigator.clipboard.writeText(studioChatText(msg.text));button.textContent='Copied';setTimeout(()=>button.textContent='Copy',1200)}catch(e){const area=document.createElement('textarea');area.value=msg.text;document.body.appendChild(area);area.select();document.execCommand('copy');area.remove()}
  }
  if(action==='speak'){
   if(!('speechSynthesis' in window))return alert('Speak aloud is not supported on this device.');

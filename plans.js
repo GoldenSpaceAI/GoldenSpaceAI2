@@ -137,10 +137,35 @@ const PLAN_DEFS = {
         allowThinking: true,
         allowExpert4: true,
         allowExpert16: true
+    },
+    custom: {
+        id: 'custom',
+        label: 'Custom',
+        priceUsd: 1,
+        fastUsd: 1,
+        thinkShareUsd: 0,
+        expert16Usd: 0,
+        chatUsd: 1,
+        studioUsd: 0,
+        retainedUsd: 0,
+        imagesPerDay: 5,
+        imagineSearchesPerDay: 2,
+        imagineImagesPerDay: 20,
+        imagineVideosPerDay: 10,
+        talkMinutes: 1,
+        talkPeriod: 'period',
+        fastPeriod: 'period',
+        allowThinking: true,
+        allowExpert4: true,
+        allowExpert16: true
     }
 };
 
-const PLAN_RANK = { free: 0, plus: 1, pro: 2, max: 3 };
+const PLAN_RANK = { free: 0, plus: 1, pro: 2, max: 3, custom: 1 };
+const CUSTOM_MODEL_ACCESS_FEES = { thinking: 1.50, expert4: 3.50, expert16: 7.00 };
+const CUSTOM_MODEL_USAGE = { thinking: 1.00, expert4: 2.50, expert16: 5.00 };
+const CUSTOM_ALL_MODELS_FEE = 12.00;
+const CUSTOM_EXPIRY_MARKUP = { '30d': 0, '1y': 0.10, never: 0.20 };
 const OFFICE_DOCUMENT_WINDOW_MS = 3 * 24 * 60 * 60 * 1000;
 const OFFICE_DOCUMENT_CAPS = { free: 2, plus: 5, pro: 10, max: 0 }; // zero means unlimited
 
@@ -171,6 +196,8 @@ function cloneCaps(c) {
         thinkShareUsd: roundUsd(Math.max(0, Number(thinkShareUsd) || 0)),
         expert16Usd: roundUsd(Math.max(0, Number(expert16Usd) || 0))
     };
+    if (src.thinkingUsd != null) result.thinkingUsd = roundUsd(Math.max(0, Number(src.thinkingUsd) || 0));
+    if (src.expert4Usd != null) result.expert4Usd = roundUsd(Math.max(0, Number(src.expert4Usd) || 0));
     if (src.chatUsd != null) result.chatUsd = roundUsd(Math.max(0, Number(src.chatUsd) || 0));
     if (src.studioUsd != null) result.studioUsd = roundUsd(Math.max(0, Number(src.studioUsd) || 0));
     return result;
@@ -225,6 +252,8 @@ function defWithCaps(planId, caps) {
         fastUsd: c.fastUsd,
         thinkShareUsd: c.thinkShareUsd,
         expert16Usd: c.expert16Usd,
+        thinkingUsd: c.thinkingUsd != null ? c.thinkingUsd : base.thinkingUsd,
+        expert4Usd: c.expert4Usd != null ? c.expert4Usd : base.expert4Usd,
         chatUsd: c.chatUsd != null ? c.chatUsd : base.chatUsd,
         studioUsd: c.studioUsd != null ? c.studioUsd : base.studioUsd,
         retainedUsd: base.retainedUsd || 0,
@@ -232,9 +261,9 @@ function defWithCaps(planId, caps) {
         talkMinutes: Number(base.talkMinutes) || 0,
         talkPeriod: base.talkPeriod || (base.id === 'free' ? 'weekly' : 'period'),
         fastPeriod: base.fastPeriod,
-        allowThinking: !!base.allowThinking,
-        allowExpert4: !!base.allowExpert4,
-        allowExpert16: !!base.allowExpert16
+        allowThinking: c.thinkingUsd != null ? c.thinkingUsd > 0 : !!base.allowThinking,
+        allowExpert4: c.expert4Usd != null ? c.expert4Usd > 0 : !!base.allowExpert4,
+        allowExpert16: c.expert16Usd != null ? c.expert16Usd > 0 : !!base.allowExpert16
     };
 }
 
@@ -272,13 +301,76 @@ function migrateLegacyCaps(planId, legacy) {
     };
 }
 
-function modesForPlan(planId) {
+function modesForPlan(planId, customPlan) {
     const def = PLAN_DEFS[planId] || PLAN_DEFS.free;
+    const selected = customPlan && customPlan.models ? customPlan.models : null;
     return {
         fast: true,
-        thinking: !!def.allowThinking,
-        expert4: !!def.allowExpert4,
-        expert16: !!def.allowExpert16
+        thinking: selected ? !!selected.thinking : !!def.allowThinking,
+        expert4: selected ? !!selected.expert4 : !!def.allowExpert4,
+        expert16: selected ? !!selected.expert16 : !!def.allowExpert16
+    };
+}
+
+function priceCustomPlan(selection = {}) {
+    const modelSelection = selection.models && typeof selection.models === 'object' ? selection.models : selection;
+    const models = {
+        thinking: !!modelSelection.thinking,
+        expert4: !!modelSelection.expert4,
+        expert16: !!modelSelection.expert16
+    };
+    const allSelected = models.thinking && models.expert4 && models.expert16;
+    const accessUsd = allSelected
+        ? CUSTOM_ALL_MODELS_FEE
+        : (models.thinking ? CUSTOM_MODEL_ACCESS_FEES.thinking : 0) +
+          (models.expert4 ? CUSTOM_MODEL_ACCESS_FEES.expert4 : 0) +
+          (models.expert16 ? CUSTOM_MODEL_ACCESS_FEES.expert16 : 0);
+    const extraCount = Math.max(0, Math.min(19, Math.floor(Number(selection.extraCount) || 0)));
+    const extraModel = ['thinking', 'expert4', 'expert16'].includes(selection.extraModel) ? selection.extraModel : '';
+    if (extraCount && (!extraModel || !models[extraModel])) return { ok: false, error: 'Choose an enabled model for the extra usage pack.' };
+    const studioCreditsUsd = Math.round(Math.max(0, Math.min(100, Number(selection.studioCreditsUsd) || 0)) * 100) / 100;
+    const mediaCreditsUsd = Math.round(Math.max(0, Math.min(100, Number(selection.mediaCreditsUsd) || 0)) * 100) / 100;
+    const expiry = ['30d', '1y', 'never'].includes(selection.expiry) ? selection.expiry : '30d';
+    const budgets = {
+        fastUsd: 1,
+        thinkingUsd: models.thinking ? CUSTOM_MODEL_USAGE.thinking : 0,
+        expert4Usd: models.expert4 ? CUSTOM_MODEL_USAGE.expert4 : 0,
+        expert16Usd: models.expert16 ? CUSTOM_MODEL_USAGE.expert16 : 0
+    };
+    if (extraCount) budgets[extraModel + 'Usd'] += extraCount * 4;
+    budgets.thinkShareUsd = budgets.thinkingUsd + budgets.expert4Usd;
+    budgets.chatUsd = budgets.fastUsd + budgets.thinkShareUsd + budgets.expert16Usd;
+    budgets.studioUsd = studioCreditsUsd;
+    const creditsUsd = studioCreditsUsd + mediaCreditsUsd;
+    const expiryMarkupUsd = Math.round(creditsUsd * CUSTOM_EXPIRY_MARKUP[expiry] * 100) / 100;
+    const initialModelBudgetUsd = (models.thinking ? CUSTOM_MODEL_USAGE.thinking : 0) +
+        (models.expert4 ? CUSTOM_MODEL_USAGE.expert4 : 0) +
+        (models.expert16 ? CUSTOM_MODEL_USAGE.expert16 : 0);
+    const extraUsagePriceUsd = extraCount * 5;
+    const amountUsd = Math.round((1 + accessUsd + initialModelBudgetUsd + extraUsagePriceUsd + creditsUsd + expiryMarkupUsd) * 100) / 100;
+    if (amountUsd < 1 || amountUsd > 100) return { ok: false, error: 'A custom plan must total between $1 and $100.' };
+    return {
+        ok: true,
+        models,
+        accessUsd: Math.round(accessUsd * 100) / 100,
+        budgets,
+        extraModel,
+        extraCount,
+        extraUsagePriceUsd,
+        studioCreditsUsd,
+        mediaCreditsUsd,
+        expiry,
+        expiryMarkupUsd,
+        amountUsd,
+        caps: {
+            fastUsd: budgets.fastUsd,
+            thinkShareUsd: budgets.thinkShareUsd,
+            expert16Usd: budgets.expert16Usd,
+            thinkingUsd: budgets.thinkingUsd,
+            expert4Usd: budgets.expert4Usd,
+            chatUsd: budgets.chatUsd,
+            studioUsd: budgets.studioUsd
+        }
     };
 }
 
@@ -741,7 +833,7 @@ function createPlansStore(dataDir, options = {}) {
         const now = Date.now();
         const queued = Array.isArray(sub.queuedSubscriptions) ? sub.queuedSubscriptions.slice() : [];
         const currentActive = sub.plan && sub.plan !== 'free' && Number.isFinite(Date.parse(sub.endsAt || '')) && now < Date.parse(sub.endsAt);
-        if (currentActive) return;
+        if (currentActive || sub.neverExpires === true) return;
         if (sub.plan && sub.plan !== 'free' && Date.parse(sub.endsAt || 0) > 0) {
             const phone = normalizePhone(sub.phone);
             if (phone && store.phoneIndex[phone] === deviceId) delete store.phoneIndex[phone];
@@ -803,6 +895,8 @@ function createPlansStore(dataDir, options = {}) {
             plan: sub.plan,
             def: defWithCaps(sub.plan, caps),
             caps,
+            customPlan: sub.customPlan || null,
+            neverExpires: sub.neverExpires === true,
             phone: sub.phone || null,
             startsAt: sub.startsAt || null,
             endsAt: sub.endsAt || null,
@@ -1014,6 +1108,8 @@ function createPlansStore(dataDir, options = {}) {
         if (!Array.isArray(u.officeDocumentExports)) u.officeDocumentExports = [];
         // Migrate legacy-only rows
         if (u.fastSpendUsd == null) u.fastSpendUsd = 0;
+        if (u.thinkingSpendUsd == null) u.thinkingSpendUsd = 0;
+        if (u.expert4SpendUsd == null) u.expert4SpendUsd = 0;
         if (u.thinkShareSpendUsd == null) {
             u.thinkShareSpendUsd = roundUsd(Number(u.otherSpendUsd) || 0);
         }
@@ -1061,6 +1157,8 @@ function createPlansStore(dataDir, options = {}) {
             u.periodStartsAt = periodKey;
             u.fastSpendUsd = 0;
             u.thinkShareSpendUsd = 0;
+            u.thinkingSpendUsd = 0;
+            u.expert4SpendUsd = 0;
             u.expert16SpendUsd = 0;
             u.chatSpendUsd = 0;
             u.studioSpendUsd = 0;
@@ -1119,6 +1217,18 @@ function createPlansStore(dataDir, options = {}) {
         }
         // thinkShare (and legacy "other")
         return roundUsd(Math.max(0, thinkShareCap - thinkShareUsed(u)));
+    }
+
+    function remainingCustomModel(deviceId, kind) {
+        const effective = getEffectivePlan(deviceId);
+        const u = ensureUsage(deviceId);
+        const cap = kind === 'thinking'
+            ? Number(effective.def.thinkingUsd) || 0
+            : Number(effective.def.expert4Usd) || 0;
+        const used = kind === 'thinking'
+            ? Number(u.thinkingSpendUsd) || 0
+            : Number(u.expert4SpendUsd) || 0;
+        return roundUsd(Math.max(0, cap - used));
     }
 
     /**
@@ -1559,7 +1669,7 @@ function createPlansStore(dataDir, options = {}) {
         const kind = resolveUsageKind(mode, agents);
         const pool = poolForKind(kind);
         const effective = getEffectivePlan(deviceId);
-        const modes = modesForPlan(effective.plan);
+        const modes = modesForPlan(effective.plan, effective.customPlan);
 
         if (kind === 'thinking' && !modes.thinking) {
             return { ok: false, error: buildLimitError(kind, deviceId), kind, pool };
@@ -1582,7 +1692,9 @@ function createPlansStore(dataDir, options = {}) {
         if (surfaceLeft != null && surfaceLeft <= 1e-9) {
             return { ok: false, error: { status: 429, code: 'surface_limit_reached', reply: 'Your ' + (surface === 'studio' ? 'Studio' : 'Chat') + ' allowance is used for this period. ' + (surface === 'studio' ? 'Use Chat for remaining model capacity.' : 'Use Studio for remaining model capacity.'), upgradeUrl: '/upgrade', limit: { surface, percent: 100, percentLeft: 0, unit: 'percent', plan: effective.plan, resets: 'period' } }, kind, pool, surface };
         }
-        const left = remainingFor(deviceId, pool);
+        const left = effective.plan === 'custom' && (kind === 'thinking' || kind === 'expert4')
+            ? remainingCustomModel(deviceId, kind)
+            : remainingFor(deviceId, pool);
         if (left <= 1e-9) {
             // Hard-stop this bucket; demote only when all usable buckets are done
             if (effective.plan !== 'free') {
@@ -1620,8 +1732,13 @@ function createPlansStore(dataDir, options = {}) {
         } else {
             // thinkShare — Thinking and Expert 4 share; never borrow from Expert16/Fast
             u.thinkShareSpendUsd = roundUsd(thinkShareUsed(u) + cost);
-            if (kind === 'thinking') u.thinking = (Number(u.thinking) || 0) + 1;
-            else if (kind === 'expert4') u.expert4 = (Number(u.expert4) || 0) + 1;
+            if (kind === 'thinking') {
+                u.thinkingSpendUsd = roundUsd((Number(u.thinkingSpendUsd) || 0) + cost);
+                u.thinking = (Number(u.thinking) || 0) + 1;
+            } else if (kind === 'expert4') {
+                u.expert4SpendUsd = roundUsd((Number(u.expert4SpendUsd) || 0) + cost);
+                u.expert4 = (Number(u.expert4) || 0) + 1;
+            }
         }
         u[surface + 'SpendUsd'] = roundUsd((Number(u[surface + 'SpendUsd']) || 0) + cost);
         u.otherSpendUsd = roundUsd(thinkShareUsed(u) + expert16Used(u));
@@ -1706,7 +1823,7 @@ function createPlansStore(dataDir, options = {}) {
             roundUsd(effective.caps.thinkShareUsd) !== roundUsd(baseDef.thinkShareUsd) ||
             roundUsd(effective.caps.expert16Usd) !== roundUsd(baseDef.expert16Usd)
         );
-        const modes = modesForPlan(effective.plan);
+        const modes = modesForPlan(effective.plan, effective.customPlan);
         return {
             plan: effective.plan,
             label: effective.def.label,
@@ -1714,6 +1831,7 @@ function createPlansStore(dataDir, options = {}) {
             phone: effective.phone,
             startsAt: effective.startsAt,
             endsAt: effective.endsAt,
+            customPlan: effective.customPlan || null,
             retainedUsd: effective.def.retainedUsd || 0,
             imagesPerDay: imagesCap,
             imagineSearchesPerDay: Number(imagineDef.imagineSearchesPerDay) || 0,
@@ -1764,6 +1882,12 @@ function createPlansStore(dataDir, options = {}) {
                 thinkShareSpendUsd: thinkUsed,
                 thinkShareCapUsd: thinkShareCap,
                 thinkShareLeftUsd: roundUsd(Math.max(0, thinkShareCap - thinkUsed)),
+                thinkingSpendUsd: Number(u.thinkingSpendUsd) || 0,
+                thinkingCapUsd: Number(effective.def.thinkingUsd) || thinkShareCap,
+                thinkingLeftUsd: roundUsd(Math.max(0, (Number(effective.def.thinkingUsd) || thinkShareCap) - (Number(u.thinkingSpendUsd) || 0))),
+                expert4SpendUsd: Number(u.expert4SpendUsd) || 0,
+                expert4BudgetUsd: Number(effective.def.expert4Usd) || 0,
+                expert4LeftUsd: roundUsd(Math.max(0, (Number(effective.def.expert4Usd) || 0) - (Number(u.expert4SpendUsd) || 0))),
                 expert16SpendUsd: e16Used,
                 expert16CapUsd: expert16Cap,
                 expert16LeftUsd: roundUsd(Math.max(0, expert16Cap - e16Used)),
@@ -1789,10 +1913,10 @@ function createPlansStore(dataDir, options = {}) {
                 fastCap: fastCap,
                 fastPlanCap: fastCap,
                 fastHalved: false,
-                thinking: thinkUsed,
-                thinkingCap: thinkShareCap,
-                expert4: 0,
-                expert4Cap: 0,
+                thinking: effective.plan === 'custom' ? (Number(u.thinkingSpendUsd) || 0) : thinkUsed,
+                thinkingCap: effective.plan === 'custom' ? (Number(effective.def.thinkingUsd) || 0) : thinkShareCap,
+                expert4: effective.plan === 'custom' ? (Number(u.expert4SpendUsd) || 0) : 0,
+                expert4Cap: effective.plan === 'custom' ? (Number(effective.def.expert4Usd) || 0) : 0,
                 expert16: e16Used,
                 expert16Cap: expert16Cap,
                 requestCounts: {
@@ -1836,7 +1960,7 @@ function createPlansStore(dataDir, options = {}) {
     function getPlanStatusUi(deviceId) {
         const status = getStatus(deviceId);
         const u = status.usage || {};
-        const modes = status.modes || modesForPlan(status.plan);
+        const modes = status.modes || modesForPlan(status.plan, status.customPlan);
         const quotas = [];
 
         function pct(used, limit) {
@@ -1875,7 +1999,10 @@ function createPlansStore(dataDir, options = {}) {
             u.fastCapUsd || 0
         ));
 
-        if ((u.thinkShareCapUsd || 0) > 0 || modes.thinking) {
+        if (status.plan === 'custom') {
+            if (modes.thinking) quotas.push(quotaRow('thinking', 'Thinking', '30 days', u.thinkingSpendUsd || 0, u.thinkingCapUsd || 0, 'Separate custom budget.'));
+            if (modes.expert4) quotas.push(quotaRow('expert4', 'Expert 4', '30 days', u.expert4SpendUsd || 0, u.expert4BudgetUsd || 0, 'Separate custom budget.'));
+        } else if ((u.thinkShareCapUsd || 0) > 0 || modes.thinking) {
             quotas.push(quotaRow(
                 'thinkShare',
                 modes.expert4 ? 'Thinking + Expert 4' : 'Thinking',
@@ -1991,7 +2118,7 @@ function createPlansStore(dataDir, options = {}) {
                 rules: stacking.rules || []
             },
             quotas: ui.quotas,
-            modes: ui.modes || modesForPlan(status.plan),
+            modes: ui.modes || modesForPlan(status.plan, status.customPlan),
             imagesPerDay: ui.imagesPerDay || 0,
             talkMinutes: ui.talkMinutes || 0,
             talkPeriod: ui.talkPeriod || (status.plan === 'free' ? 'weekly' : 'period'),
@@ -2112,11 +2239,28 @@ function createPlansStore(dataDir, options = {}) {
 
     // Consume non-expiring/top-up feature credits (1 credit = $0.01). Monthly/plan
     // balances are represented in the same USD ledger and are always consumed first.
+    function pruneCustomCreditLots(c, field) {
+        const now = Date.now();
+        const list = Array.isArray(c[field]) ? c[field] : [];
+        const keep = list.filter(lot => lot && Number(lot.amountUsd) > 0 &&
+            (!lot.expiresAt || (Date.parse(lot.expiresAt) > now)));
+        c[field] = keep;
+        return keep;
+    }
+
+    function customLotsCents(lots) {
+        return lots.reduce((sum, lot) => sum + Math.max(0, Math.round((Number(lot.amountUsd) || 0) * 100)), 0);
+    }
+
     function ensureStudioWallet(ownerKey) {
         const store=read(), effective=getEffectivePlan(ownerKey);
-        const grants={free:[5,2],plus:[50,50],pro:[150,150],max:[250,250]};
+        const grants={free:[5,2],plus:[50,50],pro:[150,150],max:[250,250],custom:[0,0]};
         const period=effective.plan==='free' ? utcWeekKey() : effective.startsAt || '';
         const c=store.credits[ownerKey] || {};
+        if(!Array.isArray(c.studioCustomLots))c.studioCustomLots=[];
+        if(!Array.isArray(c.mediaCustomLots))c.mediaCustomLots=[];
+        pruneCustomCreditLots(c, 'studioCustomLots');
+        pruneCustomCreditLots(c, 'mediaCustomLots');
         if(!c.signupMediaBonusGranted){ c.mediaUsd=roundUsd((Number(c.mediaUsd)||0)+0.08); c.signupMediaBonusGranted=true; store.credits[ownerKey]=c; save(); }
         if(c.studioPeriod !== period || c.studioPlan !== effective.plan){
             const [ai,media]=grants[effective.plan] || [0,0];
@@ -2131,11 +2275,29 @@ function createPlansStore(dataDir, options = {}) {
         if(!ownerKey||amount<=0)return {ok:true,chargedUsd:0,remainingUsd:0};
         const c=ensureStudioWallet(ownerKey),key=bucket==='mediaUsd'?'mediaUsd':bucket==='studioUsd'?'studioUsd':bucket==='documentsUsd'?'documentsUsd':'chatUsd';
         const monthlyKey=key==='mediaUsd'?'monthlyMedia':key==='studioUsd'||key==='documentsUsd'?'monthlyStudioAi':null;
-        const monthly=monthlyKey?Math.max(0,Number(c[monthlyKey])||0):0,topup=Math.max(0,Math.round((Number(c[key])||0)*100));
-        if(monthly+topup<amount)return {ok:false,chargedUsd:0,remainingUsd:(monthly+topup)/100,shortfallUsd:(amount-monthly-topup)/100};
+        const customKey=key==='mediaUsd'?'mediaCustomLots':key==='studioUsd'?'studioCustomLots':null;
+        const lots=customKey?pruneCustomCreditLots(c,customKey).slice().sort((a,b)=>(Date.parse(a.expiresAt||'9999-12-31')||Infinity)-(Date.parse(b.expiresAt||'9999-12-31')||Infinity)): [];
+        const monthly=monthlyKey?Math.max(0,Number(c[monthlyKey])||0):0;
+        const custom=customLotsCents(lots);
+        const topup=Math.max(0,Math.round((Number(c[key])||0)*100));
+        if(monthly+custom+topup<amount)return {ok:false,chargedUsd:0,remainingUsd:(monthly+custom+topup)/100,shortfallUsd:(amount-monthly-custom-topup)/100};
         const fromMonthly=Math.min(monthly,amount); if(monthlyKey)c[monthlyKey]=monthly-fromMonthly;
-        c[key]=roundUsd((topup-(amount-fromMonthly))/100);read().credits[ownerKey]=c;save();flushSync();
-        return {ok:true,chargedUsd:amount/100,remainingUsd:(monthly+topup-amount)/100,fromMonthly,fromTopup:amount-fromMonthly};
+        let remainder=amount-fromMonthly;
+        const fromCustomLots=[];
+        for(const lot of lots){
+            if(remainder<=0)break;
+            const cents=Math.max(0,Math.round((Number(lot.amountUsd)||0)*100));
+            const take=Math.min(cents,remainder);
+            if(take>0){
+                lot.amountUsd=roundUsd((cents-take)/100);
+                remainder-=take;
+                fromCustomLots.push({id:lot.id,amountUsd:roundUsd(take/100),expiresAt:lot.expiresAt||null});
+            }
+        }
+        const fromTopup=remainder;
+        c[key]=roundUsd((topup-fromTopup)/100);
+        read().credits[ownerKey]=c;save();flushSync();
+        return {ok:true,chargedUsd:amount/100,remainingUsd:(monthly+custom+topup-amount)/100,fromMonthly,fromTopup,fromCustomLots};
     }
     function refundCredits(ownerKey,bucket,amountUsd,receipt){
         const amount=Math.round((Number(amountUsd)||0)*100);if(!ownerKey||amount<=0)return null;
@@ -2143,13 +2305,31 @@ function createPlansStore(dataDir, options = {}) {
         const monthlyKey=key==='mediaUsd'?'monthlyMedia':key==='studioUsd'||key==='documentsUsd'?'monthlyStudioAi':null;
         const monthly=receipt&&monthlyKey?Math.min(amount,Number(receipt.fromMonthly)||0):0;
         if(monthlyKey)c[monthlyKey]=(Number(c[monthlyKey])||0)+monthly;
-        c[key]=roundUsd((Number(c[key])||0)+(amount-monthly)/100);read().credits[ownerKey]=c;save();flushSync();return c;
+        const customKey=key==='mediaUsd'?'mediaCustomLots':key==='studioUsd'?'studioCustomLots':null;
+        const customParts=Array.isArray(receipt&&receipt.fromCustomLots)?receipt.fromCustomLots:[];
+        const customCents=customParts.reduce((sum,part)=>sum+Math.max(0,Math.round((Number(part.amountUsd)||0)*100)),0);
+        if(customKey&&customCents){
+            if(!Array.isArray(c[customKey]))c[customKey]=[];
+            customParts.forEach(part=>{
+                const id=String(part.id||'');
+                let lot=c[customKey].find(item=>item.id===id);
+                if(!lot){lot={id:id||'refund_'+Date.now().toString(36)+'_'+crypto.randomBytes(2).toString('hex'),amountUsd:0,expiresAt:part.expiresAt||null};c[customKey].push(lot);}
+                lot.amountUsd=roundUsd((Number(lot.amountUsd)||0)+(Number(part.amountUsd)||0));
+            });
+        }
+        const topupCents=Math.max(0,amount-monthly-customCents);
+        c[key]=roundUsd((Number(c[key])||0)+topupCents/100);read().credits[ownerKey]=c;save();flushSync();return c;
     }
     function getCredits(ownerKey){
         const c=ensureStudioWallet(ownerKey);
+        const studioLots=pruneCustomCreditLots(c,'studioCustomLots'),mediaLots=pruneCustomCreditLots(c,'mediaCustomLots');
+        read().credits[ownerKey]=c;
         return {totalUsd:roundUsd(c.totalUsd),rateUsd:0.01, monthly:{studioAi:Number(c.monthlyStudioAi)||0,media:Number(c.monthlyMedia)||0},remaining:{
             chatUsd:roundUsd(c.chatUsd),studioUsd:roundUsd(c.studioUsd),mediaUsd:roundUsd(c.mediaUsd),documentsUsd:roundUsd(c.documentsUsd)
-        },available:{studioAi:(Number(c.monthlyStudioAi)||0)+Math.round((Number(c.studioUsd)||0)*100),media:(Number(c.monthlyMedia)||0)+Math.round((Number(c.mediaUsd)||0)*100)}};
+        },available:{
+            studioAi:(Number(c.monthlyStudioAi)||0)+customLotsCents(studioLots)+Math.round((Number(c.studioUsd)||0)*100),
+            media:(Number(c.monthlyMedia)||0)+customLotsCents(mediaLots)+Math.round((Number(c.mediaUsd)||0)*100)
+        },customExpiry:{studio:studioLots.map(l=>l.expiresAt||null),media:mediaLots.map(l=>l.expiresAt||null)}};
     }
 
     function recordMessageFeedback({ ownerKey, surface, messageId, rating, excerpt } = {}) {
@@ -2242,14 +2422,24 @@ function createPlansStore(dataDir, options = {}) {
         return { ok: true, payment, split: { chatUsd: each, studioUsd: each, mediaUsd: each, documentsUsd: each } };
     }
 
-    function createPaymentRequest({ deviceId, plan, billingPeriod, phone, email, userId, ip, currentPlan, paymentMethod = 'omt' } = {}) {
+    function createPaymentRequest({ deviceId, plan, billingPeriod, phone, email, userId, ip, currentPlan, paymentMethod = 'omt', customPlan, ageConsent } = {}) {
         const planId = String(plan || '').toLowerCase();
         const def = PLAN_DEFS[planId];
         if (!def || planId === 'free') {
-            return { ok: false, error: 'Choose Plus, Pro, or Max.' };
+            return { ok: false, error: 'Choose a listed plan.' };
         }
-        const billing = billingPeriod === 'yearly' ? 'yearly' : 'monthly';
-        const amount = billing === 'yearly' ? YEARLY_PRICES[planId] : def.priceUsd;
+        if (ageConsent !== true) return { ok: false, error: 'Confirm you are 18+ or have permission from a parent or guardian.' };
+        const billing = billingPeriod === 'yearly' && planId !== 'custom' ? 'yearly' : 'monthly';
+        let normalizedCustomPlan = null;
+        let amount;
+        if (planId === 'custom') {
+            const result = priceCustomPlan(customPlan || {});
+            if (!result.ok) return result;
+            normalizedCustomPlan = result;
+            amount = result.amountUsd;
+        } else {
+            amount = billing === 'yearly' ? YEARLY_PRICES[planId] : def.priceUsd;
+        }
         const normalized = normalizePhone(phone);
         if (!isValidOmtPhone(normalized)) {
             return { ok: false, error: 'Enter a valid sender wallet number.' };
@@ -2324,6 +2514,8 @@ function createPlansStore(dataDir, options = {}) {
             createdAt: new Date().toISOString(),
             decidedAt: null,
             currentPlan: currentPlanNorm,
+            ageConsent: true,
+            customPlan: normalizedCustomPlan,
             ip: ipNorm || null,
             geo: null
         };
@@ -2510,7 +2702,9 @@ function createPlansStore(dataDir, options = {}) {
             stackedTo: p.stackedTo || null,
             capsBefore: p.capsBefore || null,
             capsDelta: p.capsDelta || null,
-            capsAfter: p.capsAfter || (live && live.caps) || null
+            capsAfter: p.capsAfter || (live && live.caps) || null,
+            customPlan: p.customPlan || null,
+            ageConsent: p.ageConsent === true
         };
     }
 
@@ -2519,7 +2713,11 @@ function createPlansStore(dataDir, options = {}) {
     }
 
     function listPaymentsAdmin() {
-        return read().payments.map(mapPaymentAdmin);
+        return read().payments.slice().sort((a, b) => {
+            const aTime = Date.parse(a && a.createdAt || '') || 0;
+            const bTime = Date.parse(b && b.createdAt || '') || 0;
+            return bTime - aTime;
+        }).map(mapPaymentAdmin);
     }
 
     function getPayment(id) {
@@ -2589,6 +2787,65 @@ function createPlansStore(dataDir, options = {}) {
         }
 
         const planId = payment.plan;
+        if (planId === 'custom') {
+            const custom = priceCustomPlan(payment.customPlan || {});
+            if (!custom.ok || Math.abs(Number(payment.amount) - Number(custom.amountUsd)) > 0.001) {
+                return { ok: false, error: 'Custom plan details do not match the requested amount.' };
+            }
+            const startsAt = new Date();
+            const endsAt = new Date(startsAt.getTime() + PAID_PERIOD_MS);
+            const previousOwner = phone ? store.phoneIndex[phone] : null;
+            if (previousOwner && previousOwner !== ownerKey) {
+                store.subscriptions[previousOwner] = {
+                    plan: 'free', phone: null, startsAt: null, endsAt: null, paymentRequestId: null,
+                    caps: null, stackMode: null, replacedBy: payment.id, expiredAt: startsAt.toISOString()
+                };
+            }
+            const previousSub = store.subscriptions[ownerKey] || null;
+            store.subscriptions[ownerKey] = {
+                plan: 'custom', phone, startsAt: startsAt.toISOString(), endsAt: endsAt.toISOString(),
+                paymentRequestId: payment.id, caps: cloneCaps(custom.caps), customPlan: custom,
+                stackMode: 'custom', queuedSubscriptions: previousSub && Array.isArray(previousSub.queuedSubscriptions) ? previousSub.queuedSubscriptions : []
+            };
+            const u = store.usage[ownerKey] || emptyUsageRow(utcDayKey(), startsAt.toISOString());
+            u.periodStartsAt = startsAt.toISOString();
+            u.day = utcDayKey();
+            u.fastSpendUsd = 0; u.thinkShareSpendUsd = 0; u.thinkingSpendUsd = 0;
+            u.expert4SpendUsd = 0; u.expert16SpendUsd = 0; u.chatSpendUsd = 0;
+            u.studioSpendUsd = 0; u.otherSpendUsd = 0; u.fast = 0;
+            u.thinking = 0; u.expert4 = 0; u.expert16 = 0;
+            u.talkPeriodKey = null;
+            rollImageDay(u, utcDayKey());
+            rollTalkPeriod(u, 'custom', startsAt.toISOString());
+            store.usage[ownerKey] = u;
+
+            const creditStore = store.credits[ownerKey] || {};
+            if (!Array.isArray(creditStore.studioCustomLots)) creditStore.studioCustomLots = [];
+            if (!Array.isArray(creditStore.mediaCustomLots)) creditStore.mediaCustomLots = [];
+            const creditExpiry = custom.expiry === '30d'
+                ? new Date(startsAt.getTime() + 30 * 24 * 60 * 60 * 1000).toISOString()
+                : (custom.expiry === '1y' ? new Date(startsAt.getTime() + 365 * 24 * 60 * 60 * 1000).toISOString() : null);
+            const addCreditLot = (list, amountUsd, suffix) => {
+                if (!(Number(amountUsd) > 0)) return;
+                list.push({ id: payment.id + '_' + suffix, amountUsd: roundUsd(amountUsd), expiresAt: creditExpiry });
+            };
+            addCreditLot(creditStore.studioCustomLots, custom.studioCreditsUsd, 'studio');
+            addCreditLot(creditStore.mediaCustomLots, custom.mediaCreditsUsd, 'media');
+            creditStore.totalUsd = roundUsd((Number(creditStore.totalUsd) || 0) + custom.studioCreditsUsd + custom.mediaCreditsUsd);
+            store.credits[ownerKey] = creditStore;
+            if (phone) store.phoneIndex[phone] = ownerKey;
+
+            payment.status = 'approved';
+            payment.decidedAt = startsAt.toISOString();
+            payment.startsAt = startsAt.toISOString();
+            payment.endsAt = endsAt.toISOString();
+            payment.stackMode = 'custom';
+            payment.effectivePlan = 'custom';
+            payment.capsAfter = cloneCaps(custom.caps);
+            payment.customPlan = custom;
+            save(); flushSync();
+            return { ok: true, payment, customPlan: custom, credits: getCredits(ownerKey) };
+        }
         const def = getPlanDef(planId);
         if (!def || planId === 'free') {
             return { ok: false, error: 'Invalid plan on payment' };

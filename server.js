@@ -398,7 +398,7 @@ function shouldFallbackDeepSeekToGrok(error) {
     return false;
 }
 
-function resolveChatTarget(mode) {
+function resolveChatTarget(mode, hasImage = false) {
     const { safeMode, config } = resolveMode(mode);
     if (config.provider === 'grok') {
         if (!process.env.GROK_API_KEY || !grok) {
@@ -408,6 +408,23 @@ function resolveChatTarget(mode) {
             throw err;
         }
         return { safeMode, config, client: grok, provider: 'grok', allowGrokFallback: false };
+    }
+
+    // Fast text requests can use DeepSeek, but image requests need a vision model.
+    if (hasImage) {
+        if (!process.env.GROK_API_KEY || !grok) {
+            const error = new Error('Image chat is unavailable right now.');
+            error.code = 'missing_grok_key';
+            error.status = 503;
+            throw error;
+        }
+        return {
+            safeMode,
+            config: { ...config, model: GROK_FAST_MODEL, provider: 'grok' },
+            client: grok,
+            provider: 'grok',
+            allowGrokFallback: false
+        };
     }
 
     // Prefer DeepSeek for Fast. Keep Grok as a safety fallback during setup or outages.
@@ -1346,7 +1363,7 @@ app.post('/api/chat', async (req, res) => {
         activeProvider = resolveMode(mode).config.provider;
         let target;
         try {
-            target = resolveChatTarget(mode);
+            target = resolveChatTarget(mode, capGate.hasImage);
         } catch (keyErr) {
             return res.status(401).json({
                 reply: mapApiError(keyErr, activeProvider),
@@ -1520,7 +1537,7 @@ app.post('/api/chat/stream', async (req, res) => {
 
         let target;
         try {
-            target = resolveChatTarget(mode);
+            target = resolveChatTarget(mode, capGate.hasImage);
         } catch (keyErr) {
             const modeInfo = resolveMode(mode);
             res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');

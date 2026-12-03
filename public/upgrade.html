@@ -510,6 +510,16 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
   .verification-note{margin:10px 0;color:var(--muted);font-size:12px;line-height:1.5}
   .pending-whatsapp{display:inline-block;margin-top:8px;color:var(--gold);font-weight:700}
   @media(max-width:700px){.custom-builder{padding:16px}.custom-grid{grid-template-columns:1fr}.custom-total{align-items:center}.custom-wizard-head{align-items:flex-start;gap:9px}.custom-back-plans{padding:9px 10px}.custom-field-wide{grid-column:auto}.custom-wizard-actions .btn{flex:1}}
+  .mobile-nav-toggle{display:none}
+  @media (max-width:700px){
+    .gsa-upgrade .topnav{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px 12px;padding:8px 14px;flex-wrap:nowrap}
+    .gsa-upgrade .topnav .brand{grid-column:1;min-height:40px}
+    .gsa-upgrade .mobile-nav-toggle{display:inline-flex;grid-column:2;align-items:center;justify-content:center;min-height:40px;padding:0 14px;border:1px solid var(--border);border-radius:10px;background:var(--panel);color:var(--text);font-family:inherit;font-size:13px;font-weight:600;cursor:pointer}
+    .gsa-upgrade .topnav nav{display:none;grid-column:1/-1;width:100%;flex-direction:row;justify-content:flex-start;align-items:center;gap:4px 8px;padding:8px 0 2px;border-top:1px solid var(--border)}
+    .gsa-upgrade .topnav.menu-open nav{display:flex}
+    .gsa-upgrade .topnav nav a,.gsa-upgrade .topnav nav button{min-height:40px;padding:7px 10px;border-radius:8px}
+    .gsa-upgrade .topnav nav .site-language{margin-left:auto}
+  }
 </style>
 </head>
 <body class="gsa-polished gsa-site-page gsa-upgrade">
@@ -518,7 +528,8 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
     <img src="/icon-192.png" alt="" width="26" height="26">
     <span>GoldenoAI</span>
   </a>
-  <nav>
+  <button type="button" class="mobile-nav-toggle" id="mobileNavToggle" aria-controls="siteNav" aria-expanded="false">Menu</button>
+  <nav id="siteNav">
     <button type="button" class="theme-toggle" data-theme-toggle aria-label="Toggle color theme">Light</button>
     <a href="/">Chat</a>
     <a class="active" href="/upgrade">Upgrade</a>
@@ -1399,6 +1410,26 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
   ensureLoggedIn({ redirect: false }).then(function(ok) {
     if (ok) loadStatus();
     if (ok && upgradeParams.get('continue') === '1') showStep(5);
+  });
+})();
+</script>
+<script>
+(function(){
+  var header=document.querySelector('.gsa-upgrade .topnav');
+  var button=document.getElementById('mobileNavToggle');
+  var nav=document.getElementById('siteNav');
+  if(!header||!button||!nav)return;
+  button.addEventListener('click',function(){
+    var open=header.classList.toggle('menu-open');
+    button.setAttribute('aria-expanded',String(open));
+    button.textContent=open?'Close':'Menu';
+  });
+  nav.querySelectorAll('a').forEach(function(link){
+    link.addEventListener('click',function(){
+      header.classList.remove('menu-open');
+      button.setAttribute('aria-expanded','false');
+      button.textContent='Menu';
+    });
   });
 })();
 </script>

@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Study with GoldenoAI</title>
+<style>
+:root{color-scheme:dark;background:#13120e;color:#faf5e8;font:17px/1.55 system-ui}
+body{max-width:720px;margin:auto;padding:24px}nav{display:flex;gap:20px;flex-wrap:wrap}
+a{color:#ffdc82}h1{font-size:clamp(2rem,7vw,4rem);line-height:1.04;margin-bottom:12px}
+form,article{border:1px solid #51452c;border-radius:16px;padding:20px;margin:20px 0}
+textarea{width:100%;box-sizing:border-box;min-height:125px}label{display:block;margin:10px 0}
+button,select,textarea{font:inherit;padding:8px;border-radius:8px}
+button{cursor:pointer;background:#ffdc82;color:#171409;border:0;margin:5px 6px 5px 0}
+button:disabled{opacity:.55}summary{cursor:pointer;color:#ffdc82}article{white-space:pre-wrap}
+</style></head><body>
+<nav><a href="/">GoldenoAI Chat</a><a href="/upgrade">Plans</a></nav>
+<h1>Turn your notes into practice</h1>
+<p>Make a quiz, create flashcards, or get a step-by-step explanation from your own class notes.</p>
+<form id="study">
+<label for="notes">Your notes</label><textarea id="notes" maxlength="10000" placeholder="Paste notes or enter a topic."></textarea>
+<label for="file">Or upload a PDF, Word document, PowerPoint, or text file</label>
+<input id="file" type="file" accept=".pdf,.doc,.docx,.ppt,.pptx,.txt,.md">
+<label for="format">Practice type</label><select id="format"><option>Quiz</option><option>Flashcards</option><option>Explanation</option></select>
+<div><button type="button" id="sample">Load a sample topic</button><button id="generate">Generate</button></div>
+<p id="status" role="status"></p>
+</form>
+<section id="results" aria-label="Study results"></section>
+<script>
+const notes = document.querySelector('#notes');
+const file = document.querySelector('#file');
+const format = document.querySelector('#format');
+const status = document.querySelector('#status');
+const results = document.querySelector('#results');
+const generate = document.querySelector('#generate');
+let clientId;
+try {
+    clientId = localStorage.getItem('goldenspaceai2_client_id');
+    if (!clientId) {
+        clientId = crypto.randomUUID();
+        localStorage.setItem('goldenspaceai2_client_id', clientId);
+    }
+} catch { clientId = crypto.randomUUID(); }
+document.querySelector('#sample').onclick = () => {
+    file.value = '';
+    notes.value = 'Wave speed = frequency × wavelength. Frequency is the number of cycles per second. Wavelength is the distance between two consecutive crests.';
+    results.replaceChildren();
+    render([{ question: 'A wave travels at 12 m/s and has a wavelength of 3 m. What is its frequency?', answer: '4 Hz. Divide speed by wavelength: 12 ÷ 3 = 4.' }]);
+};
+function render(items) {
+    for (const item of items) {
+        const card = document.createElement('article');
+        const question = document.createElement('p');
+        question.textContent = item.question;
+        const details = document.createElement('details');
+        const summary = document.createElement('summary');
+        summary.textContent = 'Show answer';
+        const answer = document.createElement('p');
+        answer.textContent = item.answer;
+        details.append(summary, answer);
+        card.append(question, details);
+        results.append(card);
+    }
+}
+document.querySelector('#study').onsubmit = async event => {
+    event.preventDefault();
+    generate.disabled = true;
+    status.textContent = 'Preparing your practice…';
+    const type = format.value;
+    try {
+        let source = notes.value.trim();
+        if (file.files[0]) {
+            const data = new FormData();
+            data.append('file', file.files[0]);
+            const response = await fetch('/api/extract-file', { method: 'POST', body: data });
+            const extracted = await response.json();
+            if (!response.ok || !extracted.text) throw new Error(extracted.error || 'Could not read this file. Try pasting the text.');
+            source = [source, extracted.text].filter(Boolean).join('\n').slice(0, 10000);
+        }
+        if (!source) throw new Error('Enter a topic or upload your notes first.');
+        const instruction = type === 'Explanation'
+            ? 'Explain the material step by step in plain text with a worked example.'
+            : 'Create five ' + type.toLowerCase() + ' items. Return only a JSON array of objects with string keys question and answer.';
+        const response = await fetch('/api/chat', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-Client-Id': clientId },
+            body: JSON.stringify({ mode: 'normal', customInstructions: instruction,
+                messages: [{ role: 'user', content: source }] })
+        });
+        const data = await response.json();
+        if (!response.ok || !data.reply || data.model === 'Error') throw new Error(data.reply || 'Could not generate practice. Try again.');
+        results.replaceChildren();
+        let items;
+        if (type !== 'Explanation') {
+            try {
+                items = JSON.parse(data.reply.trim().replace(/^\x60{3}(?:json)?\s*|\s*\x60{3}$/gi, ''));
+            } catch {}
+        }
+        if (Array.isArray(items) && items.length && items.every(item => typeof item?.question === 'string' && typeof item?.answer === 'string')) {
+            render(items);
+        } else {
+            const output = document.createElement('article');
+            output.textContent = data.reply;
+            results.append(output);
+        }
+        status.textContent = 'Practice ready.';
+    } catch (error) {
+        status.textContent = error.message;
+    } finally {
+        generate.disabled = false;
+    }
+};
+</script></body></html>

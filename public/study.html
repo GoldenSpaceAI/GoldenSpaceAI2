@@ -19,9 +19,10 @@ button:disabled{opacity:.55}summary{cursor:pointer;color:#ffdc82}article{white-s
 <label for="file">Or upload a PDF, Word document, PowerPoint, or text file</label>
 <input id="file" type="file" accept=".pdf,.doc,.docx,.ppt,.pptx,.txt,.md">
 <label for="format">Practice type</label><select id="format"><option>Quiz</option><option>Flashcards</option><option>Explanation</option></select>
-<div><button type="button" id="sample">Load a sample topic</button><button id="generate">Generate</button></div>
+<div><button type="button" id="sample">Try a wave quiz</button><button type="button" id="mathSample">Try algebra flashcards</button><button type="button" id="scienceSample">Try a biology explanation</button><button id="generate">Generate</button></div>
 <p id="status" role="status"></p>
 </form>
+<section id="review" hidden aria-label="Saved practice"></section>
 <section id="results" aria-label="Study results"></section>
 <script>
 const notes = document.querySelector('#notes');
@@ -40,11 +41,56 @@ try {
 } catch { clientId = crypto.randomUUID(); }
 document.querySelector('#sample').onclick = () => {
     file.value = '';
+    format.value = 'Quiz';
     notes.value = 'Wave speed = frequency × wavelength. Frequency is the number of cycles per second. Wavelength is the distance between two consecutive crests.';
     results.replaceChildren();
     render([{ question: 'A wave travels at 12 m/s and has a wavelength of 3 m. What is its frequency?', answer: '4 Hz. Divide speed by wavelength: 12 ÷ 3 = 4.' }]);
 };
-function render(items) {
+const review = document.querySelector('#review');
+const reviewKey = 'goldenoai-study-review-v1';
+let saved = [];
+try {
+    const stored = JSON.parse(localStorage.getItem(reviewKey) || '[]');
+    if (Array.isArray(stored)) saved = stored.filter(item => typeof item?.question === 'string' && typeof item?.answer === 'string');
+} catch {}
+function showReview() {
+    review.replaceChildren();
+    review.hidden = !saved.length;
+    if (!saved.length) return;
+    const heading = document.createElement('h2');
+    heading.textContent = 'Review again';
+    review.append(heading);
+    render(saved, review, true);
+}
+function saveReview(item, remove) {
+    const next = saved.filter(entry => entry.question !== item.question || entry.answer !== item.answer);
+    if (!remove) next.unshift({ question: item.question, answer: item.answer });
+    try {
+        localStorage.setItem(reviewKey, JSON.stringify(next.slice(0, 40)));
+        saved = next.slice(0, 40);
+        showReview();
+        status.textContent = remove ? 'Removed from review.' : 'Saved for review on this device.';
+    } catch {
+        status.textContent = 'This browser could not save your practice.';
+    }
+}
+document.querySelector('#mathSample').onclick = () => {
+    file.value = '';
+    format.value = 'Flashcards';
+    notes.value = 'Solving linear equations by doing the same operation to both sides.';
+    results.replaceChildren();
+    render([{ question: 'How do you undo adding 5 to x?', answer: 'Subtract 5 from both sides to keep the equation balanced.' }]);
+};
+document.querySelector('#scienceSample').onclick = () => {
+    file.value = '';
+    format.value = 'Explanation';
+    notes.value = 'Chloroplasts and photosynthesis.';
+    results.replaceChildren();
+    const explanation = document.createElement('article');
+    explanation.textContent = 'Chloroplasts contain chlorophyll. Chlorophyll absorbs light, and plants use that energy to make sugars from water and carbon dioxide. Oxygen is released in the process.';
+    results.append(explanation);
+};
+function render(items, target = results, reviewing = false) {
     for (const item of items) {
         const card = document.createElement('article');
         const question = document.createElement('p');
@@ -56,9 +102,15 @@ function render(items) {
         answer.textContent = item.answer;
         details.append(summary, answer);
         card.append(question, details);
-        results.append(card);
+        const action = document.createElement('button');
+        action.type = 'button';
+        action.textContent = reviewing ? 'Remove from review' : 'Review again later';
+        action.onclick = () => saveReview(item, reviewing);
+        card.append(action);
+        target.append(card);
     }
 }
+showReview();
 document.querySelector('#study').onsubmit = async event => {
     event.preventDefault();
     generate.disabled = true;

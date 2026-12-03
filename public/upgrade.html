@@ -475,6 +475,26 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
 .payment-picker .whatsapp-payment:hover{border-color:var(--gold,#b88a21)}
 .whatsapp-payment .whatsapp-icon{background:#e6f6ed;color:#14653d;font-size:24px;width:100%}
 </style>
+<style id="custom-plan-builder">
+  .custom-builder{margin:14px 0 4px;padding:22px;border:1px solid var(--gold-line);border-radius:16px;background:var(--panel);box-shadow:0 12px 30px rgba(0,0,0,.12)}
+  .custom-builder[hidden]{display:none}
+  .custom-builder h3{margin:0 0 6px;font-size:20px}
+  .custom-builder .builder-note{margin:0 0 18px;color:var(--muted);font-size:13px;line-height:1.55}
+  .custom-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  .custom-choice,.custom-field{padding:14px;border:1px solid var(--border);border-radius:12px;background:var(--bg);min-width:0}
+  .custom-choice label{display:flex;align-items:flex-start;gap:10px;font-weight:650}
+  .custom-choice input{margin-top:3px;accent-color:var(--gold)}
+  .custom-choice small,.custom-field small{display:block;margin:5px 0 0 25px;color:var(--muted);font-size:12px;line-height:1.45}
+  .custom-field label{display:block;margin-bottom:7px;font-weight:650;font-size:13px}
+  .custom-field input,.custom-field select{width:100%;min-height:44px;padding:10px;border-radius:9px;border:1px solid var(--border);background:var(--panel);color:var(--text);font:inherit;box-sizing:border-box}
+  .custom-total{display:flex;justify-content:space-between;gap:12px;margin-top:14px;padding:15px 16px;border-radius:12px;background:var(--gold-soft);font-weight:700}
+  .custom-total strong{font-size:20px}
+  .custom-breakdown{margin:10px 0 0;padding-left:18px;color:var(--muted);font-size:12px;line-height:1.65}
+  .guardian-note{padding:12px 14px;border:1px solid var(--gold-line);border-radius:10px;background:var(--gold-soft);font-size:13px;line-height:1.5}
+  .verification-note{margin:10px 0;color:var(--muted);font-size:12px;line-height:1.5}
+  .pending-whatsapp{display:inline-block;margin-top:8px;color:var(--gold);font-weight:700}
+  @media(max-width:700px){.custom-builder{padding:16px}.custom-grid{grid-template-columns:1fr}.custom-total{align-items:center}}
+</style>
 </head>
 <body class="gsa-polished gsa-site-page gsa-upgrade">
 <header class="topnav">
@@ -520,6 +540,30 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
     <div class="section-heading"><div><h2>Find your plan</h2><p>Choose the tools and capacity that fit your day.</p></div><span class="payment-badge">Manual payment · No auto-renewal</span></div>
     <div class="plan-toolbar"><div class="billing-switch" role="group" aria-label="Billing period"><button type="button" class="billing-option active" data-period="monthly">Monthly</button><button type="button" class="billing-option" data-period="yearly">Yearly <span>Pay once · 12 months</span></button></div><button type="button" class="btn ghost" id="comparePlans" aria-expanded="false" aria-controls="planComparison">Compare plans &amp; details</button></div>
     <div class="plans" id="plans"></div>
+    <section class="custom-builder" id="customBuilder" hidden aria-labelledby="customBuilderTitle">
+      <h3 id="customBuilderTitle">Build your Custom plan</h3>
+      <p class="builder-note">Choose model access and 30-day usage. Fast is included with $1 of AI usage. Studio and Media credits are separate and expire based on your choice.</p>
+      <div class="custom-grid">
+        <div class="custom-choice"><label><input type="checkbox" id="customThinking"><span>Thinking</span></label><small>$1.50 access + $1 AI usage budget</small></div>
+        <div class="custom-choice"><label><input type="checkbox" id="customExpert4"><span>Expert 4</span></label><small>$3.50 access + $2.50 AI usage budget</small></div>
+        <div class="custom-choice"><label><input type="checkbox" id="customExpert16"><span>Expert 16</span></label><small>$7 access + $5 AI usage budget</small></div>
+        <div class="custom-choice"><label><input type="checkbox" id="customAllModels"><span>Select all models</span></label><small>$12 model access bundle; each model’s usage budget is added separately</small></div>
+        <div class="custom-field">
+          <label for="customExtraModel">Extra usage packs</label>
+          <div style="display:grid;grid-template-columns:minmax(0,1fr) 100px;gap:8px">
+            <select id="customExtraModel" aria-label="Choose model for extra usage"><option value="">Choose a model</option></select>
+            <input type="number" id="customExtraCount" min="0" max="19" step="1" value="0" aria-label="Number of extra usage packs">
+          </div>
+          <small>Each $5 pack adds $4 to the selected model’s 30-day usage budget.</small>
+        </div>
+        <div class="custom-field"><label for="customStudioCredits">Studio AI credits (USD budget)</label><input type="number" id="customStudioCredits" min="0" max="100" step="0.01" value="0"><small>$1 budget = 100 credits.</small></div>
+        <div class="custom-field"><label for="customMediaCredits">Media credits (USD budget)</label><input type="number" id="customMediaCredits" min="0" max="100" step="0.01" value="0"><small>$1 budget = 100 credits.</small></div>
+        <div class="custom-field"><label for="customExpiry">Studio and Media credit expiry</label><select id="customExpiry"><option value="30d">30 days · no added expiry fee</option><option value="1y">1 year · 10% expiry fee</option><option value="never">Never expire · 20% expiry fee</option></select><small>The expiry fee is margin and is not added to AI credit balances. Model access and usage last 30 days.</small></div>
+      </div>
+      <div class="custom-total"><span>Custom plan total</span><strong id="customTotal">$1.00</strong></div>
+      <ul class="custom-breakdown" id="customBreakdown" aria-live="polite"></ul>
+      <p class="err" id="customBuilderError" role="alert" hidden></p>
+    </section>
     <section class="comparison" id="planComparison" aria-labelledby="comparisonTitle" hidden>
       <h3 id="comparisonTitle">Compare plan features</h3>
       <p>Studio AI and Media have separate credit balances. The Free signup bonus is granted once.</p>
@@ -576,10 +620,15 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
       <h2>Review and accept</h2>
       <p class="err" id="pendingPaymentError" role="alert" hidden>This plan already has a payment waiting for review. Check <a href="/my-plan">My Plan</a> before sending another transfer.</p>
       <p class="err" id="paymentLookupError" role="alert" hidden>We could not check for an existing payment. Try again before sending money.</p>
-      <p class="lead">Confirm the policies before sending your transfer.</p>
+      <p class="lead">Confirm both before sending your transfer.</p>
+      <p class="guardian-note">Note: If you are under 18, please have a parent or legal guardian review and complete your OMT or Whish payment.</p>
       <label class="check">
         <input type="checkbox" id="acceptPolicies">
-        <span>I agree to the <a href="/terms" target="_blank" rel="noopener">Terms of Service</a>, <a href="/privacy" target="_blank" rel="noopener">Privacy Policy</a>, and <a href="/refund" target="_blank" rel="noopener">Refund Policy</a>. I will send the <strong>exact</strong> plan amount in USD from the sender wallet I entered to the recipient shown in the next step. Wrong amounts are refunded minus fees. Review takes 1–24 hours after submission. My plan starts once the transfer is approved. Plans do not auto-renew.</span>
+        <span>I agree to the <a href="/terms" target="_blank" rel="noopener">Terms of Service</a>, <a href="/privacy" target="_blank" rel="noopener">Privacy Policy</a>, and <a href="/refund" target="_blank" rel="noopener">Refund Policy</a>. I will send the <strong>exact</strong> plan amount in USD from the sender wallet I entered to the recipient shown in the next step. Wrong amounts are refunded minus fees. Manual verification usually takes 5–15 minutes during working hours (3:00 PM–10:00 PM Beirut time); requests outside those hours are reviewed in the next window. My plan starts once the transfer is approved. Plans do not auto-renew.</span>
+      </label>
+      <label class="check" style="margin-top:10px">
+        <input type="checkbox" id="acceptAgeConsent">
+        <span>By proceeding with payment, you confirm that you are 18+ or have permission from a parent or guardian to complete this transaction.</span>
       </label>
       <div class="actions">
         <button class="btn ghost" type="button" onclick="showStep(2)">Back</button>
@@ -636,13 +685,13 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
       </div>
       <label class="check transfer-check"><input type="checkbox" id="transferConfirmed"><span>I checked the recipient, sender and USD amount, and my wallet shows a successful transfer.</span></label>
       <p class="hint">Already sent a transfer? Check <a href="/my-plan">My Plan</a> before paying again.</p>
-      <p class="hint">Payment review takes 1–24 hours after submission. You can keep using Free until then.</p>
+      <p class="verification-note">Manual verification typically takes <strong>5–15 minutes</strong> during working hours (<strong>3:00 PM–10:00 PM Beirut Time / EET</strong>). Orders placed outside these hours will be reviewed in the next window.</p>
       <div class="actions">
         <button class="btn ghost" type="button" onclick="showStep(3)">Back</button>
         <button class="btn primary" id="amountSent" disabled>Submit payment for review</button>
       </div>
       <p class="err" id="submitErr" hidden></p>
-      <div class="status" id="waitingStatus" hidden>Status: <strong>Waiting</strong> — review takes 1–24 hours. Track it anytime on <a href="/my-plan" style="color:var(--gold)">My Plan</a>. You can close this page and keep chatting on Free until then.</div>
+      <div class="status" id="waitingStatus" hidden><strong>Order Pending</strong><br>Payment received! We’re verifying your transfer. Expect activation within <strong>5–15 minutes</strong> (3:00 PM–10:00 PM Beirut time / EET).<br><span>Order ID: <bdi id="pendingOrderId">—</bdi></span><br><a class="pending-whatsapp" id="pendingWhatsApp" href="https://wa.me/96176806962" target="_blank" rel="noopener noreferrer">Need urgent help? Message us on WhatsApp with your Order ID.</a><br>Track your request in <a href="/my-plan" style="color:var(--gold)">My Plan</a>.</div>
     </div>
   </section>
 </main>
@@ -781,7 +830,9 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
       return;
     }
     let html = '';
-    if (selected) {
+    if (selected && selected.id === 'custom') {
+      html = 'A custom plan replaces your current subscription when approved. Model access and AI usage last 30 days; Studio and Media credits use the expiry selected above.';
+    } else if (selected) {
       html = 'If you buy <em>' + selected.label + '</em>: ' + stackModeLabel(plan, selected.id) + '.';
     } else {
       html = 'Buying again stacks another allotment per mode.';
@@ -842,43 +893,103 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
   }
   window.showStep = showStep;
 
-  function priceFor(plan) { return billingPeriod === 'yearly' ? plan.annualPrice : plan.price; }
+  const CUSTOM_ACCESS = { thinking: 1.5, expert4: 3.5, expert16: 7 };
+  const CUSTOM_USAGE = { thinking: 1, expert4: 2.5, expert16: 5 };
+  const CUSTOM_EXPIRY = { '30d': 0, '1y': .10, never: .20 };
+  function customChoice() {
+    const all = document.getElementById('customAllModels').checked;
+    const models = {
+      thinking: all || document.getElementById('customThinking').checked,
+      expert4: all || document.getElementById('customExpert4').checked,
+      expert16: all || document.getElementById('customExpert16').checked
+    };
+    const extraCount = Math.max(0, Math.min(19, parseInt(document.getElementById('customExtraCount').value, 10) || 0));
+    const extraModel = document.getElementById('customExtraModel').value;
+    const studio = Math.max(0, Number(document.getElementById('customStudioCredits').value) || 0);
+    const media = Math.max(0, Number(document.getElementById('customMediaCredits').value) || 0);
+    const expiry = document.getElementById('customExpiry').value;
+    const access = all ? 12 : Object.keys(models).reduce((sum, key) => sum + (models[key] ? CUSTOM_ACCESS[key] : 0), 0);
+    const usage = Object.keys(models).reduce((sum, key) => sum + (models[key] ? CUSTOM_USAGE[key] : 0), 1);
+    const baseCredits = studio + media;
+    const margin = Math.round(baseCredits * (CUSTOM_EXPIRY[expiry] || 0) * 100) / 100;
+    const total = Math.round((1 + access + usage + extraCount * 5 + baseCredits + margin) * 100) / 100;
+    return { models, extraCount, extraModel, studio, media, studioCreditsUsd:studio, mediaCreditsUsd:media, expiry, access, accessUsd:access, usage, budgets:{fastUsd:1, thinkingUsd:models.thinking?1:0, expert4Usd:models.expert4?2.5:0, expert16Usd:models.expert16?5:0}, margin, total, validExtra: !extraCount || models[extraModel] };
+  }
+  function updateCustomBuilder() {
+    const c = customChoice();
+    const error = document.getElementById('customBuilderError');
+    const expiryText = c.expiry === '30d' ? '30 days' : c.expiry === '1y' ? '1 year' : 'never';
+    const rows = [
+      '<li>Fast access + $1 usage budget <b>$1.00</b></li>',
+      '<li>Selected model access fees <b>$' + c.access.toFixed(2) + '</b></li>',
+      '<li>Initial model usage budgets <b>$' + c.usage.toFixed(2) + '</b></li>',
+      '<li>Extra usage packs (' + c.extraCount + ' × $5) <b>$' + (c.extraCount * 5).toFixed(2) + '</b></li>',
+      '<li>Studio credits <b>$' + c.studio.toFixed(2) + '</b></li>',
+      '<li>Media credits <b>$' + c.media.toFixed(2) + '</b></li>',
+      '<li>Credit expiry: ' + expiryText + (c.margin ? ' (expiry margin $' + c.margin.toFixed(2) + ')' : '') + '</li>'
+    ];
+    document.getElementById('customBreakdown').innerHTML = rows.join('');
+    document.getElementById('customTotal').textContent = '$' + c.total.toFixed(2);
+    error.hidden = c.validExtra && c.total >= 1 && c.total <= 100;
+    error.textContent = !c.validExtra ? 'Choose a model for the extra usage packs.' : 'Custom plans must total between $1 and $100.';
+    const card = document.getElementById('customPlanCard');
+    if (card) {
+      card.querySelector('.amt').textContent = '$' + c.total.toFixed(2);
+      card.disabled = !c.validExtra || c.total < 1 || c.total > 100;
+      if (selected && selected.id === 'custom') {
+        selected = { id:'custom', label:'Custom plan', price:c.total, annualPrice:c.total, customPlan:c };
+        document.getElementById('toStep2').disabled = card.disabled;
+        updateStackPreview();
+      }
+    }
+  }
+  document.getElementById('customExtraModel').innerHTML = '<option value="">Choose a model</option><option value="thinking">Thinking</option><option value="expert4">Expert 4</option><option value="expert16">Expert 16</option>';
+  document.querySelectorAll('#customBuilder input, #customBuilder select').forEach(el => {
+    el.addEventListener('input', updateCustomBuilder);
+    el.addEventListener('change', updateCustomBuilder);
+  });
+  document.getElementById('customAllModels').addEventListener('change', e => {
+    if (e.target.checked) ['customThinking','customExpert4','customExpert16'].forEach(id => document.getElementById(id).checked = false);
+    updateCustomBuilder();
+  });
+  ['customThinking','customExpert4','customExpert16'].forEach(id => document.getElementById(id).addEventListener('change', () => {
+    if (['customThinking','customExpert4','customExpert16'].some(id => document.getElementById(id).checked)) document.getElementById('customAllModels').checked = false;
+    updateCustomBuilder();
+  }));
+
+  function priceFor(plan) { return plan.id === 'custom' ? plan.price : (billingPeriod === 'yearly' ? plan.annualPrice : plan.price); }
 
   function renderPlans() {
     renderComparison();
     const root = document.getElementById('plans');
     root.innerHTML = PLANS.map(p => {
-      const modes = (p.modes || []).filter(m => m.on).map(m =>
-        '<span class="mode-pill' + (m.on ? '' : ' off') + '">' + m.text + '</span>'
-      ).join('');
-      const lis = p.bullets.filter(b => b.ok).filter(b => /Studio AI credits|Talk|Word/.test(b.text)).map(b =>
-        '<li class="' + (b.ok ? '' : 'muted') + '">' + b.text + '</li>'
-      ).join('');
-      return (
-        '<button type="button" class="plan-card' + (p.featured ? ' featured' : '') + '" data-id="' + p.id + '" aria-label="' + p.label + ' plan $' + priceFor(p) + '">' +
-          (p.featured ? '<span class="badge">Most popular</span>' : '') +
-          '<div class="head"><h3>' + p.label + '</h3><span class="select-mark">Selected</span></div>' +
-          '<div class="price"><span class="amt">$' + priceFor(p) + '</span><span class="per">USD</span></div>' +
-          '<div class="billing">' + (billingPeriod === 'yearly' ? 'per year · 12 months of access · monthly allowances renew' : 'per 30 days') + ' · no auto-renew</div>' +
-          '<div class="mode-row">' + modes + '</div>' +
-          '<ul>' + lis + '</ul>' +
-        '</button>'
-      );
-    }).join('');
+      const modes = (p.modes || []).filter(m => m.on).map(m => '<span class="mode-pill">' + m.text + '</span>').join('');
+      const lis = p.bullets.filter(b => b.ok).filter(b => /Studio AI credits|Talk|Word/.test(b.text)).map(b => '<li>' + b.text + '</li>').join('');
+      return '<button type="button" class="plan-card' + (p.featured ? ' featured' : '') + '" data-id="' + p.id + '" aria-label="' + p.label + ' plan $' + priceFor(p) + '">' +
+        (p.featured ? '<span class="badge">Most popular</span>' : '') +
+        '<div class="head"><h3>' + p.label + '</h3><span class="select-mark">Selected</span></div>' +
+        '<div class="price"><span class="amt">$' + priceFor(p) + '</span><span class="per">USD</span></div>' +
+        '<div class="billing">' + (billingPeriod === 'yearly' ? 'per year · 12 months of access · monthly allowances renew' : 'per 30 days') + ' · no auto-renew</div>' +
+        '<div class="mode-row">' + modes + '</div><ul>' + lis + '</ul></button>';
+    }).join('') + '<button type="button" class="plan-card" id="customPlanCard" data-id="custom"><div class="head"><h3>Build a custom plan</h3><span class="select-mark">Selected</span></div><div class="price"><span class="amt">$1.00</span><span class="per">USD</span></div><div class="billing">One-time purchase · model access and usage for 30 days</div><p>Choose models, usage, and credits below.</p></button>';
     root.querySelectorAll('.plan-card').forEach(btn => {
       btn.addEventListener('click', () => {
-        selected = PLANS.find(p => p.id === btn.getAttribute('data-id'));
+        const isCustom = btn.dataset.id === 'custom';
+        selected = isCustom ? { id:'custom', label:'Custom plan', price:customChoice().total, annualPrice:customChoice().total, customPlan:customChoice() } : PLANS.find(p => p.id === btn.dataset.id);
         root.querySelectorAll('.plan-card').forEach(b => b.classList.toggle('selected', b === btn));
+        document.getElementById('customBuilder').hidden = !isCustom;
+        document.getElementById('planComparison').hidden = isCustom;
         const cta = document.getElementById('toStep2');
-        cta.disabled = !selected;
-        if (selected) cta.textContent = 'Continue with ' + selected.label;
+        cta.disabled = false;
+        cta.textContent = 'Continue with ' + selected.label;
+        updateCustomBuilder();
         updateStackPreview();
       });
     });
-    const selectedBtn = root.querySelector('.plan-card[data-id="' + ((selected && selected.id) || 'pro') + '"]');
+    const selectedBtn = root.querySelector('.plan-card[data-id="' + ((selected && selected.id !== 'custom' && selected.id) || 'pro') + '"]');
     if (selectedBtn) selectedBtn.click();
+    updateCustomBuilder();
   }
-
   document.querySelectorAll('.billing-option').forEach(function(btn) { btn.addEventListener('click', function() { billingPeriod = btn.getAttribute('data-period') === 'yearly' ? 'yearly' : 'monthly'; document.querySelectorAll('.billing-option').forEach(function(b) { b.classList.toggle('active', b === btn); }); renderPlans(); }); });
 
   document.getElementById('toStep2').addEventListener('click', async () => {
@@ -899,12 +1010,12 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
     showStep(2);
   };
 
-  document.getElementById('acceptPolicies').addEventListener('change', (e) => {
-    document.getElementById('toStep3').disabled = !e.target.checked;
-  });
+  function updateAcceptance() { document.getElementById('toStep3').disabled = !(document.getElementById('acceptPolicies').checked && document.getElementById('acceptAgeConsent').checked); }
+  document.getElementById('acceptPolicies').addEventListener('change', updateAcceptance);
+  document.getElementById('acceptAgeConsent').addEventListener('change', updateAcceptance);
   document.getElementById('toStep3').addEventListener('click', async event => {
     const button = event.currentTarget;
-    if (!document.getElementById('acceptPolicies').checked) return;
+    if (!document.getElementById('acceptPolicies').checked || !document.getElementById('acceptAgeConsent').checked) return;
     button.disabled = true;
     const error = document.getElementById('pendingPaymentError');
     error.hidden = true;
@@ -920,10 +1031,10 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
       document.getElementById('paymentLookupError').hidden = false;
       return;
     } finally {
-      button.disabled = !document.getElementById('acceptPolicies').checked;
+      button.disabled = !(document.getElementById('acceptPolicies').checked && document.getElementById('acceptAgeConsent').checked);
     }
     if (!document.getElementById('step3').classList.contains('active') ||
-        !document.getElementById('acceptPolicies').checked || selected.id !== plan || billingPeriod !== billing) return;
+        !document.getElementById('acceptPolicies').checked || !document.getElementById('acceptAgeConsent').checked || selected.id !== plan || billingPeriod !== billing) return;
     document.getElementById('transferConfirmed').checked = false;
     const submit = document.getElementById('amountSent');
     submit.disabled = true;
@@ -963,10 +1074,11 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
     }
     err.hidden = true;
     document.getElementById('acceptPolicies').checked = false;
+    document.getElementById('acceptAgeConsent').checked = false;
     document.getElementById('toStep3').disabled = true;
     document.getElementById('payAmount').textContent = '$' + priceFor(selected).toFixed(2) + ' USD';
     document.getElementById('fromPhone').textContent = a;
-    document.getElementById('payPlan').textContent = selected.label + ' · $' + priceFor(selected) + (billingPeriod === 'yearly' ? ' / year (12 months)' : ' / 30 days');
+    document.getElementById('payPlan').textContent = selected.label + ' · $' + priceFor(selected).toFixed(2) + (selected.id === 'custom' ? ' one-time · model access and usage: 30 days · credits: ' + ({'30d':'30 days','1y':'1 year',never:'never'}[selected.customPlan.expiry]) : (billingPeriod === 'yearly' ? ' / year (12 months)' : ' / 30 days'));
     showStep(3);
   });
 
@@ -992,7 +1104,9 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
           billingPeriod: billingPeriod,
           phone: digits(document.getElementById('phone1').value),
           paymentMethod: checkoutMethod,
-          acceptedPolicies: true
+          acceptedPolicies: document.getElementById('acceptPolicies').checked,
+          ageConsent: document.getElementById('acceptAgeConsent').checked,
+          customPlan: selected.id === 'custom' ? selected.customPlan : null
         })
       });
       const data = await res.json();
@@ -1004,6 +1118,9 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
         throw new Error(data.error || data.reply || 'Could not create request');
       }
       document.getElementById('waitingStatus').hidden = false;
+      const orderId = data.payment && (data.payment.id || data.payment.orderId) || data.orderId || 'Pending';
+      document.getElementById('pendingOrderId').textContent = orderId;
+      document.getElementById('pendingWhatsApp').href = 'https://wa.me/96176806962?text=' + encodeURIComponent('Hello, I need help with GoldenoAI order ' + orderId + '.');
       btn.textContent = 'Request submitted';
     } catch (e) {
       err.hidden = false;

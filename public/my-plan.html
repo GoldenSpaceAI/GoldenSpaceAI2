@@ -332,8 +332,16 @@
         cache: 'no-store',
         headers: { 'X-Client-Id': ensureClientId() }
       });
-      var data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to load');
+      var data;
+      try { data = await res.json(); } catch (_) { data = null; }
+      if (res.status === 401 || !data || data.accountScoped === false) {
+        loading.hidden = true;
+        content.hidden = true;
+        err.hidden = false;
+        err.innerHTML = 'Sign in to view your plan and payment requests. <a href="/login?next=%2Fmy-plan">Sign in</a>';
+        return;
+      }
+      if (!res.ok) throw new Error((data && data.error) || 'Could not load plan status.');
 
       document.getElementById('planName').textContent = data.label || 'Free';
       document.getElementById('planBadge').textContent = String(data.plan || 'free').toUpperCase();
@@ -357,7 +365,12 @@
     } catch (e) {
       loading.hidden = true;
       err.hidden = false;
-      err.textContent = e.message || 'Could not load plan status.';
+      var message = e && e.message ? e.message : '';
+      if (/Unexpected end of JSON|json|401|Unauthorized/i.test(message)) {
+        err.innerHTML = 'Sign in to view your plan and payment requests. <a href="/login?next=%2Fmy-plan">Sign in</a>';
+      } else {
+        err.textContent = message || 'Could not load plan status.';
+      }
     }
   }
 

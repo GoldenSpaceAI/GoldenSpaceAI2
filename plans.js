@@ -141,7 +141,7 @@ const PLAN_DEFS = {
     custom: {
         id: 'custom',
         label: 'Custom',
-        priceUsd: 1,
+        priceUsd: 2,
         fastUsd: 1,
         thinkShareUsd: 0,
         expert16Usd: 0,
@@ -165,6 +165,7 @@ const PLAN_RANK = { free: 0, plus: 1, pro: 2, max: 3, custom: 1 };
 const CUSTOM_MODEL_ACCESS_FEES = { thinking: 1.50, expert4: 3.50, expert16: 7.00 };
 const CUSTOM_MODEL_USAGE = { thinking: 1.00, expert4: 2.50, expert16: 5.00 };
 const CUSTOM_ALL_MODELS_FEE = 12.00;
+const CUSTOM_BASE_FEE = 1.00;
 const CUSTOM_EXPIRY_MARKUP = { '30d': 0, '1y': 0.10, never: 0.20 };
 const OFFICE_DOCUMENT_WINDOW_MS = 3 * 24 * 60 * 60 * 1000;
 const OFFICE_DOCUMENT_CAPS = { free: 2, plus: 5, pro: 10, max: 0 }; // zero means unlimited
@@ -347,11 +348,13 @@ function priceCustomPlan(selection = {}) {
         (models.expert4 ? CUSTOM_MODEL_USAGE.expert4 : 0) +
         (models.expert16 ? CUSTOM_MODEL_USAGE.expert16 : 0);
     const extraUsagePriceUsd = extraCount * 5;
-    const amountUsd = Math.round((1 + accessUsd + initialModelBudgetUsd + extraUsagePriceUsd + creditsUsd + expiryMarkupUsd) * 100) / 100;
-    if (amountUsd < 1 || amountUsd > 100) return { ok: false, error: 'A custom plan must total between $1 and $100.' };
+    const baseFeeUsd = CUSTOM_BASE_FEE;
+    const amountUsd = Math.round((baseFeeUsd + 1 + accessUsd + initialModelBudgetUsd + extraUsagePriceUsd + creditsUsd + expiryMarkupUsd) * 100) / 100;
+    if (amountUsd < 2 || amountUsd > 100) return { ok: false, error: 'A custom plan must total between $2 and $100.' };
     return {
         ok: true,
         models,
+        baseFeeUsd,
         accessUsd: Math.round(accessUsd * 100) / 100,
         budgets,
         extraModel,

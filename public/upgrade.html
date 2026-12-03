@@ -476,6 +476,22 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
 .whatsapp-payment .whatsapp-icon{background:#e6f6ed;color:#14653d;font-size:24px;width:100%}
 </style>
 <style id="custom-plan-builder">
+  .custom-wizard-head{display:flex;align-items:center;gap:16px;margin-bottom:14px}
+  .custom-wizard-head>div{flex:1}
+  .custom-back-plans{white-space:nowrap}
+  .custom-step-label{display:block;margin-bottom:4px;color:var(--gold);font-size:11px;font-weight:800;letter-spacing:.1em}
+  .custom-progress{height:4px;margin:0 0 18px;border-radius:99px;background:var(--border);overflow:hidden}
+  .custom-progress span{display:block;width:33.33%;height:100%;border-radius:inherit;background:var(--gold);transition:width .2s ease}
+  .custom-wizard-panel h4{margin:0 0 5px;font-size:16px}
+  .custom-step-help{margin:0 0 14px;color:var(--muted);font-size:13px;line-height:1.5}
+  .custom-field-wide{grid-column:1/-1}
+  .custom-extra-fields{display:grid;grid-template-columns:minmax(0,1fr) 100px;gap:8px}
+  .custom-extra-fields select,.custom-extra-fields input{margin:0}
+  .custom-wizard-actions{display:flex;justify-content:space-between;gap:10px;margin-top:16px}
+  .custom-receipt{padding:16px;border:1px solid var(--border);border-radius:14px;background:var(--bg)}
+  .custom-receipt-title{font-weight:750}
+  .custom-receipt .custom-total{margin-top:12px}
+  .custom-builder .btn{min-height:44px}
   .custom-builder{margin:14px 0 4px;padding:22px;border:1px solid var(--gold-line);border-radius:16px;background:var(--panel);box-shadow:0 12px 30px rgba(0,0,0,.12)}
   .custom-builder[hidden]{display:none}
   .custom-builder h3{margin:0 0 6px;font-size:20px}
@@ -493,7 +509,7 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
   .guardian-note{padding:12px 14px;border:1px solid var(--gold-line);border-radius:10px;background:var(--gold-soft);font-size:13px;line-height:1.5}
   .verification-note{margin:10px 0;color:var(--muted);font-size:12px;line-height:1.5}
   .pending-whatsapp{display:inline-block;margin-top:8px;color:var(--gold);font-weight:700}
-  @media(max-width:700px){.custom-builder{padding:16px}.custom-grid{grid-template-columns:1fr}.custom-total{align-items:center}}
+  @media(max-width:700px){.custom-builder{padding:16px}.custom-grid{grid-template-columns:1fr}.custom-total{align-items:center}.custom-wizard-head{align-items:flex-start;gap:9px}.custom-back-plans{padding:9px 10px}.custom-field-wide{grid-column:auto}.custom-wizard-actions .btn{flex:1}}
 </style>
 </head>
 <body class="gsa-polished gsa-site-page gsa-upgrade">
@@ -541,28 +557,57 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
     <div class="plan-toolbar"><div class="billing-switch" role="group" aria-label="Billing period"><button type="button" class="billing-option active" data-period="monthly">Monthly</button><button type="button" class="billing-option" data-period="yearly">Yearly <span>Pay once · 12 months</span></button></div><button type="button" class="btn ghost" id="comparePlans" aria-expanded="false" aria-controls="planComparison">Compare plans &amp; details</button></div>
     <div class="plans" id="plans"></div>
     <section class="custom-builder" id="customBuilder" hidden aria-labelledby="customBuilderTitle">
-      <h3 id="customBuilderTitle">Build your Custom plan</h3>
-      <p class="builder-note">Choose model access and 30-day usage. Fast is included with $1 of AI usage. Studio and Media credits are separate and expire based on your choice.</p>
-      <div class="custom-grid">
-        <div class="custom-choice"><label><input type="checkbox" id="customThinking"><span>Thinking</span></label><small>$1.50 access + $1 AI usage budget</small></div>
-        <div class="custom-choice"><label><input type="checkbox" id="customExpert4"><span>Expert 4</span></label><small>$3.50 access + $2.50 AI usage budget</small></div>
-        <div class="custom-choice"><label><input type="checkbox" id="customExpert16"><span>Expert 16</span></label><small>$7 access + $5 AI usage budget</small></div>
-        <div class="custom-choice"><label><input type="checkbox" id="customAllModels"><span>Select all models</span></label><small>$12 model access bundle; each model’s usage budget is added separately</small></div>
-        <div class="custom-field">
-          <label for="customExtraModel">Extra usage packs</label>
-          <div style="display:grid;grid-template-columns:minmax(0,1fr) 100px;gap:8px">
-            <select id="customExtraModel" aria-label="Choose model for extra usage"><option value="">Choose a model</option></select>
-            <input type="number" id="customExtraCount" min="0" max="19" step="1" value="0" aria-label="Number of extra usage packs">
-          </div>
-          <small>Each $5 pack adds $4 to the selected model’s 30-day usage budget.</small>
-        </div>
-        <div class="custom-field"><label for="customStudioCredits">Studio AI credits (USD budget)</label><input type="number" id="customStudioCredits" min="0" max="100" step="0.01" value="0"><small>$1 budget = 100 credits.</small></div>
-        <div class="custom-field"><label for="customMediaCredits">Media credits (USD budget)</label><input type="number" id="customMediaCredits" min="0" max="100" step="0.01" value="0"><small>$1 budget = 100 credits.</small></div>
-        <div class="custom-field"><label for="customExpiry">Studio and Media credit expiry</label><select id="customExpiry"><option value="30d">30 days · no added expiry fee</option><option value="1y">1 year · 10% expiry fee</option><option value="never">Never expire · 20% expiry fee</option></select><small>The expiry fee is margin and is not added to AI credit balances. Model access and usage last 30 days.</small></div>
+      <div class="custom-wizard-head">
+        <button type="button" class="btn ghost custom-back-plans" id="customBackPlans">← Plans</button>
+        <div><span class="custom-step-label" id="customStepLabel">STEP 1 OF 3</span><h3 id="customBuilderTitle">Build your custom plan</h3></div>
       </div>
-      <div class="custom-total"><span>Custom plan total</span><strong id="customTotal">$1.00</strong></div>
-      <ul class="custom-breakdown" id="customBreakdown" aria-live="polite"></ul>
-      <p class="err" id="customBuilderError" role="alert" hidden></p>
+      <div class="custom-progress" aria-hidden="true"><span id="customProgressFill"></span></div>
+      <p class="builder-note">Choose models and credits, then review your total before payment.</p>
+
+      <div class="custom-wizard-panel" id="customStep1">
+        <h4>1. Models and usage</h4>
+        <p class="custom-step-help">Includes a $1 base fee plus $1 of Fast model usage for 30 days.</p>
+        <div class="custom-grid">
+          <div class="custom-choice"><label><input type="checkbox" id="customThinking"><span>Thinking</span></label><small>$1.50 access + $1 AI usage budget</small></div>
+          <div class="custom-choice"><label><input type="checkbox" id="customExpert4"><span>Expert 4</span></label><small>$3.50 access + $2.50 AI usage budget</small></div>
+          <div class="custom-choice"><label><input type="checkbox" id="customExpert16"><span>Expert 16</span></label><small>$7 access + $5 AI usage budget</small></div>
+          <div class="custom-choice"><label><input type="checkbox" id="customAllModels"><span>Select all models</span></label><small>$12 model access bundle; usage budgets are added separately</small></div>
+          <div class="custom-field custom-field-wide">
+            <label for="customExtraModel">Extra usage packs</label>
+            <div class="custom-extra-fields">
+              <select id="customExtraModel" aria-label="Choose model for extra usage"><option value="">Choose a model</option></select>
+              <input type="number" id="customExtraCount" min="0" max="19" step="1" value="0" aria-label="Number of extra usage packs">
+            </div>
+            <small>Each $5 pack adds $4 to the selected model’s 30-day usage budget.</small>
+          </div>
+        </div>
+        <p class="err" id="customStepError1" role="alert" hidden></p>
+        <div class="custom-wizard-actions"><span></span><button type="button" class="btn primary" id="customWizardNext1">Continue</button></div>
+      </div>
+
+      <div class="custom-wizard-panel" id="customStep2" hidden>
+        <h4>2. Studio and Media credits</h4>
+        <p class="custom-step-help">Choose separate credit balances and how long they stay available.</p>
+        <div class="custom-grid">
+          <div class="custom-field"><label for="customStudioCredits">Studio AI credits (USD budget)</label><input type="number" id="customStudioCredits" min="0" max="100" step="0.01" value="0"><small>$1 budget = 100 credits.</small></div>
+          <div class="custom-field"><label for="customMediaCredits">Media credits (USD budget)</label><input type="number" id="customMediaCredits" min="0" max="100" step="0.01" value="0"><small>$1 budget = 100 credits.</small></div>
+          <div class="custom-field custom-field-wide"><label for="customExpiry">Credit expiry</label><select id="customExpiry"><option value="30d">30 days · no added expiry fee</option><option value="1y">1 year · 10% expiry fee</option><option value="never">Never expire · 20% expiry fee</option></select><small>The expiry fee is kept as margin; it is not added to AI credits. Model access and usage last 30 days.</small></div>
+        </div>
+        <p class="err" id="customStepError2" role="alert" hidden></p>
+        <div class="custom-wizard-actions"><button type="button" class="btn ghost" id="customWizardBack2">Back</button><button type="button" class="btn primary" id="customWizardNext2">Review plan</button></div>
+      </div>
+
+      <div class="custom-wizard-panel" id="customStep3" hidden>
+        <h4>3. Review your custom plan</h4>
+        <p class="custom-step-help">Here’s what you selected. Payment is manually reviewed. Your custom plan replaces any current paid plan when approved.</p>
+        <div class="custom-receipt">
+          <div class="custom-receipt-title">Order summary</div>
+          <ul class="custom-breakdown" id="customBreakdown" aria-live="polite"></ul>
+          <div class="custom-total"><span>Total due</span><strong id="customTotal">$2.00</strong></div>
+        </div>
+        <p class="err" id="customBuilderError" role="alert" hidden></p>
+        <div class="custom-wizard-actions"><button type="button" class="btn ghost" id="customWizardBack3">Back</button><button type="button" class="btn primary" id="customWizardPay">Continue to payment</button></div>
+      </div>
     </section>
     <section class="comparison" id="planComparison" aria-labelledby="comparisonTitle" hidden>
       <h3 id="comparisonTitle">Compare plan features</h3>
@@ -908,18 +953,20 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
     const studio = Math.round(Math.max(0, Number(document.getElementById('customStudioCredits').value) || 0) * 100) / 100;
     const media = Math.round(Math.max(0, Number(document.getElementById('customMediaCredits').value) || 0) * 100) / 100;
     const expiry = document.getElementById('customExpiry').value;
+    const baseFee = 1;
     const access = all ? 12 : Object.keys(models).reduce((sum, key) => sum + (models[key] ? CUSTOM_ACCESS[key] : 0), 0);
     const usage = Object.keys(models).reduce((sum, key) => sum + (models[key] ? CUSTOM_USAGE[key] : 0), 1);
     const baseCredits = studio + media;
     const margin = Math.round(baseCredits * (CUSTOM_EXPIRY[expiry] || 0) * 100) / 100;
-    const total = Math.round((1 + access + usage + extraCount * 5 + baseCredits + margin) * 100) / 100;
-    return { models, extraCount, extraModel, studio, media, studioCreditsUsd:studio, mediaCreditsUsd:media, expiry, access, accessUsd:access, usage, budgets:{fastUsd:1, thinkingUsd:models.thinking?1:0, expert4Usd:models.expert4?2.5:0, expert16Usd:models.expert16?5:0}, margin, total, validExtra: !extraCount || models[extraModel] };
+    const total = Math.round((baseFee + 1 + access + usage + extraCount * 5 + baseCredits + margin) * 100) / 100;
+    return { models, extraCount, extraModel, studio, media, studioCreditsUsd:studio, mediaCreditsUsd:media, expiry, baseFee, access, accessUsd:access, usage, budgets:{fastUsd:1, thinkingUsd:models.thinking?1:0, expert4Usd:models.expert4?2.5:0, expert16Usd:models.expert16?5:0}, margin, total, validExtra: !extraCount || models[extraModel] };
   }
   function updateCustomBuilder() {
     const c = customChoice();
     const error = document.getElementById('customBuilderError');
     const expiryText = c.expiry === '30d' ? '30 days' : c.expiry === '1y' ? '1 year' : 'never';
     const rows = [
+      '<li>Custom plan base fee <b>$' + c.baseFee.toFixed(2) + '</b></li>',
       '<li>Fast access + $1 usage budget <b>$1.00</b></li>',
       '<li>Selected model access fees <b>$' + c.access.toFixed(2) + '</b></li>',
       '<li>Initial model usage budgets <b>$' + c.usage.toFixed(2) + '</b></li>',
@@ -930,15 +977,13 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
     ];
     document.getElementById('customBreakdown').innerHTML = rows.join('');
     document.getElementById('customTotal').textContent = '$' + c.total.toFixed(2);
-    error.hidden = c.validExtra && c.total >= 1 && c.total <= 100;
-    error.textContent = !c.validExtra ? 'Choose a model for the extra usage packs.' : 'Custom plans must total between $1 and $100.';
+    error.hidden = c.validExtra && c.total >= 2 && c.total <= 100;
+    error.textContent = !c.validExtra ? 'Choose a model for the extra usage packs.' : 'Custom plans must total between $2 and $100.';
     const card = document.getElementById('customPlanCard');
     if (card) {
-      card.querySelector('.amt').textContent = '$' + c.total.toFixed(2);
-      card.disabled = !c.validExtra || c.total < 1 || c.total > 100;
+      card.disabled = false;
       if (selected && selected.id === 'custom') {
         selected = { id:'custom', label:'Custom plan', price:c.total, annualPrice:c.total, customPlan:c };
-        document.getElementById('toStep2').disabled = card.disabled;
         updateStackPreview();
       }
     }
@@ -957,6 +1002,59 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
     updateCustomBuilder();
   }));
 
+  let customWizardStep = 1;
+  function showCustomWizard(visible) {
+    document.querySelector('.plan-toolbar').hidden = visible;
+    document.getElementById('plans').hidden = visible;
+    document.getElementById('planComparison').hidden = visible;
+    document.querySelector('.cta-row').hidden = visible;
+    document.getElementById('stackNote').hidden = visible;
+    document.getElementById('freeRef').hidden = visible;
+    document.getElementById('customBuilder').hidden = !visible;
+  }
+  function showCustomWizardStep(step) {
+    customWizardStep = Math.max(1, Math.min(3, step));
+    [1,2,3].forEach(n => { document.getElementById('customStep' + n).hidden = n !== customWizardStep; });
+    const labels = {1:'STEP 1 OF 3 · MODELS AND USAGE',2:'STEP 2 OF 3 · STUDIO AND MEDIA',3:'STEP 3 OF 3 · REVIEW'};
+    document.getElementById('customStepLabel').textContent = labels[customWizardStep];
+    document.getElementById('customProgressFill').style.width = (customWizardStep * 100 / 3) + '%';
+    document.getElementById('customBackPlans').hidden = customWizardStep !== 1;
+  }
+  document.getElementById('customBackPlans').addEventListener('click', () => {
+    selected = null;
+    document.getElementById('plans').querySelectorAll('.plan-card').forEach(card => card.classList.remove('selected'));
+    showCustomWizard(false);
+    document.getElementById('customBuilder').hidden = true;
+    document.getElementById('planComparison').hidden = true;
+    document.querySelector('.cta-row').hidden = false;
+    document.getElementById('toStep2').disabled = true;
+    document.getElementById('toStep2').textContent = 'Continue with selected plan';
+    document.getElementById('stackNote').hidden = false;
+    updateStackPreview();
+  });
+  document.getElementById('customWizardNext1').addEventListener('click', () => {
+    const error = document.getElementById('customStepError1');
+    error.hidden = customChoice().validExtra;
+    error.textContent = 'Choose a model for the extra usage packs.';
+    if (customChoice().validExtra) showCustomWizardStep(2);
+  });
+  document.getElementById('customWizardBack2').addEventListener('click', () => showCustomWizardStep(1));
+  document.getElementById('customWizardNext2').addEventListener('click', () => {
+    updateCustomBuilder();
+    const c = customChoice();
+    const error = document.getElementById('customStepError2');
+    error.hidden = c.total >= 2 && c.total <= 100;
+    error.textContent = 'Custom plans must total between $2 and $100.';
+    if (c.validExtra && c.total >= 2 && c.total <= 100) showCustomWizardStep(3);
+  });
+  document.getElementById('customWizardBack3').addEventListener('click', () => showCustomWizardStep(2));
+  document.getElementById('customWizardPay').addEventListener('click', async () => {
+    updateCustomBuilder();
+    if (!selected || selected.id !== 'custom' || !customChoice().validExtra || customChoice().total < 2 || customChoice().total > 100) return;
+    if (!(await ensureLoggedIn({ redirect: false }))) { redirectToLogin(true); return; }
+    showStep(5);
+  });
+
   function priceFor(plan) { return plan.id === 'custom' ? plan.price : (billingPeriod === 'yearly' ? plan.annualPrice : plan.price); }
 
   function renderPlans() {
@@ -971,18 +1069,30 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
         '<div class="price"><span class="amt">$' + priceFor(p) + '</span><span class="per">USD</span></div>' +
         '<div class="billing">' + (billingPeriod === 'yearly' ? 'per year · 12 months of access · monthly allowances renew' : 'per 30 days') + ' · no auto-renew</div>' +
         '<div class="mode-row">' + modes + '</div><ul>' + lis + '</ul></button>';
-    }).join('') + '<button type="button" class="plan-card" id="customPlanCard" data-id="custom"><div class="head"><h3>Build a custom plan</h3><span class="select-mark">Selected</span></div><div class="price"><span class="amt">$1.00</span><span class="per">USD</span></div><div class="billing">One-time purchase · model access and usage for 30 days</div><p>Choose models, usage, and credits below.</p></button>';
+    }).join('') + '<button type="button" class="plan-card" id="customPlanCard" data-id="custom"><div class="head"><h3>Build a custom plan</h3><span class="select-mark">Selected</span></div><div class="price"><span class="amt">From $2</span><span class="per">USD</span></div><div class="billing">One-time purchase · choose what your plan includes</div><p>Build a plan that fits your needs.</p></button>';
     root.querySelectorAll('.plan-card').forEach(btn => {
       btn.addEventListener('click', () => {
         const isCustom = btn.dataset.id === 'custom';
-        selected = isCustom ? { id:'custom', label:'Custom plan', price:customChoice().total, annualPrice:customChoice().total, customPlan:customChoice() } : PLANS.find(p => p.id === btn.dataset.id);
+        if (isCustom) {
+          selected = { id:'custom', label:'Custom plan', price:customChoice().total, annualPrice:customChoice().total, customPlan:customChoice() };
+          root.querySelectorAll('.plan-card').forEach(b => b.classList.toggle('selected', b === btn));
+          showCustomWizard(true);
+          showCustomWizardStep(1);
+          updateCustomBuilder();
+          document.getElementById('stackNote').hidden = true;
+          updateStackPreview();
+          return;
+        }
+        selected = PLANS.find(p => p.id === btn.dataset.id);
         root.querySelectorAll('.plan-card').forEach(b => b.classList.toggle('selected', b === btn));
-        document.getElementById('customBuilder').hidden = !isCustom;
-        document.getElementById('planComparison').hidden = isCustom;
+        showCustomWizard(false);
+        document.getElementById('customBuilder').hidden = true;
+        document.getElementById('planComparison').hidden = false;
         const cta = document.getElementById('toStep2');
+        cta.hidden = false;
         cta.disabled = false;
         cta.textContent = 'Continue with ' + selected.label;
-        updateCustomBuilder();
+        document.getElementById('stackNote').hidden = false;
         updateStackPreview();
       });
     });

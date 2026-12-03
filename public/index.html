@@ -1624,6 +1624,9 @@
             flex-direction: column;
             gap: 14px;
         }
+        .settings-plan-includes{margin-top:12px;padding:12px;border:1px solid var(--border);border-radius:12px;background:var(--surface)}
+        .settings-plan-includes strong{font-size:13px}
+        .settings-plan-includes ul{margin:7px 0 0;padding-left:18px;color:var(--text-muted);font-size:12.5px;line-height:1.6}
         .settings-card {
             border: 1px solid var(--border);
             border-radius: 14px;
@@ -3831,6 +3834,9 @@
             letter-spacing: -0.02em;
         }
         .settings-body { padding: 18px; gap: 16px; }
+        .settings-plan-includes{margin-top:12px;padding:12px;border:1px solid var(--border);border-radius:12px;background:var(--surface)}
+        .settings-plan-includes strong{font-size:13px}
+        .settings-plan-includes ul{margin:7px 0 0;padding-left:18px;color:var(--text-muted);font-size:12.5px;line-height:1.6}
         .settings-card {
             border-radius: 14px;
             padding: 15px;
@@ -4934,6 +4940,10 @@ body:has(#plusMenu.show) #jumpLatestBtn {display:none!important}
                         <div class="settings-loading" id="settingsUsageLoading">Loading usage…</div>
                         <div id="settingsQuotas"></div>
                         <p class="settings-req-meta" id="settingsUsageNote" style="margin-top:8px;"></p>
+                        <div class="settings-plan-includes" id="settingsPlanIncludes" hidden>
+                            <strong>Your custom plan includes</strong>
+                            <ul id="settingsPlanIncludesList"></ul>
+                        </div>
                     </div>
                     <div class="settings-card" aria-label="Plan requests">
                         <h3>Plan requests</h3>
@@ -5235,6 +5245,32 @@ body:has(#plusMenu.show) #jumpLatestBtn {display:none!important}
             const next = NEXT_TIER[plan] || NEXT_TIER.plus;
             return 'On ' + ((data && data.label) || plan) + '. <a href="/upgrade">Upgrade to ' + next.label + '</a> for more capacity.';
         }
+        function renderSettingsPlanIncludes(data) {
+            const box = document.getElementById('settingsPlanIncludes');
+            const list = document.getElementById('settingsPlanIncludesList');
+            if (!box || !list) return;
+            list.replaceChildren();
+            const custom = data && data.plan === 'custom' && data.customPlan;
+            box.hidden = !custom;
+            if (!custom) return;
+            const models = custom.models || {};
+            const budgets = custom.budgets || {};
+            const expiry = custom.expiry === 'never' ? 'Never' : (custom.expiry === '1y' ? '1 year' : '30 days');
+            const rows = ['Fast — $' + Number(budgets.fastUsd || 1).toFixed(2) + ' usage'];
+            if (models.thinking) rows.push('Thinking — $' + Number(budgets.thinkingUsd || 0).toFixed(2) + ' usage');
+            if (models.expert4) rows.push('Expert 4 — $' + Number(budgets.expert4Usd || 0).toFixed(2) + ' usage');
+            if (models.expert16) rows.push('Expert 16 — $' + Number(budgets.expert16Usd || 0).toFixed(2) + ' usage');
+            if (Number(custom.extraCount) > 0) rows.push(custom.extraCount + ' extra ' + (custom.extraModel || 'model') + ' usage pack(s)');
+            if (Number(custom.studioCreditsUsd) > 0) rows.push('$' + Number(custom.studioCreditsUsd).toFixed(2) + ' Studio credits (' + Math.round(Number(custom.studioCreditsUsd) * 100) + ' credits)');
+            if (Number(custom.mediaCreditsUsd) > 0) rows.push('$' + Number(custom.mediaCreditsUsd).toFixed(2) + ' Media credits (' + Math.round(Number(custom.mediaCreditsUsd) * 100) + ' credits)');
+            rows.push('Studio and Media credits expire: ' + expiry + '. Model access and AI usage last 30 days.');
+            rows.forEach(function(text) {
+                const item = document.createElement('li');
+                item.textContent = text;
+                list.appendChild(item);
+            });
+        }
+
         async function loadPlanStatus() {
             try {
                 const res = await apiFetch('/api/plan-status', { method: 'GET', cache: 'no-store' });
@@ -5255,6 +5291,7 @@ body:has(#plusMenu.show) #jumpLatestBtn {display:none!important}
                 const settingsPlan = document.getElementById('settingsPlanLabel');
                 if (settingsPlan) settingsPlan.textContent = (data.label || 'Free') + ' · ' + (data.plan || 'free').toUpperCase();
                 if (settingsQuotas) settingsQuotas.innerHTML = renderQuotaBars(data.quotas);
+                renderSettingsPlanIncludes(data);
                 if (settingsLoading) settingsLoading.hidden = true;
                 if (settingsNote) settingsNote.textContent = planPeriodNote(data);
             } catch (e) {

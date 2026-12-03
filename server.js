@@ -174,6 +174,28 @@ app.use(cors(corsOptions));
 app.use(cookieParser());
 app.use(express.json({ limit: '50mb' }));
 
+// Shared input policy for search, AI requests, and public Studio submissions.
+const moderatedContentPaths = /^(?:\/api\/(?:chat(?:\/stream)?|tts|imagine\/search|studio\/(?:generate-image|edit-image|generate-video|publications(?:\/[^/]+)?)|study\/exams\/[^/]+\/submit|contact|feedback))\/?$/i;
+const restrictedContentTerms = /(?:^|[^\p{L}\p{N}])(?:sex|sexual(?:ly)?|sexting|porn(?:ography|ographic)?|porno|nsfw|xxx|nudes?|nudity|hentai|n[i1e]gg(?:a|e[r4])s?|f[a4]gg?(?:ot|ots)|kikes?|chinks?|spics?|retards?|fuck(?:ing|er|ers|ed|s)?|bitch(?:es)?|cunts?|shit(?:ty|s)?)(?=$|[^\p{L}\p{N}])/iu;
+
+function hasRestrictedContent(value) {
+    if (typeof value === 'string') {
+        if (/^data:[^,]+;base64,/i.test(value)) return false;
+        const normalized = value.normalize('NFKC').replace(/[\p{Cf}\p{M}]/gu, '');
+        return restrictedContentTerms.test(normalized);
+    }
+    return !!value && typeof value === 'object' && Object.values(value).some(hasRestrictedContent);
+}
+
+app.use((req, res, next) => {
+    if (!moderatedContentPaths.test(req.path)) return next();
+    if (req.method === 'GET' && !/^\/api\/imagine\/search\/?$/i.test(req.path)) return next();
+    if (!hasRestrictedContent(req.query) && !hasRestrictedContent(req.body)) return next();
+    const message = 'This request contains restricted language. Please rephrase and try again.';
+    return res.status(400).json({ code: 'restricted_content', error: message, message, reply: message });
+});
+
+
 // Pause gate: block non-admin pages/APIs while site is paused (admin stays reachable).
 const PAUSE_ASSET_EXEMPT = new Set([
     '/theme.css',

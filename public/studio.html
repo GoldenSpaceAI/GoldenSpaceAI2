@@ -145,8 +145,11 @@ if(window.visualViewport){
 }
 html.light .studio-guest-banner{background:#fff;color:#202124;border-color:#e4e1d9}
 </style><style id="studio-viewport-composer-guard">
+body.gsa-studio.studio-home-page { overflow-x:hidden; overflow-y:auto; }
+body.gsa-studio #app .chat, body.gsa-studio #app .preview-body { min-height:0; overflow-y:auto; }
+
 @media (pointer: coarse), (max-width: 900px) {
-  html:has(body.gsa-studio) { height:100%; min-height:0; overflow:hidden; }
+  html:has(body.gsa-studio:not(.studio-home-page)) { height:100%; min-height:0; overflow:hidden; }
   body.gsa-studio #app {
     height:var(--studio-visible-height,100dvh)!important;
     min-height:0!important;
@@ -936,6 +939,7 @@ async function createStudioChat(){
  location.href='/studio/chat?project='+encodeURIComponent(studioProjectId)+'&chat='+encodeURIComponent(data.chat.id);
 }
 async function showStudioHome(){
+ document.body.classList.add('studio-home-page');
  document.querySelector('.app').style.display='none';
  document.body.insertAdjacentHTML('afterbegin', `
   <main class="studio-home">

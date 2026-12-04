@@ -9377,14 +9377,14 @@ html[data-reply-appearance="reader"] .message.ai :is(pre,code) { font-family:mon
             const submit = document.getElementById('feedbackSubmit');
             const isRating = pendingFeedback.type === 'site-rating';
             const isMessage = pendingFeedback.type === 'message';
-            title.textContent = isRating ? 'Rate GoldenoAI' : (isMessage && pendingFeedback.rating === 'like' ? 'What worked well?' : (isMessage ? 'How could this response be better?' : 'How can GoldenoAI be better?'));
-            prompt.textContent = isRating ? 'How has your experience been so far?' : (isMessage && pendingFeedback.rating === 'like' ? 'Tell us what you liked about this answer.' : 'Your feedback helps us improve the experience.');
+            title.textContent = isRating ? 'Rate GoldenoAI' : (isMessage ? 'What could be better?' : 'How can GoldenoAI be better?');
+            prompt.textContent = isRating ? 'How has your experience been so far?' : (isMessage ? 'You can send your dislike with or without a note.' : 'Your feedback helps us improve the experience.');
             context.hidden = !isMessage;
             field.hidden = isRating;
             field.value = '';
             field.placeholder = isMessage ? 'Share an optional note…' : 'Share one idea…';
             stars.hidden = !isRating;
-            submit.textContent = isRating ? 'Send rating' : 'Send feedback';
+            submit.textContent = isRating ? 'Send rating' : (isMessage ? 'Send dislike' : 'Send feedback');
             document.getElementById('feedbackError').hidden = true;
             if (isRating) {
                 pendingFeedback.rating = 0;
@@ -9393,27 +9393,62 @@ html[data-reply-appearance="reader"] .message.ai :is(pre,code) { font-family:mon
             modal.hidden = false;
             document.body.classList.add('feedback-open');
             if (isRating) stars.querySelector('button')?.focus();
-            else if (!isMessage) field.focus();
+            else if (isMessage) submit.focus();
+            else field.focus();
         }
         function closeFeedbackModal() {
             document.getElementById('feedbackModal').hidden = true;
             document.body.classList.remove('feedback-open');
             pendingFeedback = null;
         }
-        function submitMessageFeedback(button, rating, index) {
+        async function submitMessageFeedback(button, rating, index) {
             const chat = currentChatId && chats[currentChatId];
             const messages = chat && Array.isArray(chat.messages) ? chat.messages : [];
             const msg = messages[index];
             if (!msg || msg.role !== 'ai') return;
+            const feedback = {
+                type: 'message', surface: 'chat', rating, msg, button,
+                messageId: (currentChatId || 'chat') + ':' + index + ':' + String(msg.timestamp || '')
+            };
+            if (rating === 'like') {
+                const controls = button.closest('.message-actions')?.querySelectorAll('.feedback-btn') || [button];
+                controls.forEach(control => { control.disabled = true; });
+                try {
+                    await saveFeedback(feedback, '');
+                    showToast('Thanks for your feedback', 'ok', 2200);
+                } catch {
+                    showToast('Feedback could not be saved. Try again.', 'error', 3000);
+                } finally {
+                    controls.forEach(control => { control.disabled = false; });
+                }
+                return;
+            }
             let userMessage = '';
             for (let i = index - 1; i >= 0; i--) {
                 if (messages[i] && messages[i].role === 'user') { userMessage = String(messages[i].content || ''); break; }
             }
             openFeedbackModal({
-                type: 'message', surface: 'chat', rating, index, msg, button,
-                messageId: (currentChatId || 'chat') + ':' + index + ':' + String(msg.timestamp || ''),
+                ...feedback,
                 excerpt: String(msg.content || '').slice(0, 8000), userMessage: userMessage.slice(0, 4000)
             });
+        }
+        async function saveFeedback(dataToSend, comment) {
+            const response = await fetch('/api/feedback', {
+                method: 'POST', credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json', 'X-Client-Id': ensureClientId() },
+                body: JSON.stringify({
+                    type: dataToSend.type, surface: dataToSend.surface || 'chat', messageId: dataToSend.messageId,
+                    rating: dataToSend.rating, excerpt: dataToSend.excerpt, userMessage: dataToSend.userMessage, comment
+                })
+            });
+            const result = await response.json().catch(() => ({}));
+            if (!response.ok || !result.ok) throw new Error(result.error || 'Feedback could not be saved. Try again.');
+            if (dataToSend.msg) {
+                dataToSend.msg.feedback = dataToSend.rating;
+                saveChats();
+                const actions = dataToSend.button && dataToSend.button.closest('.message-actions');
+                if (actions) actions.querySelectorAll('.feedback-btn').forEach(item => item.classList.toggle('active', item.dataset.rating === dataToSend.rating));
+            }
         }
         async function sendFeedbackForm() {
             if (!pendingFeedback) return;
@@ -9436,22 +9471,7 @@ html[data-reply-appearance="reader"] .message.ai :is(pre,code) { font-family:mon
             const cancel = document.getElementById('feedbackCancel');
             submit.disabled = true; cancel.disabled = true; errorEl.hidden = true;
             try {
-                const response = await fetch('/api/feedback', {
-                    method: 'POST', credentials: 'same-origin',
-                    headers: { 'Content-Type': 'application/json', 'X-Client-Id': ensureClientId() },
-                    body: JSON.stringify({
-                        type: dataToSend.type, surface: dataToSend.surface || 'chat', messageId: dataToSend.messageId,
-                        rating: dataToSend.rating, excerpt: dataToSend.excerpt, userMessage: dataToSend.userMessage, comment
-                    })
-                });
-                const result = await response.json().catch(() => ({}));
-                if (!response.ok || !result.ok) throw new Error(result.error || 'Feedback could not be saved. Try again.');
-                if (dataToSend.msg) {
-                    dataToSend.msg.feedback = dataToSend.rating;
-                    saveChats();
-                    const actions = dataToSend.button && dataToSend.button.closest('.message-actions');
-                    if (actions) actions.querySelectorAll('.feedback-btn').forEach(item => item.classList.toggle('active', item.dataset.rating === dataToSend.rating));
-                }
+                await saveFeedback(dataToSend, comment);
                 closeFeedbackModal();
                 showToast(dataToSend.type === 'site-rating' ? 'Thanks for rating GoldenoAI' : 'Thanks for your feedback', 'ok', 2200);
             } catch (error) {

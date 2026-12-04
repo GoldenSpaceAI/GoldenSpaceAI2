@@ -1099,6 +1099,48 @@ function createPlansStore(dataDir, options = {}) {
         };
     }
 
+    function listGuestUsageAdmin({ linkedDevices, query, page, pageSize }) {
+        const store = read();
+        const day = utcDayKey();
+        const accountDevices = new Set(linkedDevices);
+        for (const payment of store.payments) {
+            if (payment.userId && payment.deviceId) accountDevices.add(payment.deviceId);
+        }
+
+        const devices = [];
+        for (const [deviceId, usage] of Object.entries(store.usage)) {
+            if (!/^[a-zA-Z0-9_-]{1,128}$/.test(deviceId) || deviceId.startsWith('u_')) continue;
+            if (accountDevices.has(deviceId) || store.subscriptions[deviceId]?.migratedTo) continue;
+            if (!deviceId.toLowerCase().includes(query) || !usage || typeof usage !== 'object') continue;
+
+            const totals = migrateUsageTotals({ ...usage }, day);
+            const today = totals.spendDay === day;
+            const imagesToday = usage.imageDay === day ? Number(usage.imagesToday) || 0 : 0;
+            const talkSecondsToday = today ? Number(totals.todayTalkSeconds) || 0 : 0;
+            const lastChatTime = Date.parse(usage.lastSpend?.at);
+            if (!totals.totalTokens && !totals.totalSpendUsd && !imagesToday && !talkSecondsToday &&
+                !usage.talkSecondsUsed && !Number.isFinite(lastChatTime)) continue;
+
+            devices.push({
+                deviceId,
+                todayTokens: today ? Number(totals.todayTokens) || 0 : 0,
+                totalTokens: Number(totals.totalTokens) || 0,
+                todayCostUsd: today ? Number(totals.todaySpendUsd) || 0 : 0,
+                totalCostUsd: Number(totals.totalSpendUsd) || 0,
+                imagesToday,
+                talkSecondsToday,
+                lastChatAt: Number.isFinite(lastChatTime) ? new Date(lastChatTime).toISOString() : null
+            });
+        }
+        devices.sort((a, b) =>
+            (b.lastChatAt || '').localeCompare(a.lastChatAt || '') || a.deviceId.localeCompare(b.deviceId)
+        );
+        const total = devices.length;
+        const currentPage = Math.min(page, Math.max(1, Math.ceil(total / pageSize)));
+        const start = (currentPage - 1) * pageSize;
+        return { devices: devices.slice(start, start + pageSize), total, page: currentPage, pageSize, day };
+    }
+
     function ensureUsage(deviceId) {
         const store = read();
         const day = utcDayKey();
@@ -3353,6 +3395,7 @@ function createPlansStore(dataDir, options = {}) {
         isPaused,
         setPaused,
         listUsersAdmin,
+        listGuestUsageAdmin,
         flushSync,
         flushAsync,
         initPersistence,

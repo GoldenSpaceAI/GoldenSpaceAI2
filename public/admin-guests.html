@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0a0a0a">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Guest usage | GoldenoAI Admin</title>
+  <link rel="icon" href="/logo.png">
+  <link rel="stylesheet" href="/theme.css">
+  <script src="/theme.js" defer></script>
+  <style>
+    :root {
+      --bg: #0d0d0d; --panel: #171717; --border: #343434;
+      --text: #f5f4ef; --muted: #b4b0a5; --gold: #e5be55;
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; background: var(--bg); color: var(--text); font: 1rem/1.5 system-ui, sans-serif; }
+    a { color: var(--gold); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    header { border-bottom: 1px solid var(--border); background: var(--panel); }
+    nav, main { max-width: 1180px; margin: auto; padding: 1rem clamp(1rem, 4vw, 2rem); }
+    nav, .actions, .pager { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; }
+    nav { justify-content: space-between; }
+    .brand { display: inline-flex; gap: .6rem; align-items: center; font-weight: 700; }
+    .brand img { width: 34px; height: 34px; object-fit: contain; }
+    h1 { font-size: clamp(1.7rem, 4vw, 2.3rem); margin: .5rem 0; }
+    p { margin: .4rem 0 1rem; }
+    .muted { color: var(--muted); }
+    .card { border: 1px solid var(--border); border-radius: 14px; background: var(--panel); padding: 1rem; }
+    #login { max-width: 420px; }
+    label { display: block; margin-bottom: .25rem; font-weight: 600; }
+    input, button { font: inherit; min-height: 44px; padding: .5rem .8rem; border: 1px solid var(--border); border-radius: 8px; color: inherit; background: var(--bg); }
+    input { width: 100%; }
+    button { cursor: pointer; }
+    button:disabled { cursor: default; opacity: .5; }
+    button.primary { background: var(--gold); color: #141005; font-weight: 700; }
+    :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+    .actions { align-items: end; }
+    .actions > div { flex: 1 1 200px; }
+    #login button { margin-top: .75rem; }
+    .table-wrap { overflow: auto; margin-top: 1rem; }
+    table { width: 100%; border-collapse: collapse; text-align: left; font-variant-numeric: tabular-nums; }
+    th, td { padding: .7rem .6rem; border-bottom: 1px solid var(--border); white-space: nowrap; }
+    td:first-child { white-space: normal; min-width: 12rem; overflow-wrap: anywhere; }
+    th { color: var(--muted); font-size: .875rem; vertical-align: bottom; }
+    .pager { justify-content: space-between; margin-top: .9rem; }
+    #status { min-height: 1.5em; margin: .8rem 0 0; }
+  </style>
+</head>
+<body>
+<header class="topnav">
+  <nav aria-label="Admin navigation">
+    <a class="brand" href="/admin-page"><img src="/logo.png" alt="">GoldenoAI Admin</a>
+    <div class="actions">
+      <a href="/admin-users">Users</a>
+      <button type="button" data-theme-toggle aria-label="Toggle color theme">Light</button>
+      <button type="button" id="logout" hidden>Log out</button>
+    </div>
+  </nav>
+</header>
+<main>
+  <h1>Guest usage</h1>
+  <p class="muted">Usage recorded for browser IDs that aren’t linked to registered accounts.</p>
+
+  <section class="card" id="login" aria-label="Admin sign-in" hidden>
+    <form id="login-form">
+      <label for="passkey">Admin passkey</label>
+      <input id="passkey" type="password" autocomplete="current-password" required>
+      <button class="primary" type="submit">Unlock</button>
+    </form>
+  </section>
+
+  <section class="card" id="directory" aria-label="Guest devices" hidden>
+    <form class="actions" id="search-form">
+      <div>
+        <label for="query">Device ID</label>
+        <input id="query" type="search" maxlength="128" placeholder="Search by full or partial ID">
+      </div>
+      <button class="primary" type="submit">Search</button>
+      <button type="button" id="refresh">Refresh</button>
+    </form>
+    <div class="table-wrap" id="results" role="region" tabindex="0" aria-label="Guest usage table" hidden>
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Device ID</th>
+            <th scope="col">Tokens today</th>
+            <th scope="col">Recorded tokens</th>
+            <th scope="col">AI cost today</th>
+            <th scope="col">Recorded AI cost</th>
+            <th scope="col">Chat images today</th>
+            <th scope="col">Talk today</th>
+            <th scope="col">Last recorded chat</th>
+          </tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+    <div id="pager" class="pager" hidden>
+      <button type="button" id="prev">Previous</button>
+      <span id="page-label"></span>
+      <button type="button" id="next">Next</button>
+    </div>
+  </section>
+  <p id="status" class="muted" role="status">Loading guest usage…</p>
+</main>
+<script>
+(() => {
+  const get = id => document.getElementById(id);
+  const numbers = new Intl.NumberFormat();
+  const dollars = new Intl.NumberFormat(undefined, {
+    style: 'currency', currency: 'USD', maximumFractionDigits: 6
+  });
+  const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+  let query = '';
+  let page = 1;
+  let loading = false;
+
+  function showLogin() {
+    get('directory').hidden = true;
+    get('logout').hidden = true;
+    get('login').hidden = false;
+    get('rows').replaceChildren();
+    get('results').hidden = true;
+    get('pager').hidden = true;
+  }
+
+  function render(data) {
+    const rows = document.createDocumentFragment();
+    for (const device of data.devices) {
+      const row = document.createElement('tr');
+      const values = [
+        device.deviceId, numbers.format(device.todayTokens), numbers.format(device.totalTokens),
+        dollars.format(device.todayCostUsd), dollars.format(device.totalCostUsd),
+        numbers.format(device.imagesToday), numbers.format(device.talkSecondsToday) + ' sec',
+        device.lastChatAt ? dateTime.format(new Date(device.lastChatAt)) : '—'
+      ];
+      for (const value of values) row.insertCell().textContent = value;
+      rows.append(row);
+    }
+    get('rows').replaceChildren(rows);
+    get('results').hidden = data.devices.length === 0;
+    const pages = Math.ceil(data.total / data.pageSize);
+    get('pager').hidden = pages <= 1;
+    get('page-label').textContent = 'Page ' + data.page + ' of ' + pages;
+    get('prev').disabled = data.page <= 1;
+    get('next').disabled = data.page >= pages;
+    get('status').textContent = data.total
+      ? numbers.format(data.total) + ' matching devices. Today uses UTC (' + data.day + ').'
+      : (query ? 'No devices match that ID.' : 'No guest usage recorded yet.');
+  }
+
+  async function load(requestedPage = 1) {
+    if (loading) return;
+    loading = true;
+    get('status').textContent = 'Loading guest usage…';
+    try {
+      const params = new URLSearchParams({ page: requestedPage, q: query });
+      const response = await fetch('/api/admin/guests?' + params, { cache: 'no-store' });
+      if (response.status === 401) {
+        showLogin();
+        get('status').textContent = 'Enter the admin passkey to continue.';
+        return;
+      }
+      get('login').hidden = true;
+      get('directory').hidden = false;
+      get('logout').hidden = false;
+      if (!response.ok) throw new Error('Guest usage unavailable');
+      const data = await response.json();
+      page = data.page;
+      render(data);
+    } catch {
+      get('directory').hidden = false;
+      get('results').hidden = true;
+      get('pager').hidden = true;
+      get('rows').replaceChildren();
+      get('status').textContent = 'Guest usage is unavailable. Try refreshing.';
+    } finally {
+      loading = false;
+    }
+  }
+
+  get('login-form').addEventListener('submit', async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const button = form.querySelector('button');
+    button.disabled = true;
+    try {
+      const response = await fetch('/api/admin/login', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ passkey: get('passkey').value })
+      });
+      if (!response.ok) {
+        get('status').textContent = response.status === 401 ? 'Incorrect passkey.' : 'Admin sign-in is unavailable.';
+        return;
+      }
+      form.reset();
+      await load();
+    } catch {
+      get('status').textContent = 'Could not sign in. Try again.';
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  get('logout').addEventListener('click', async () => {
+    if (loading) return;
+    loading = true;
+    try {
+      const response = await fetch('/api/admin/logout', { method: 'POST' });
+      if (!response.ok) throw new Error('Logout failed');
+      showLogin();
+      get('status').textContent = 'Logged out.';
+    } catch {
+      get('status').textContent = 'Could not log out. Try again.';
+    } finally {
+      loading = false;
+    }
+  });
+
+  get('search-form').addEventListener('submit', event => {
+    event.preventDefault();
+    if (loading) return;
+    query = get('query').value.trim();
+    load();
+  });
+  get('refresh').addEventListener('click', () => load(page));
+  get('prev').addEventListener('click', () => load(page - 1));
+  get('next').addEventListener('click', () => load(page + 1));
+  load();
+})();
+</script>
+</body>
+</html>

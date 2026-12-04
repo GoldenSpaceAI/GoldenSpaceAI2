@@ -4794,6 +4794,41 @@ html[data-reply-appearance="reader"] .message.ai :is(pre,code) { font-family:mon
   });
 })();
 </script>  <script src="/site-analytics.js" defer></script>
+
+<style>
+.gsa-chat .messages-container .guest-first-chat {
+    max-width: 680px !important;
+    min-height: 0;
+    gap: 14px !important;
+}
+.guest-first-chat .guest-prompt-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.guest-prompt-list button, .guest-first-links button {
+    font: inherit; color: var(--text); cursor: pointer;
+    border: 1px solid var(--border); border-radius: 12px;
+    background: var(--panel); padding: 8px 12px; min-height: 44px;
+}
+.guest-prompt-list button:hover, .guest-prompt-list button:focus-visible { border-color: var(--gold); }
+.guest-first-links { display: flex; gap: 16px; align-items: center; font-size: .85rem; }
+.guest-first-links button { padding-inline: 0; border: 0; background: transparent; }
+.guest-first-links a, .guest-first-links button, .guest-save-chat a { color: var(--text); text-decoration: underline; }
+.guest-save-chat {
+    align-self: flex-start; margin: 8px 0 16px; padding: 8px 12px;
+    border: 1px solid var(--border); border-radius: 12px; font-size: .875rem;
+}
+.guest-save-chat a { display: inline-flex; align-items: center; min-height: 32px; }
+.send-btn .mobile-send-label { display: none; }
+@media (max-width: 640px) {
+    .guest-first-chat .empty-logo { display: none; }
+    .guest-first-chat .empty-title { margin: 0 !important; }
+    .guest-first-chat .guest-prompt-list { gap: 6px; }
+    .guest-prompt-list button { font-size: .85rem; }
+    .chat-area:has(.guest-first-chat) #sendBtn:not(.stop-mode):not(.live-chat-btn) {
+        width: auto; min-width: 60px; min-height: 44px; flex-basis: auto; padding-inline: 10px;
+    }
+    .chat-area:has(.guest-first-chat) #sendBtn:not(.stop-mode):not(.live-chat-btn) svg { display: none; }
+    .chat-area:has(.guest-first-chat) #sendBtn .mobile-send-label { display: inline; font-size: .875rem; }
+}
+</style>
 </head>
 <body class="gsa-polished gsa-chat">
     <script>
@@ -5014,7 +5049,7 @@ html[data-reply-appearance="reader"] .message.ai :is(pre,code) { font-family:mon
                             <button class="input-btn mic-dictate" id="micBtn" type="button" onclick="toggleVoiceInput()" aria-label="Dictate" title="Dictate" aria-pressed="false"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="11" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><path d="M12 17v4M8 21h8"/></svg><span class="mic-dictate-label">Dictate</span></button>
                         </div>
                         
-                        <div id="chatCommandMenu" aria-label="Chat tools" hidden></div><textarea aria-controls="chatCommandMenu" aria-expanded="false" class="message-input" id="messageInput" placeholder="Message GoldenoAI…" rows="1" onkeydown="handleKeyPress(event)" oninput="autoGrow(this)"></textarea>
+                        <div id="chatCommandMenu" aria-label="Chat tools" hidden></div><textarea aria-controls="chatCommandMenu" aria-expanded="false" class="message-input" id="messageInput" aria-label="Message GoldenoAI" placeholder="Ask GoldenoAI anything…" rows="1" onkeydown="handleKeyPress(event)" oninput="autoGrow(this)"></textarea>
                         
                         <a class="composer-live-link" href="/live" aria-label="Open Live voice chat">Live</a><button class="send-btn" onclick="onSendOrStop()" id="sendBtn" aria-label="Send" title="Send"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M3.4 20.6l17.5-7.4c.8-.3.8-1.4 0-1.8L3.4 3.9c-.7-.3-1.4.3-1.2 1l1.7 6.5c.1.3.3.5.6.6l8.1.7-8.1.7c-.3.1-.5.3-.6.6L2.2 19.6c-.2.7.5 1.3 1.2 1z"/></svg></button>
                     </div>
@@ -6963,10 +6998,18 @@ html[data-reply-appearance="reader"] .message.ai :is(pre,code) { font-family:mon
                     '<button type="button" class="chat-feature-card" data-prompt="Create a timed interactive exam for this topic." onclick="studyTool(\'exam\')"><span class="chat-feature-icon">✓</span><span><strong>Interactive exam</strong><small>Practice with a timed test</small></span></button>' +
                     '</div><div class="empty-footer-row"><button type="button" class="empty-start" onclick="focusComposerFromEmpty()">Ask a study question</button><span class="empty-models">Study mode · locked</span></div></div>';
             }
+            if (!isLoggedIn()) {
+                return '<div class="empty-state guest-first-chat">' +
+                    '<div class="empty-hero"><img class="empty-logo" src="/icon-192.png" width="84" height="84" alt=""><div class="empty-hero-copy"><h1 class="empty-title">Ask GoldenoAI anything</h1><p class="empty-value">Type a message or start with a prompt.</p></div></div>' +
+                    '<div class="guest-prompt-list" role="group" aria-label="Starter prompts">' +
+                    '<button type="button" data-prompt="Explain this simply: " onclick="useEmptyStarter(this)">Explain a topic</button>' +
+                    '<button type="button" data-prompt="Quiz me on: " onclick="useEmptyStarter(this)">Quiz me</button>' +
+                    '<button type="button" data-prompt="Help me write: " onclick="useEmptyStarter(this)">Help me write</button>' +
+                    '</div><div class="guest-first-links"><button type="button" onclick="openStudyConfirm()">Study mode</button><a href="/studio">Open Studio</a></div></div>';
+            }
             const hintText = hint;
             return '<div class="empty-state">' +
                 '<div class="empty-hero"><img class="empty-logo" src="/icon-192.png" width="84" height="84" alt="" /><div class="empty-hero-copy"><span class="empty-eyebrow">GOLDENOAI</span><div class="empty-title">What would you like to do?</div><div class="empty-value">Learn, explore, write, research, or create. GoldenoAI brings focused learning together with tools for everyday work.</div></div></div>' +
-                (!isLoggedIn() ? '<div class="guest-signin-banner"><span>Sign in for higher usage and saved Studio projects.</span><a href="/login?next=%2Fstudio">Sign in</a></div>' : '') +
                 '<div class="study-entry" style="width:min(520px,92vw);display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 16px;border:1px solid rgba(212,175,55,.28);border-radius:16px;background:rgba(212,175,55,.06);text-align:left"><div><strong style="display:block;color:var(--text);font-size:14px">Study mode</strong><span style="display:block;color:var(--text-muted);font-size:12px;margin-top:3px">Turn this empty chat into a focused learning workspace.</span></div><button type="button" onclick="openStudyConfirm()" style="border:0;border-radius:10px;padding:9px 14px;background:var(--gold);color:#1b160b;font-weight:800;cursor:pointer;white-space:nowrap">Study</button></div>' +
                 '<div class="chat-feature-grid" role="list">' +
                   '<button type="button" class="chat-feature-card" data-prompt="Explain this topic clearly, then quiz me with five interactive questions." onclick="useEmptyStarter(this)"><span class="chat-feature-icon">◎</span><span><strong>Learn & quiz</strong><small>Clear explanations and interactive practice</small></span></button>' +
@@ -7270,6 +7313,19 @@ html[data-reply-appearance="reader"] .message.ai :is(pre,code) { font-family:mon
         function openStudyConfirm(){const el=document.getElementById('studyConfirm');if(el){el.hidden=false;el.style.display='flex';}}
         function closeStudyConfirm(){const el=document.getElementById('studyConfirm');if(el){el.hidden=true;el.style.display='none';}}
         async function confirmStudyMode(){closeStudyConfirm();if(!currentChatId||!chats[currentChatId]||chats[currentChatId].messages.length)return;try{const res=await apiFetch(CHATS_API+'/'+encodeURIComponent(currentChatId)+'/study-mode',{method:'PUT',body:'{}'});const data=await res.json();if(!res.ok)throw new Error(data.error||'Could not enable Study mode.');chats[currentChatId].mode='study';chats[currentChatId].studyState=data.chat.studyState||{};saveChats();loadChat();showToast('Study mode is locked for this chat.','ok');}catch(e){showToast(e.message||'Could not enable Study mode.','err');}}
+        let guestSaveChatShown = false;
+        function showGuestSaveChat() {
+            if (!authState.ready || isLoggedIn() || guestSaveChatShown) return;
+            const card = document.createElement('div');
+            card.className = 'guest-save-chat';
+            const link = document.createElement('a');
+            link.href = '/login';
+            link.textContent = 'Sign up to save this chat';
+            card.append(link);
+            document.getElementById('messagesContainer').append(card);
+            guestSaveChatShown = true;
+        }
+
         function useEmptyStarter(btn) {
             const prompt = (btn && btn.getAttribute('data-prompt')) || '';
             const input = document.getElementById('messageInput');
@@ -7794,7 +7850,7 @@ html[data-reply-appearance="reader"] .message.ai :is(pre,code) { font-family:mon
             } else {
                 btn.disabled = !composerHasContent();
                 btn.classList.remove('live-chat-btn');
-                btn.innerHTML = SEND_BTN_SVG;
+                btn.innerHTML = SEND_BTN_SVG + '<span class="mobile-send-label">Send</span>';
                 btn.setAttribute('aria-label', 'Send');
                 btn.title = 'Send';
             }
@@ -8520,6 +8576,7 @@ html[data-reply-appearance="reader"] .message.ai :is(pre,code) { font-family:mon
                     if (liveModeActive) {
                         await speakLiveReply(finalText);
                     } else {
+                        showGuestSaveChat();
                         maybeAutoReadLastReply();
                     }
                 } else if (liveModeActive) {

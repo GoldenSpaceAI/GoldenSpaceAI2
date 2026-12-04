@@ -457,6 +457,10 @@
         .feedback-modal h2 { margin:0 0 8px; font-size:1.3rem; }
         .feedback-modal p { color:var(--text-muted,#aaa); line-height:1.5; }
         .feedback-modal textarea { width:100%; min-height:116px; resize:vertical; border:1px solid var(--border); border-radius:12px; background:var(--input-bg,#101010); color:var(--text,#fff); padding:12px; font:inherit; }
+        #feedbackModal #feedbackComment { background:#191919; color:#f5f4ef; caret-color:currentColor; }
+        #feedbackModal #feedbackComment::placeholder { color:#aaa79e; opacity:1; }
+        html.light #feedbackModal #feedbackComment { background:#fff; color:#222; }
+        html.light #feedbackModal #feedbackComment::placeholder { color:#64625c; }
         .feedback-modal textarea:focus { outline:2px solid color-mix(in srgb,var(--gold) 45%,transparent); }
         .feedback-modal .feedback-context { font-size:.82rem; }
         .feedback-modal .feedback-error { color:#e77b7b; }

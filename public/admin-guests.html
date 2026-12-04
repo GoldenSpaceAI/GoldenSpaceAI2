@@ -105,6 +105,11 @@
         <div class="visitor-metric"><span>All time</span><strong id="visitors-all">—</strong></div>
       </div>
     </section>
+    <section class="card visitor-summary" aria-labelledby="guest-message-title">
+      <h2 id="guest-message-title">Guest messages sent</h2>
+      <div class="visitor-metric"><strong id="guest-messages-sent">—</strong></div>
+      <p class="muted">Counts chat messages accepted while signed out, including repeat messages from the same guest. Counting starts with this update.</p>
+    </section>
     <div class="table-wrap" id="results" role="region" tabindex="0" aria-label="Guest usage table" hidden>
       <table>
         <thead>
@@ -153,6 +158,7 @@
 
   function render(data) {
     const visitors = data.siteVisitors || {};
+    get('guest-messages-sent').textContent = Number.isSafeInteger(data.guestMessagesSent) ? numbers.format(data.guestMessagesSent) : '—';
     get('visitors-2h').textContent = numbers.format(Number(visitors.last2Hours) || 0);
     get('visitors-24h').textContent = numbers.format(Number(visitors.last24Hours) || 0);
     get('visitors-3m').textContent = numbers.format(Number(visitors.last3Months) || 0);

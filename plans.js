@@ -489,6 +489,7 @@ function emptyStore() {
         phoneIndex: {},
         usage: {},
         siteVisitors: {},
+        guestMessagesSent: 0,
         payments: [],
         accountRestrictions: {},
         credits: {},
@@ -594,6 +595,7 @@ function createPlansStore(dataDir, options = {}) {
             phoneIndex: src.phoneIndex && typeof src.phoneIndex === 'object' ? src.phoneIndex : {},
             usage: src.usage && typeof src.usage === 'object' ? src.usage : {},
             siteVisitors: src.siteVisitors && typeof src.siteVisitors === 'object' ? src.siteVisitors : {},
+            guestMessagesSent: Number.isSafeInteger(src.guestMessagesSent) && src.guestMessagesSent >= 0 ? src.guestMessagesSent : 0,
             payments: Array.isArray(src.payments) ? src.payments : [],
             accountRestrictions: src.accountRestrictions && typeof src.accountRestrictions === 'object' ? src.accountRestrictions : {},
             credits: src.credits && typeof src.credits === 'object' ? src.credits : {},
@@ -609,6 +611,7 @@ function createPlansStore(dataDir, options = {}) {
         return Object.keys(store.subscriptions || {}).length > 0 ||
             Object.keys(store.usage || {}).length > 0 ||
             Object.keys(store.siteVisitors || {}).length > 0 ||
+            store.guestMessagesSent > 0 ||
             Object.keys(store.phoneIndex || {}).length > 0 ||
             (Array.isArray(store.payments) && store.payments.length > 0) ||
             (Array.isArray(store.feedback) && store.feedback.length > 0) ||
@@ -1142,6 +1145,15 @@ function createPlansStore(dataDir, options = {}) {
         const currentPage = Math.min(page, Math.max(1, Math.ceil(total / pageSize)));
         const start = (currentPage - 1) * pageSize;
         return { devices: devices.slice(start, start + pageSize), total, page: currentPage, pageSize, day };
+    }
+
+    function recordGuestMessage() {
+        read().guestMessagesSent += 1;
+        save();
+    }
+
+    function getGuestMessagesSent() {
+        return read().guestMessagesSent;
     }
 
     function recordSiteVisitor(visitorKey, now = Date.now()) {
@@ -3440,6 +3452,8 @@ function createPlansStore(dataDir, options = {}) {
         setPaused,
         listUsersAdmin,
         listGuestUsageAdmin,
+        recordGuestMessage,
+        getGuestMessagesSent,
         recordSiteVisitor,
         getSiteVisitorStats,
         flushSync,

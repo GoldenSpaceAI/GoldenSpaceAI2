@@ -8459,10 +8459,10 @@ html[data-reply-appearance="reader"] .message.ai :is(pre,code) { font-family:mon
                         const fb = await fetch('/api/chat', {
                             method: 'POST',
                             headers: clientHeaders(),
-                            body: JSON.stringify(chatRequestPayload({
+                            body: JSON.stringify({ ...chatRequestPayload({
                                 messages: chats[currentChatId].messages.filter(m => m.role !== 'ai' || m.content).slice(-HISTORY_WINDOW),
                                 image: imgToSend || undefined
-                            }))
+                            }), streamRecovery: true })
                         });
                         const data = await fb.json();
                         if (data && data.reply) finalText = softCleanLatexClient(data.reply);

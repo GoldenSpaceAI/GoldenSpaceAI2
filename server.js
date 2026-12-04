@@ -1885,6 +1885,17 @@ app.post('/api/tts', async (req, res) => {
 });
 
 // ==================== MAIN CHAT ENDPOINT (non-streaming, compatibility) ====================
+function countGuestChatMessage(req) {
+    if (auth?.readUserFromReq(req)?.id || isAutoTitleRequest(req.body) || req.body?.streamRecovery === true) return;
+    const messages = req.body?.messages;
+    if (!Array.isArray(messages) || messages.at(-1)?.role !== 'user') return;
+    try {
+        plansStore.recordGuestMessage();
+    } catch (error) {
+        console.error('guest message count:', error.message);
+    }
+}
+
 app.post('/api/chat', async (req, res) => {
     let activeProvider = 'deepseek';
     let usageHold = null;
@@ -1893,6 +1904,7 @@ app.post('/api/chat', async (req, res) => {
         const { mode, webSearch } = req.body;
         const capGate = enforceChatCaps(req, res, { sse: false });
         if (!capGate.ok) return;
+        if (capGate.surface === 'chat') countGuestChatMessage(req);
         const usageKind = capGate.kind;
         const deviceId = capGate.deviceId;
         // Reserve before the model call so parallel sends cannot bypass the cap.
@@ -2113,6 +2125,7 @@ app.post('/api/chat/stream', async (req, res) => {
         const { mode, webSearch } = req.body;
         const capGate = enforceChatCaps(req, res, { sse: true, sendSse });
         if (!capGate.ok) return;
+        if (capGate.surface === 'chat') countGuestChatMessage(req);
         const usageKind = capGate.kind;
         const deviceId = capGate.deviceId;
         let usedGrokFallback = false;
@@ -4418,7 +4431,8 @@ app.get('/api/admin/guests', async (req, res) => {
         const linkedDevices = await auth.listLinkedDeviceIds();
         return sendFreshJson(res, {
             ...plansStore.listGuestUsageAdmin({ linkedDevices, query, page, pageSize: 50 }),
-            siteVisitors: plansStore.getSiteVisitorStats()
+            siteVisitors: plansStore.getSiteVisitorStats(),
+            guestMessagesSent: plansStore.getGuestMessagesSent()
         });
     } catch (e) {
         console.error('admin guest usage:', e.message);

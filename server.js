@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const express = require('express');
 const cors = require('cors');
 const OpenAI = require('openai');
@@ -2912,6 +2913,24 @@ app.get('/api/admin/users', async (req, res) => {
     });
 });
 
+app.post('/api/analytics/site-visit', (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const origin = String(req.get('origin') || '');
+    if (!['https://goldenoai.com', 'https://www.goldenoai.com'].includes(origin)) {
+        return res.status(403).json({ ok: false });
+    }
+    const clientId = getClientId(req);
+    if (!clientId) return res.status(400).json({ ok: false });
+    try {
+        // Store only a one-way hash of the existing random browser ID for aggregate counts.
+        const visitorKey = crypto.createHash('sha256').update('goldenoai-site-visit:v1:' + clientId).digest('hex');
+        plansStore.recordSiteVisitor(visitorKey);
+        return res.status(204).end();
+    } catch (e) {
+        console.error('site visit analytics:', e.message);
+        return res.status(503).json({ ok: false });
+    }
+});
 app.get('/api/admin/guests', async (req, res) => {
     res.set('Cache-Control', 'no-store');
     if (!requireAdmin(req, res)) return;
@@ -2920,7 +2939,10 @@ app.get('/api/admin/guests', async (req, res) => {
     const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
     try {
         const linkedDevices = await auth.listLinkedDeviceIds();
-        return sendFreshJson(res, plansStore.listGuestUsageAdmin({ linkedDevices, query, page, pageSize: 50 }));
+        return sendFreshJson(res, {
+            ...plansStore.listGuestUsageAdmin({ linkedDevices, query, page, pageSize: 50 }),
+            siteVisitors: plansStore.getSiteVisitorStats()
+        });
     } catch (e) {
         console.error('admin guest usage:', e.message);
         return res.status(503).json({ error: 'Guest usage is temporarily unavailable. Please try again.' });

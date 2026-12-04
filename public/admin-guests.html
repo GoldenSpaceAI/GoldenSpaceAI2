@@ -40,6 +40,12 @@
     .actions { align-items: end; }
     .actions > div { flex: 1 1 200px; }
     #login button { margin-top: .75rem; }
+    .visitor-summary { margin-top: 1rem; }
+    .visitor-summary h2 { margin: 0 0 .35rem; font-size: 1.2rem; }
+    .visitor-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .75rem; margin-top: .8rem; }
+    .visitor-metric { border: 1px solid var(--border); border-radius: 12px; background: var(--bg); padding: .9rem; min-width: 0; }
+    .visitor-metric span { display: block; color: var(--muted); font-size: .9rem; }
+    .visitor-metric strong { display: block; margin-top: .2rem; font-size: 1.65rem; font-variant-numeric: tabular-nums; }
     .table-wrap { overflow: auto; margin-top: 1rem; }
     table { width: 100%; border-collapse: collapse; text-align: left; font-variant-numeric: tabular-nums; }
     th, td { padding: .7rem .6rem; border-bottom: 1px solid var(--border); white-space: nowrap; }
@@ -47,6 +53,8 @@
     th { color: var(--muted); font-size: .875rem; vertical-align: bottom; }
     .pager { justify-content: space-between; margin-top: .9rem; }
     #status { min-height: 1.5em; margin: .8rem 0 0; }
+    @media (max-width: 700px) { .visitor-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 380px) { .visitor-grid { gap: .5rem; } .visitor-metric { padding: .7rem; } .visitor-metric strong { font-size: 1.4rem; } }
   </style>
 </head>
 <body>
@@ -81,6 +89,16 @@
       <button class="primary" type="submit">Search</button>
       <button type="button" id="refresh">Refresh</button>
     </form>
+    <section class="card visitor-summary" aria-labelledby="visitor-title">
+      <h2 id="visitor-title">Site visitors</h2>
+      <p class="muted">Approximate unique browsers that opened a public page. Counts start when this update goes live.</p>
+      <div class="visitor-grid" aria-live="polite">
+        <div class="visitor-metric"><span>Last 2 hours</span><strong id="visitors-2h">—</strong></div>
+        <div class="visitor-metric"><span>Last 24 hours</span><strong id="visitors-24h">—</strong></div>
+        <div class="visitor-metric"><span>Last 3 months</span><strong id="visitors-3m">—</strong></div>
+        <div class="visitor-metric"><span>All time</span><strong id="visitors-all">—</strong></div>
+      </div>
+    </section>
     <div class="table-wrap" id="results" role="region" tabindex="0" aria-label="Guest usage table" hidden>
       <table>
         <thead>
@@ -128,6 +146,11 @@
   }
 
   function render(data) {
+    const visitors = data.siteVisitors || {};
+    get('visitors-2h').textContent = numbers.format(Number(visitors.last2Hours) || 0);
+    get('visitors-24h').textContent = numbers.format(Number(visitors.last24Hours) || 0);
+    get('visitors-3m').textContent = numbers.format(Number(visitors.last3Months) || 0);
+    get('visitors-all').textContent = numbers.format(Number(visitors.allTime) || 0);
     const rows = document.createDocumentFragment();
     for (const device of data.devices) {
       const row = document.createElement('tr');

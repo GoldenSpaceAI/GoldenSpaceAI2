@@ -843,6 +843,14 @@ function createAuth(options = {}) {
         return { ok: true, users };
     }
 
+    async function listLinkedDeviceIds() {
+        const p = getPool();
+        if (!p) return new Set();
+        if (!(await ensureSchema())) throw new Error('Auth database unavailable');
+        const { rows } = await p.query('SELECT device_id FROM device_links');
+        return new Set(rows.map(row => row.device_id));
+    }
+
     return {
         SESSION_COOKIE,
         authStatus,
@@ -872,7 +880,8 @@ function createAuth(options = {}) {
         patchUserMemory,
         ownerKeyForRequest,
         getPublicBaseUrl,
-        listUsersForAdmin
+        listUsersForAdmin,
+        listLinkedDeviceIds
     };
 }
 

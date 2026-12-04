@@ -6999,13 +6999,14 @@ html[data-reply-appearance="reader"] .message.ai :is(pre,code) { font-family:mon
                     '</div><div class="empty-footer-row"><button type="button" class="empty-start" onclick="focusComposerFromEmpty()">Ask a study question</button><span class="empty-models">Study mode · locked</span></div></div>';
             }
             const hintText = hint;
+            const showGuestSamples = !isLoggedIn();
             return '<div class="empty-state">' +
                 '<div class="empty-hero"><img class="empty-logo" src="/icon-192.png" width="84" height="84" alt="" /><div class="empty-hero-copy"><span class="empty-eyebrow">GOLDENOAI</span><div class="empty-title">What would you like to do?</div><div class="empty-value">Learn, explore, write, research, or create. GoldenoAI brings focused learning together with tools for everyday work.</div></div></div>' +
                 '<div class="study-entry" style="width:min(520px,92vw);display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 16px;border:1px solid rgba(212,175,55,.28);border-radius:16px;background:rgba(212,175,55,.06);text-align:left"><div><strong style="display:block;color:var(--text);font-size:14px">Study mode</strong><span style="display:block;color:var(--text-muted);font-size:12px;margin-top:3px">Turn this empty chat into a focused learning workspace.</span></div><button type="button" onclick="openStudyConfirm()" style="border:0;border-radius:10px;padding:9px 14px;background:var(--gold);color:#1b160b;font-weight:800;cursor:pointer;white-space:nowrap">Study</button></div>' +
                 '<div class="chat-feature-grid" role="list">' +
-                  '<button type="button" class="chat-feature-card" data-prompt="Explain this topic clearly, then quiz me with five interactive questions on: " onclick="useEmptyStarter(this)"><span class="chat-feature-icon">◎</span><span><strong>Learn & quiz</strong><small>Clear explanations and interactive practice</small></span></button>' +
-                  '<button type="button" class="chat-feature-card" data-prompt="Help me research this topic. Compare reliable sources and summarize the key findings." onclick="useEmptyStarter(this)"><span class="chat-feature-icon">⌕</span><span><strong>Research</strong><small>Search, compare, and organize information</small></span></button>' +
-                  '<button type="button" class="chat-feature-card" data-prompt="Help me write and improve this. Ask for the text or file you need." onclick="useEmptyStarter(this)"><span class="chat-feature-icon">✎</span><span><strong>Write & improve</strong><small>Draft, rewrite, translate, and analyze files</small></span></button>' +
+                  (showGuestSamples ? '<button type="button" class="chat-feature-card" data-prompt="Create an interactive quiz with three multiple-choice questions about photosynthesis. Explain each answer." onclick="sendGuestSample(this)"><span class="chat-feature-icon">◎</span><span><strong>Try a sample quiz</strong><small>Take a short quiz on photosynthesis</small></span></button>' : '<button type="button" class="chat-feature-card" data-prompt="Explain this topic clearly, then quiz me with five interactive questions on: " onclick="useEmptyStarter(this)"><span class="chat-feature-icon">◎</span><span><strong>Learn & quiz</strong><small>Clear explanations and interactive practice</small></span></button>') +
+                  (showGuestSamples ? '<button type="button" class="chat-feature-card" data-prompt="Explain why Venus is hotter than Mercury in three short bullet points." onclick="sendGuestSample(this)"><span class="chat-feature-icon">⌕</span><span><strong>Try a research question</strong><small>Find out why Venus is hotter than Mercury</small></span></button>' : '<button type="button" class="chat-feature-card" data-prompt="Help me research this topic. Compare reliable sources and summarize the key findings." onclick="useEmptyStarter(this)"><span class="chat-feature-icon">⌕</span><span><strong>Research</strong><small>Search, compare, and organize information</small></span></button>') +
+                  (showGuestSamples ? '<button type="button" class="chat-feature-card" data-prompt="Write a short, friendly email asking a teacher for one extra day to finish a project." onclick="sendGuestSample(this)"><span class="chat-feature-icon">✎</span><span><strong>Try a writing example</strong><small>Draft a friendly email to a teacher</small></span></button>' : '<button type="button" class="chat-feature-card" data-prompt="Help me write and improve this. Ask for the text or file you need." onclick="useEmptyStarter(this)"><span class="chat-feature-icon">✎</span><span><strong>Write & improve</strong><small>Draft, rewrite, translate, and analyze files</small></span></button>') +
                   '<a class="chat-feature-card studio-card" href="/studio"><span class="chat-feature-icon">✦</span><span><strong>Open Studio</strong><small>Presentations, PDFs, images, video, and games</small></span><b>Open</b></a>' +
                 '</div>' +
                 '<div class="empty-chips-label">Try a prompt</div><div class="empty-chips" role="list">' +
@@ -7315,6 +7316,10 @@ html[data-reply-appearance="reader"] .message.ai :is(pre,code) { font-family:mon
             card.append(link);
             document.getElementById('messagesContainer').append(card);
             guestSaveChatShown = true;
+        }
+
+        function sendGuestSample(button) {
+            return sendMessage({ text: button.dataset.prompt, image: null });
         }
 
         function useEmptyStarter(btn) {

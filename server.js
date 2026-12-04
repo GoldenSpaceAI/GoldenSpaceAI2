@@ -96,6 +96,7 @@ function isPauseExemptPath(pathname) {
     const p = String(pathname || '');
     if (p === '/admin-page' || p === '/admin-page.html') return true;
     if (p === '/admin-users' || p === '/admin-users.html') return true;
+    if (p === '/admin-guests' || p === '/admin-guests.html') return true;
     if (p.startsWith('/api/admin/')) return true;
     if (PAUSE_ASSET_EXEMPT.has(p)) return true;
     return false;
@@ -2911,6 +2912,21 @@ app.get('/api/admin/users', async (req, res) => {
     });
 });
 
+app.get('/api/admin/guests', async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    if (!requireAdmin(req, res)) return;
+    const query = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 128).toLowerCase() : '';
+    const requestedPage = Number(req.query.page);
+    const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
+    try {
+        const linkedDevices = await auth.listLinkedDeviceIds();
+        return sendFreshJson(res, plansStore.listGuestUsageAdmin({ linkedDevices, query, page, pageSize: 50 }));
+    } catch (e) {
+        console.error('admin guest usage:', e.message);
+        return res.status(503).json({ error: 'Guest usage is temporarily unavailable. Please try again.' });
+    }
+});
+
 app.get('/terms', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'terms.html'));
 });
@@ -2967,6 +2983,10 @@ app.get('/admin-users', (req, res) => {
 });
 app.get('/admin-users.html', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'admin-users.html'));
+});
+
+app.get('/admin-guests', (req, res) => {
+    res.sendFile(path.join(__dirname, 'public', 'admin-guests.html'));
 });
 
 // ==================== STATIC FILE ROUTES (for PWA) ====================

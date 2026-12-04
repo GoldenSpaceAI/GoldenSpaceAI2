@@ -1299,6 +1299,7 @@ function isStudioDocumentRequest(body) {
 function isQuizGenerationPrompt(body) {
     if (isStudioDocumentRequest(body)) return false;
     if (body?.chatMode === 'study') return false;
+    if (Number.isInteger(body?.quizQuestionCount) && body.quizQuestionCount >= 1 && body.quizQuestionCount <= 100) return true;
     return /\b(?:quiz me|test me|test my knowledge|practice (?:quiz|test)|ask me (?:some )?questions|quiz\s+(?:me\s+)?(?:on|about|from|using)|(?:give|make|create|generate|build|prepare|start|write|do)\b[^.!?]{0,60}\bquizzes?\b|(?:i|we)\s+(?:want|need)\b[^.!?]{0,35}\bquizzes?\b|\bquizzes?\s+(?:about|on|from|for)\b)/i.test(latestUserPromptText(body));
 }
 function isOfficeDocumentPrompt(body) {
@@ -1447,10 +1448,15 @@ async function resolveContextPack(req) {
     const quizIntent = isQuizGenerationPrompt(body);
     const documentIntent = isOfficeDocumentPrompt(body);
     let effectiveInstructions = String(body.customInstructions || '');
-    if (quizIntent && !effectiveInstructions.includes('exactly 5 useful questions')) {
-        effectiveInstructions += '\n\nCreate an interactive quiz from the conversation context. Return ONLY valid JSON in this exact form: {"title":"topic","questions":[{"question":"...","options":["...","...","...","..."],"correctIndex":0,"explanation":"brief correction"}]}. Include exactly 5 questions, 4 concise answer choices each, one correctIndex from 0 to 3, and an explanation for each. No Markdown or surrounding text.';
+    if (quizIntent) {
+        const count = Math.max(1, Math.min(100, Math.floor(Number(body.quizQuestionCount) || 5)));
+        effectiveInstructions += '\n\nFor this request, return one valid JSON object only. ' +
+            'If no topic or relevant study material is available, return {"clarification":"What topic would you like to be quizzed on?"}. ' +
+            'Otherwise return {"title":"topic","explanation":"short lesson if requested, otherwise empty","questions":[{"question":"...","options":["...","...","...","..."],"correctIndex":0,"explanation":"why the answer is correct"}]}. ' +
+            'Include exactly ' + count + ' questions and four distinct options per question. correctIndex is zero based. ' +
+            'The explanation field is where you teach the topic before the quiz. Do not add Markdown fences or prose outside JSON.';
     }
-    if (documentIntent && !isStudioDocumentRequest(body) && !effectiveInstructions.includes('"slides":')) {
+    if (documentIntent && !quizIntent && !isStudioDocumentRequest(body) && !effectiveInstructions.includes('"slides":')) {
         effectiveInstructions += '\n\nCreate a polished downloadable Office document based on the user request. Return ONLY valid JSON shaped like {"title":"...","subtitle":"...","slides":[{"layout":"title|content|stat|quote|compare|closing","eyebrow":"...","title":"...","subtitle":"...","body":"...","bullets":["..."],"stat":"...","leftTitle":"...","leftBullets":["..."],"rightTitle":"...","rightBullets":["..."],"quote":"...","attribution":"...","visual":"..."}]}. Create 6 to 12 concise, substantial slides with varied visual layouts and no filler. For BOTH PowerPoint and Word, always use the top-level slides array; each item is a slide or a Word section. Do not use sections/pages as the array key. Do not return markdown fences or prose.';
     }
     const studioRequest = body.studio === true || [body.surface, body.source, req.headers['x-studio-surface']]
@@ -2037,7 +2043,7 @@ app.post('/api/chat', async (req, res) => {
                     ...chatTemperatureParams(provider, config.model, config.temperature),
                 };
                 if (structuredRequest) {
-                    createArgs.max_tokens = structuredRequest === 'quiz' ? 4096 : (structuredRequest === 'code' ? 14000 : 7000);
+                    createArgs.max_tokens = structuredRequest === 'quiz' ? Math.max(4096, config.maxTokens || 0) : (structuredRequest === 'code' ? 14000 : 7000);
                     if (structuredRequest !== 'code' && ['deepseek', 'grok'].includes(provider)) {
                         createArgs.response_format = { type: 'json_object' };
                     }
@@ -2060,7 +2066,7 @@ app.post('/api/chat', async (req, res) => {
             }
         });
 
-        let reply = isStudioDocumentRequest(req.body) ? result.reply : softCleanLatex(result.reply);
+        let reply = structuredRequest || req.body?.chatMode === 'study' ? result.reply : softCleanLatex(result.reply);
         if (!String(reply).trim()) {
             return res.status(502).json({
                 reply: mapApiError({ message: 'empty reply' }, result.provider),
@@ -2115,6 +2121,8 @@ app.post('/api/chat', async (req, res) => {
 
 // ==================== STREAMING CHAT ENDPOINT ====================
 app.post('/api/chat/stream', async (req, res) => {
+    const preserveStructuredText = isQuizGenerationPrompt(req.body) || isOfficeDocumentPrompt(req.body) || req.body?.chatMode === 'study';
+    const cleanStreamText = text => preserveStructuredText ? text : softCleanLatex(text);
     const sendSse = (obj) => {
         try { res.write('data: ' + JSON.stringify(obj) + '\n\n'); } catch (e) {}
     };
@@ -2250,13 +2258,13 @@ app.post('/api/chat/stream', async (req, res) => {
                     activity.text ||
                     responseData.output?.find(o => o.type === 'message')?.content?.[0]?.text ||
                     'No response generated.';
-                reply = softCleanLatex(reply);
+                reply = cleanStreamText(reply);
 
                 // If stream already sent text deltas, avoid duplicating; otherwise emit once
                 if (!streamedText.trim() && reply && reply !== 'No response generated.') {
                     sendSse({ status: 'generating' });
                     sendSse({ text: reply });
-                } else if (streamedText.trim() && softCleanLatex(streamedText) !== reply) {
+                } else if (streamedText.trim() && cleanStreamText(streamedText) !== reply) {
                     // Soft-clean may have adjusted latex — send full cleaned as authoritative
                     sendSse({ full: reply });
                 }
@@ -2323,7 +2331,7 @@ app.post('/api/chat/stream', async (req, res) => {
                 stream_options: { include_usage: true }
             };
             if (structuredRequest) {
-                createArgs.max_tokens = structuredRequest === 'quiz' ? 4096 : (structuredRequest === 'code' ? 14000 : 7000);
+                createArgs.max_tokens = structuredRequest === 'quiz' ? Math.max(4096, activeConfig.maxTokens || 0) : (structuredRequest === 'code' ? 14000 : 7000);
                 if (structuredRequest !== 'code' && ['deepseek', 'grok'].includes(activeConfig.provider || provider)) createArgs.response_format = { type: 'json_object' };
             }
             if (safeMode === 'smart') createArgs.reasoning_effort = 'high';
@@ -2338,7 +2346,7 @@ app.post('/api/chat/stream', async (req, res) => {
                 ...chatTemperatureParams(activeConfig.provider || provider, activeConfig.model, activeConfig.temperature),
             };
             if (structuredRequest) {
-                fallbackArgs.max_tokens = structuredRequest === 'quiz' ? 4096 : (structuredRequest === 'code' ? 14000 : 7000);
+                fallbackArgs.max_tokens = structuredRequest === 'quiz' ? Math.max(4096, activeConfig.maxTokens || 0) : (structuredRequest === 'code' ? 14000 : 7000);
                 if (structuredRequest !== 'code' && ['deepseek', 'grok'].includes(activeConfig.provider || provider)) fallbackArgs.response_format = { type: 'json_object' };
             }
             if (safeMode === 'smart') fallbackArgs.reasoning_effort = 'high';
@@ -2448,7 +2456,7 @@ app.post('/api/chat/stream', async (req, res) => {
                         sendSse({ status: 'generating' });
                     }
                     // Soft-clean each chunk so KaTeX never sees raw en/em dashes mid-stream.
-                    const cleanedDelta = softCleanLatex(delta);
+                    const cleanedDelta = cleanStreamText(delta);
                     full += cleanedDelta;
                     sendSse({ text: cleanedDelta });
                 }
@@ -2483,7 +2491,7 @@ app.post('/api/chat/stream', async (req, res) => {
                     } else {
                         fb = await nonStreamCompletion(client, config, 'Stream fallback');
                     }
-                    full = softCleanLatex(fb.text || '') || '';
+                    full = cleanStreamText(fb.text || '') || '';
                     if (fb.usage) streamUsage = fb.usage;
                     if (full) sendSse({ text: full });
                     streamMark('empty_fallback_ok');
@@ -2495,7 +2503,7 @@ app.post('/api/chat/stream', async (req, res) => {
                         client = grok;
                         usedGrokFallback = true;
                         const fb2 = await nonStreamCompletion(client, config, 'Stream Grok fallback');
-                        full = softCleanLatex(fb2.text || '') || '';
+                        full = cleanStreamText(fb2.text || '') || '';
                         if (fb2.usage) streamUsage = fb2.usage;
                         if (full) sendSse({ text: full });
                         streamMark('empty_fallback_grok');
@@ -2515,7 +2523,7 @@ app.post('/api/chat/stream', async (req, res) => {
                     allowGrokFallback = false;
                     usedGrokFallback = true;
                     const rescued = await nonStreamCompletion(client, config, 'Stream empty Grok rescue');
-                    full = softCleanLatex(rescued.text || '') || '';
+                    full = cleanStreamText(rescued.text || '') || '';
                     if (rescued.usage) streamUsage = rescued.usage;
                     if (full) sendSse({ text: full });
                     streamMark('empty_grok_rescue');
@@ -2523,7 +2531,7 @@ app.post('/api/chat/stream', async (req, res) => {
             }
 
             if (!clientClosed) {
-                const cleaned = softCleanLatex(full) || '';
+                const cleaned = cleanStreamText(full) || '';
                 if (!cleaned.trim()) {
                     console.warn('Empty reply after stream/fallback | provider=' + provider + ' model=' + (config && config.model) + ' usage=' + JSON.stringify(streamUsage || null));
                     sendSse({ error: mapApiError({ message: 'empty reply' }, provider) });
@@ -2544,7 +2552,7 @@ app.post('/api/chat/stream', async (req, res) => {
                     const recovered = await nonStreamCompletion(client, config, 'Abort recovery');
                     const text = recovered && recovered.text;
                     if (text) {
-                        const cleanedAbort = softCleanLatex(text);
+                        const cleanedAbort = cleanStreamText(text);
                         sendSse({ text: cleanedAbort });
                         if (String(cleanedAbort).trim()) {
                             commitStreamSpend(config.model, recovered.usage, cleanedAbort);
@@ -2570,7 +2578,7 @@ app.post('/api/chat/stream', async (req, res) => {
                     const rescued = await nonStreamCompletion(client, config, 'Grok rescue');
                     const text = rescued && rescued.text;
                     if (text) {
-                        const cleanedRescue = softCleanLatex(text);
+                        const cleanedRescue = cleanStreamText(text);
                         sendSse({ text: cleanedRescue });
                         if (String(cleanedRescue).trim()) {
                             commitStreamSpend(config.model, rescued.usage, cleanedRescue);

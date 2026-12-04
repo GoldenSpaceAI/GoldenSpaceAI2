@@ -6993,7 +6993,7 @@ html[data-reply-appearance="reader"] .message.ai :is(pre,code) { font-family:mon
                     '<div class="empty-hero"><img class="empty-logo" src="/icon-192.png" width="84" height="84" alt="" /><div class="empty-hero-copy"><span class="empty-eyebrow">GOLDENOAI · STUDY CHAT</span><div class="empty-title">What would you like to study?</div><div class="empty-value">This chat is locked to Study mode. Choose a tool below or ask a question to begin.</div></div></div>' +
                     '<div class="chat-feature-grid" role="list">' +
                     '<button type="button" class="chat-feature-card" data-prompt="Create flashcards for this topic." onclick="studyTool(\'flashcards\')"><span class="chat-feature-icon">✦</span><span><strong>Flashcards</strong><small>Review key ideas and definitions</small></span></button>' +
-                    '<button type="button" class="chat-feature-card" data-prompt="Pin the most important facts as sticky notes." onclick="studyTool(\'notes\')"><span class="chat-feature-icon">▣</span><span><strong>Sticky notes</strong><small>Keep useful facts close</small></span></button>' +
+                    '<button type="button" class="chat-feature-card" data-prompt="Pin the most important facts as sticky notes for: " onclick="studyTool(\'notes\')"><span class="chat-feature-icon">▣</span><span><strong>Sticky notes</strong><small>Keep useful facts close</small></span></button>' +
                     '<button type="button" class="chat-feature-card" data-prompt="Build an interactive graph for this topic." onclick="studyTool(\'graph\')"><span class="chat-feature-icon">⌁</span><span><strong>Interactive graph</strong><small>See concepts visually</small></span></button>' +
                     '<button type="button" class="chat-feature-card" data-prompt="Create a timed interactive exam for this topic." onclick="studyTool(\'exam\')"><span class="chat-feature-icon">✓</span><span><strong>Interactive exam</strong><small>Practice with a timed test</small></span></button>' +
                     '</div><div class="empty-footer-row"><button type="button" class="empty-start" onclick="focusComposerFromEmpty()">Ask a study question</button><span class="empty-models">Study mode · locked</span></div></div>';
@@ -7012,20 +7012,20 @@ html[data-reply-appearance="reader"] .message.ai :is(pre,code) { font-family:mon
                 '<div class="empty-hero"><img class="empty-logo" src="/icon-192.png" width="84" height="84" alt="" /><div class="empty-hero-copy"><span class="empty-eyebrow">GOLDENOAI</span><div class="empty-title">What would you like to do?</div><div class="empty-value">Learn, explore, write, research, or create. GoldenoAI brings focused learning together with tools for everyday work.</div></div></div>' +
                 '<div class="study-entry" style="width:min(520px,92vw);display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 16px;border:1px solid rgba(212,175,55,.28);border-radius:16px;background:rgba(212,175,55,.06);text-align:left"><div><strong style="display:block;color:var(--text);font-size:14px">Study mode</strong><span style="display:block;color:var(--text-muted);font-size:12px;margin-top:3px">Turn this empty chat into a focused learning workspace.</span></div><button type="button" onclick="openStudyConfirm()" style="border:0;border-radius:10px;padding:9px 14px;background:var(--gold);color:#1b160b;font-weight:800;cursor:pointer;white-space:nowrap">Study</button></div>' +
                 '<div class="chat-feature-grid" role="list">' +
-                  '<button type="button" class="chat-feature-card" data-prompt="Explain this topic clearly, then quiz me with five interactive questions." onclick="useEmptyStarter(this)"><span class="chat-feature-icon">◎</span><span><strong>Learn & quiz</strong><small>Clear explanations and interactive practice</small></span></button>' +
+                  '<button type="button" class="chat-feature-card" data-prompt="Explain this topic clearly, then quiz me with five interactive questions on: " onclick="useEmptyStarter(this)"><span class="chat-feature-icon">◎</span><span><strong>Learn & quiz</strong><small>Clear explanations and interactive practice</small></span></button>' +
                   '<button type="button" class="chat-feature-card" data-prompt="Help me research this topic. Compare reliable sources and summarize the key findings." onclick="useEmptyStarter(this)"><span class="chat-feature-icon">⌕</span><span><strong>Research</strong><small>Search, compare, and organize information</small></span></button>' +
                   '<button type="button" class="chat-feature-card" data-prompt="Help me write and improve this. Ask for the text or file you need." onclick="useEmptyStarter(this)"><span class="chat-feature-icon">✎</span><span><strong>Write & improve</strong><small>Draft, rewrite, translate, and analyze files</small></span></button>' +
                   '<a class="chat-feature-card studio-card" href="/studio"><span class="chat-feature-icon">✦</span><span><strong>Open Studio</strong><small>Presentations, PDFs, images, video, and games</small></span><b>Open</b></a>' +
                 '</div>' +
                 '<div class="empty-chips-label">Try a prompt</div><div class="empty-chips" role="list">' +
                 '<button type="button" class="empty-chip" data-prompt="Build an interactive physics wave simulator with controls for frequency, amplitude, and wavelength." onclick="useEmptyStarter(this)">Build a physics wave simulator</button>' +
-                '<button type="button" class="empty-chip" data-prompt="Quiz me on a school topic with five interactive questions and explain each answer." onclick="useEmptyStarter(this)">Quiz me on a school topic</button>' +
+                '<button type="button" class="empty-chip" data-prompt="Quiz me with five interactive questions and explain each answer. Topic: " onclick="useEmptyStarter(this)">Quiz me on a school topic</button>' +
                 '<button type="button" class="empty-chip" data-prompt="Create a playable mini-game in Studio with controls, scoring, and a polished design." onclick="useEmptyStarter(this)">Create a playable mini-game in Studio</button>' +
                 '<button type="button" class="empty-chip" data-prompt="Generate a presentation outline and PDF about a topic I choose." onclick="useEmptyStarter(this)">Presentation outline & PDF</button></div>' +
                 '<div class="empty-footer-row"><button type="button" class="empty-start" onclick="focusComposerFromEmpty()">Write your own message</button><span class="empty-models">Fast · Thinking · Expert</span></div><p class="empty-plan-hint" id="emptyPlanHint" data-nosnippet>' + hintText + '</p></div>';
         }
         function syncStudyUi(){const study=!!(currentChatId&&chats[currentChatId]&&chats[currentChatId].mode==='study');document.body.classList.toggle('study-active',study);document.querySelectorAll('[data-study-only]').forEach(function(el){el.hidden=!study;});const sub=document.getElementById('topBarSub');if(sub){const cfg=MODELS[currentModel]||MODELS.normal;sub.textContent=(study?'Study chat · ':'')+cfg.label+(cfg.desc&&cfg.desc!==cfg.label?' · '+cfg.desc.replace(/^Expert - /,''):'');}}
-        function studyTool(tool){const prompts={flashcards:'Create flashcards for the topic I provide.',notes:'Pin the most important facts as sticky notes.',graph:'Build an interactive graph for the topic I provide.',exam:'Create a timed interactive exam with mixed questions for the topic I provide.'};const input=document.getElementById('messageInput');if(input){input.value=prompts[tool]||'';autoGrow(input);input.focus();}const menu=document.getElementById('plusMenu');if(menu)menu.classList.remove('show');}
+        function studyTool(tool){const prompts={flashcards:'Create flashcards for: ',notes:'Pin the most important facts as sticky notes for: ',graph:'Build an interactive graph for: ',exam:'Create a timed interactive exam with mixed questions on: '};const input=document.getElementById('messageInput');if(input){input.value=prompts[tool]||'';autoGrow(input);input.focus();}const menu=document.getElementById('plusMenu');if(menu)menu.classList.remove('show');}
         function splitArtifactResponse(text) {
             const source = String(text || '');
             const fenced = /^ {0,3}\x60{3}(?:study(?:[- ]?-?json)?|-json)[ \t]*(?:\r?\n|$)/im.exec(source);
@@ -7927,10 +7927,9 @@ html[data-reply-appearance="reader"] .message.ai :is(pre,code) { font-family:mon
                     if (c.mode === 'study') return '';
                     const quizIntent = isQuizGenerationRequest(latestUser.content);
                     const formats = requestedDocumentFormats(latestUser.content);
-                    const specific = quizIntent
-                        ? '\n\n' + interactiveQuizInstruction(requestedQuizQuestionCount(latestUser.content))
-                        : (formats ? '\n\n' + documentGenerationInstruction(formats) : '');
-                    return specific + '\n\n' + interactiveVisualizationInstruction();
+                    if (quizIntent) return '';
+                    const specific = formats ? '\n\n' + documentGenerationInstruction(formats) : '';
+                    return specific || '\n\n' + interactiveVisualizationInstruction();
                 })(),
                 mode: MODELS[currentModel].apiMode,
                 agents: MODELS[currentModel].agents || 4,
@@ -8180,7 +8179,7 @@ html[data-reply-appearance="reader"] .message.ai :is(pre,code) { font-family:mon
             const isQuizReply = !studyTurn && !!(lastUserForQuiz && isQuizGenerationRequest(lastUserForQuiz.content));
             const quizQuestionCount = isQuizReply ? requestedQuizQuestionCount(lastUserForQuiz.content) : 0;
             const documentFormats = !studyTurn && lastUserForQuiz ? requestedDocumentFormats(lastUserForQuiz.content) : null;
-            const isDocumentReply = !!documentFormats;
+            const isDocumentReply = !isQuizReply && !!documentFormats;
             const wantsPreview = !liveModeActive && !isDocumentReply && !isQuizReply && wantsRunnableChatPreview(lastUserForQuiz?.content);
             const requestedArtifact = artifactRequestLabel(lastUserForQuiz?.content, studyTurn, wantsPreview);
             closeCommandMenu();
@@ -8437,20 +8436,13 @@ html[data-reply-appearance="reader"] .message.ai :is(pre,code) { font-family:mon
 
                 if (errMsg && !streamedText) throw new Error(errMsg);
                 // Prefer server soft-cleaned `full` when present (KaTeX dash normalize); else stream.
-                let finalText = softCleanLatexClient(finalFull || streamedText || '');
+                const normalizeReply = text => isQuizReply || isDocumentReply || studyTurn ? text : softCleanLatexClient(text);
+                let finalText = normalizeReply(finalFull || streamedText || '');
                 let parsedQuiz = null;
                 let parsedArtifact = null;
                 let parsedVisualization = null;
                 let parsedStudy = null;
                 let runnablePreview = null;
-                if (isDocumentReply && String(finalText).trim()) {
-                    parsedArtifact = parseDocumentArtifact(finalText, documentFormats);
-                    finalText = parsedArtifact ? 'Your designed file is ready. Use the download button below to save it.' : 'I could not prepare the downloadable document this time. Please try asking for the PowerPoint or Word document again.';
-                }
-                if (isQuizReply && String(finalText).trim()) {
-                    parsedQuiz = parseInteractiveQuiz(finalText, quizQuestionCount);
-                    finalText = parsedQuiz ? 'I made your ' + quizQuestionCount + '-question quiz from our conversation. Choose an answer to begin.' : 'I could not format that as an interactive quiz this time. Please ask me to try again.';
-                }
                 // Only non-stream rescue when the SSE connection died without a done frame.
                 // If doneFlag is set, the server already ran empty-fallback — don't double-wait.
                 if (!String(finalText).trim() && !errMsg && !doneFlag) {
@@ -8465,7 +8457,7 @@ html[data-reply-appearance="reader"] .message.ai :is(pre,code) { font-family:mon
                             }), streamRecovery: true })
                         });
                         const data = await fb.json();
-                        if (data && data.reply) finalText = softCleanLatexClient(data.reply);
+                        if (data && data.reply) finalText = normalizeReply(data.reply);
                         else if (data && data.error) throw new Error(data.error);
                         if (data && Array.isArray(data.sites)) {
                             for (let s = 0; s < data.sites.length; s++) recordSite(data.sites[s]);
@@ -8475,6 +8467,15 @@ html[data-reply-appearance="reader"] .message.ai :is(pre,code) { font-family:mon
                     } catch (fbErr) {
                         throw fbErr;
                     }
+                }
+                if (isDocumentReply && String(finalText).trim()) {
+                    parsedArtifact = parseDocumentArtifact(finalText, documentFormats);
+                    finalText = parsedArtifact ? 'Your designed file is ready. Use the download button below to save it.' : 'I could not prepare the downloadable document this time. Please try asking for the PowerPoint or Word document again.';
+                }
+                if (isQuizReply && String(finalText).trim()) {
+                    const quizOutput = readQuizOutput(finalText, quizQuestionCount);
+                    parsedQuiz = quizOutput.quiz;
+                    finalText = quizOutput.text;
                 }
                 if (!studyTurn && !isQuizReply && !isDocumentReply && String(finalText).trim()) {
                     if (lastUserForQuiz && isUserPlottedLineRequest(lastUserForQuiz.content)) {
@@ -9121,30 +9122,44 @@ html[data-reply-appearance="reader"] .message.ai :is(pre,code) { font-family:mon
             } catch (_) { return null; }
         }
 
-        function interactiveQuizInstruction(count) {
-            const total = Math.max(1, Math.min(100, Number(count) || 5));
-            return 'When the latest user message asks for a quiz, create an interactive multiple-choice quiz using the conversation and any attached study material as the source. The requested quiz length is exactly ' + total + ' questions. Return ONLY valid JSON with this shape: {"title":"short topic title","questions":[{"question":"...","options":["...","...","...","..."],"correctIndex":0,"explanation":"brief correction and why"}]}. Include exactly ' + total + ' useful questions, 4 concise options per question, one correctIndex from 0 to 3, and a clear explanation for each answer. Do not use Markdown fences or any text outside the JSON.';
-        }
-
-        function parseInteractiveQuiz(text, expectedCount) {
-            try {
-                let raw = String(text || '').trim().replace(/^\x60{3}(?:json)?\s*/i, '').replace(/\s*\x60{3}$/i, '').trim();
-                const first = raw.indexOf('{'), last = raw.lastIndexOf('}');
-                if (first >= 0 && last > first) raw = raw.slice(first, last + 1);
-                const data = JSON.parse(raw);
-                const requiredCount = Math.max(1, Math.min(100, Number(expectedCount) || 5));
-                if (!data || !Array.isArray(data.questions) || data.questions.length !== requiredCount) return null;
-                const questions = data.questions.map(function(q) {
-                    if (!q || !Array.isArray(q.options) || q.options.length < 2 || q.options.length > 5) return null;
-                    const correctIndex = Number(q.correctIndex);
-                    const question = String(q.question || q.prompt || '').trim();
-                    const options = q.options.map(function(v) { return String(v || '').trim(); });
-                    if (!question || options.some(function(v) { return !v; }) || !Number.isInteger(correctIndex) || correctIndex < 0 || correctIndex >= options.length) return null;
-                    return { question: question, options: options, correctIndex: correctIndex, explanation: String(q.explanation || '').trim() };
-                });
-                if (questions.some(function(q) { return !q; })) return null;
-                return { title: String(data.title || 'Knowledge check').trim(), questions: questions, currentIndex: 0, answers: new Array(questions.length).fill(null) };
-            } catch (e) { return null; }
+        function readQuizOutput(text, expectedCount) {
+            const source = String(text || '').trim();
+            const fenced = Array.from(source.matchAll(/\x60{3}(?:json)?[ \t]*\r?\n([\s\S]*?)\x60{3}/gi));
+            const first = source.indexOf('{');
+            const last = source.lastIndexOf('}');
+            const candidates = fenced.map(match => ({ json: match[1], prose: source.replace(match[0], '').trim() }));
+            if (first >= 0 && last > first) candidates.push({
+                json: source.slice(first, last + 1),
+                prose: source.slice(0, first).trim()
+            });
+            for (const candidate of candidates) {
+                let data;
+                try { data = JSON.parse(candidate.json); } catch (_) { continue; }
+                if (!data || typeof data !== 'object') continue;
+                if (typeof data.clarification === 'string' && data.clarification.trim()) {
+                    return { quiz: null, text: data.clarification.trim() };
+                }
+                if (!Array.isArray(data.questions)) continue;
+                const questions = [];
+                for (const item of data.questions) {
+                    if (!item || !Array.isArray(item.options) || item.options.length < 2 || item.options.length > 5) continue;
+                    const question = String(item.question || item.prompt || '').trim();
+                    const options = item.options.map(option => typeof option === 'string' ? option.trim() : '');
+                    const index = item.correctIndex;
+                    const correctIndex = typeof index === 'number' || (typeof index === 'string' && /^\d+$/.test(index.trim())) ? Number(index) : -1;
+                    if (!question || options.some(option => !option) || !Number.isInteger(correctIndex) || correctIndex < 0 || correctIndex >= options.length) continue;
+                    questions.push({ question, options, correctIndex, explanation: String(item.explanation || '').trim() });
+                    if (questions.length >= expectedCount) break;
+                }
+                if (!questions.length) continue;
+                const explanation = typeof data.explanation === 'string' ? data.explanation.trim() : candidate.prose;
+                return {
+                    quiz: { title: String(data.title || 'Knowledge check').trim(), questions, currentIndex: 0, answers: new Array(questions.length).fill(null) },
+                    text: [explanation, 'Your quiz has ' + questions.length + (questions.length === 1 ? ' question.' : ' questions.') + ' Choose an answer to begin.'].filter(Boolean).join('\n\n')
+                };
+            }
+            if (first < 0 && !fenced.length) return { quiz: null, text: source };
+            return { quiz: null, text: 'The interactive quiz couldn’t load. Try again, or ask for the questions in chat.' };
         }
 
         function waveSpeedUnit(sim) {

@@ -39,6 +39,7 @@
     :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
     .actions { align-items: end; }
     .actions > div { flex: 1 1 200px; }
+    #login input + label { margin-top: .75rem; }
     #login button { margin-top: .75rem; }
     .table-wrap { overflow: auto; margin-top: 1rem; }
     table { width: 100%; border-collapse: collapse; text-align: left; font-variant-numeric: tabular-nums; }
@@ -65,10 +66,15 @@
   <p class="muted">Usage recorded for browser IDs that aren’t linked to registered accounts.</p>
 
   <section class="card" id="login" aria-label="Admin sign-in" hidden>
+    <h2>Admin unlock</h2>
     <form id="login-form">
+      <label for="admin-email">Approved admin email</label>
+      <input id="admin-email" type="email" autocomplete="username" required>
       <label for="passkey">Admin passkey</label>
       <input id="passkey" type="password" autocomplete="current-password" required>
-      <button class="primary" type="submit">Unlock</button>
+      <label for="admin-pin">4-digit security PIN</label>
+      <input id="admin-pin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" required>
+      <button class="primary" type="submit">Unlock guest usage</button>
     </form>
   </section>
 
@@ -161,7 +167,7 @@
       const response = await fetch('/api/admin/guests?' + params, { cache: 'no-store' });
       if (response.status === 401) {
         showLogin();
-        get('status').textContent = 'Enter the admin passkey to continue.';
+        get('status').textContent = 'Enter your approved admin email, passkey, and security PIN.';
         return;
       }
       get('login').hidden = true;
@@ -190,15 +196,23 @@
     try {
       const response = await fetch('/api/admin/login', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ passkey: get('passkey').value })
+        body: JSON.stringify({
+          email: get('admin-email').value,
+          passkey: get('passkey').value,
+          pin: get('admin-pin').value
+        })
       });
+      get('admin-pin').value = '';
       if (!response.ok) {
-        get('status').textContent = response.status === 401 ? 'Incorrect passkey.' : 'Admin sign-in is unavailable.';
+        get('status').textContent = response.status === 401
+          ? 'Check your admin email, passkey, and security PIN.'
+          : response.status === 429 ? 'Too many attempts. Try again later.' : 'Admin sign-in is unavailable.';
         return;
       }
       form.reset();
       await load();
     } catch {
+      get('admin-pin').value = '';
       get('status').textContent = 'Could not sign in. Try again.';
     } finally {
       button.disabled = false;

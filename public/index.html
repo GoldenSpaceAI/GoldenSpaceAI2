@@ -6998,15 +6998,6 @@ html[data-reply-appearance="reader"] .message.ai :is(pre,code) { font-family:mon
                     '<button type="button" class="chat-feature-card" data-prompt="Create a timed interactive exam for this topic." onclick="studyTool(\'exam\')"><span class="chat-feature-icon">✓</span><span><strong>Interactive exam</strong><small>Practice with a timed test</small></span></button>' +
                     '</div><div class="empty-footer-row"><button type="button" class="empty-start" onclick="focusComposerFromEmpty()">Ask a study question</button><span class="empty-models">Study mode · locked</span></div></div>';
             }
-            if (!isLoggedIn()) {
-                return '<div class="empty-state guest-first-chat">' +
-                    '<div class="empty-hero"><img class="empty-logo" src="/icon-192.png" width="84" height="84" alt=""><div class="empty-hero-copy"><h1 class="empty-title">Ask GoldenoAI anything</h1><p class="empty-value">Type a message or start with a prompt.</p></div></div>' +
-                    '<div class="guest-prompt-list" role="group" aria-label="Starter prompts">' +
-                    '<button type="button" data-prompt="Explain this simply: " onclick="useEmptyStarter(this)">Explain a topic</button>' +
-                    '<button type="button" data-prompt="Quiz me on: " onclick="useEmptyStarter(this)">Quiz me</button>' +
-                    '<button type="button" data-prompt="Help me write: " onclick="useEmptyStarter(this)">Help me write</button>' +
-                    '</div><div class="guest-first-links"><button type="button" onclick="openStudyConfirm()">Study mode</button><a href="/studio">Open Studio</a></div></div>';
-            }
             const hintText = hint;
             return '<div class="empty-state">' +
                 '<div class="empty-hero"><img class="empty-logo" src="/icon-192.png" width="84" height="84" alt="" /><div class="empty-hero-copy"><span class="empty-eyebrow">GOLDENOAI</span><div class="empty-title">What would you like to do?</div><div class="empty-value">Learn, explore, write, research, or create. GoldenoAI brings focused learning together with tools for everyday work.</div></div></div>' +

@@ -27,3 +27,33 @@
     }).catch(() => {});
   } catch (_) {}
 })();
+
+(() => {
+  'use strict';
+  if (!document.cookie.split('; ').includes('gsa_new_registration=1')) return;
+  let allowed = false;
+  try {
+    allowed = sessionStorage.getItem('gsa_registration_measurement') === 'yes';
+    sessionStorage.removeItem('gsa_registration_measurement');
+  } catch (_) {}
+  document.cookie = 'gsa_new_registration=; Max-Age=0; Path=/; Secure; SameSite=Lax';
+  if (!allowed) return;
+
+  if (!window.fbq) {
+    const pixel = function () {
+      if (pixel.callMethod) pixel.callMethod.apply(pixel, arguments);
+      else pixel.queue.push(arguments);
+    };
+    pixel.push = pixel;
+    pixel.loaded = true;
+    pixel.version = '2.0';
+    pixel.queue = [];
+    window.fbq = window._fbq = pixel;
+    const script = document.createElement('script');
+    script.async = true;
+    script.src = 'https://connect.facebook.net/en_US/fbevents.js';
+    document.head.appendChild(script);
+  }
+  window.fbq('init', '994134160020420');
+  window.fbq('trackSingle', '994134160020420', 'CompleteRegistration');
+})();

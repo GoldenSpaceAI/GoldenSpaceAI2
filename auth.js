@@ -367,7 +367,7 @@ function createAuth(options = {}) {
                picture = COALESCE(EXCLUDED.picture, users.picture),
                google_id = COALESCE(EXCLUDED.google_id, users.google_id),
                updated_at = NOW()
-             RETURNING id, email, name, picture, google_id`,
+             RETURNING id, email, name, picture, google_id, (xmax = 0) AS newly_registered`,
             [norm, extra.name || null, extra.picture || null, extra.google_id || null]
         );
         return r.rows[0];
@@ -394,7 +394,7 @@ function createAuth(options = {}) {
         }
         r = await p.query(
             `INSERT INTO users (google_id, name, picture) VALUES ($1, $2, $3)
-             RETURNING id, email, name, picture, google_id`,
+             RETURNING id, email, name, picture, google_id, TRUE AS newly_registered`,
             [google_id, name || null, picture || null]
         );
         return r.rows[0];
@@ -523,6 +523,14 @@ function createAuth(options = {}) {
         // Repair: pull any chats still stuck under previously linked device keys.
         try { await mergeAllLinkedDeviceChats(user.id); } catch (e) { console.error('merge linked:', e.message); }
         setSessionCookie(res, user, req);
+        if (user.newly_registered) {
+            res.cookie('gsa_new_registration', '1', {
+                maxAge: 5 * 60 * 1000,
+                secure: true,
+                sameSite: 'lax',
+                path: '/'
+            });
+        }
         // Separate login alert (not OTP). Never blocks session creation.
         const alertEmail = user && user.email ? String(user.email).trim().toLowerCase() : '';
         if (alertEmail) {

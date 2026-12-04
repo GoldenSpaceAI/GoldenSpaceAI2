@@ -364,6 +364,10 @@
           <p>Sign in to sync chats across phones and computers. Guest mode works without an account — chats are temporary and not saved to the cloud.</p>
         </div>
 
+        <label for="registrationMeasurement">
+          <input type="checkbox" id="registrationMeasurement">
+          Allow GoldenoAI to tell Meta if I create an account, to measure ads. Optional.
+        </label>
         <button type="button" class="btn btn-google" id="authGoogleBtn" onclick="startGoogleLogin()">
           <svg class="google-icon" viewBox="0 0 24 24" aria-hidden="true">
             <path fill="#EA4335" d="M12 10.2v3.6h5.1c-.2 1.2-.9 2.2-1.9 2.9l3.1 2.4c1.8-1.7 2.9-4.1 2.9-7 0-.7-.1-1.3-.2-1.9H12z"/>
@@ -434,6 +438,9 @@
   var resendTimerId = null;
   var resendAvailableAt = 0;
   var verifying = false;
+  document.getElementById('registrationMeasurement').addEventListener('change', function(event) {
+    try { sessionStorage.setItem('gsa_registration_measurement', event.target.checked ? 'yes' : 'no'); } catch (_) {}
+  });
 
   function newClientId() {
     var id = ('c_' + Math.random().toString(36).slice(2) + Date.now().toString(36)).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 128);

@@ -488,6 +488,7 @@ function emptyStore() {
         subscriptions: {},
         phoneIndex: {},
         usage: {},
+        siteVisitors: {},
         payments: [],
         accountRestrictions: {},
         credits: {},
@@ -592,6 +593,7 @@ function createPlansStore(dataDir, options = {}) {
             subscriptions: src.subscriptions && typeof src.subscriptions === 'object' ? src.subscriptions : {},
             phoneIndex: src.phoneIndex && typeof src.phoneIndex === 'object' ? src.phoneIndex : {},
             usage: src.usage && typeof src.usage === 'object' ? src.usage : {},
+            siteVisitors: src.siteVisitors && typeof src.siteVisitors === 'object' ? src.siteVisitors : {},
             payments: Array.isArray(src.payments) ? src.payments : [],
             accountRestrictions: src.accountRestrictions && typeof src.accountRestrictions === 'object' ? src.accountRestrictions : {},
             credits: src.credits && typeof src.credits === 'object' ? src.credits : {},
@@ -606,6 +608,7 @@ function createPlansStore(dataDir, options = {}) {
         const settings = store.settings || {};
         return Object.keys(store.subscriptions || {}).length > 0 ||
             Object.keys(store.usage || {}).length > 0 ||
+            Object.keys(store.siteVisitors || {}).length > 0 ||
             Object.keys(store.phoneIndex || {}).length > 0 ||
             (Array.isArray(store.payments) && store.payments.length > 0) ||
             (Array.isArray(store.feedback) && store.feedback.length > 0) ||
@@ -1139,6 +1142,47 @@ function createPlansStore(dataDir, options = {}) {
         const currentPage = Math.min(page, Math.max(1, Math.ceil(total / pageSize)));
         const start = (currentPage - 1) * pageSize;
         return { devices: devices.slice(start, start + pageSize), total, page: currentPage, pageSize, day };
+    }
+
+    function recordSiteVisitor(visitorKey, now = Date.now()) {
+        const key = String(visitorKey || '').toLowerCase();
+        const timestamp = Number(now);
+        if (!/^[a-f0-9]{64}$/.test(key) || !Number.isFinite(timestamp)) return false;
+        const store = read();
+        if (!store.siteVisitors || typeof store.siteVisitors !== 'object' || Array.isArray(store.siteVisitors)) {
+            store.siteVisitors = {};
+        }
+        const current = store.siteVisitors[key];
+        const at = new Date(timestamp).toISOString();
+        if (!current || typeof current !== 'object') {
+            store.siteVisitors[key] = { firstSeenAt: at, lastSeenAt: at };
+            save();
+            return true;
+        }
+        const lastSeen = Date.parse(current.lastSeenAt || current.firstSeenAt || '');
+        // Throttle repeat page loads to avoid unnecessary persistence writes.
+        if (Number.isFinite(lastSeen) && timestamp - lastSeen < 5 * 60 * 1000) return false;
+        if (!Date.parse(current.firstSeenAt || '')) current.firstSeenAt = at;
+        current.lastSeenAt = at;
+        save();
+        return true;
+    }
+
+    function getSiteVisitorStats(now = Date.now()) {
+        const timestamp = Number(now);
+        const visitors = Object.values(read().siteVisitors || {}).filter(visitor =>
+            visitor && typeof visitor === 'object' && Number.isFinite(Date.parse(visitor.lastSeenAt || ''))
+        );
+        const countSince = duration => visitors.reduce((total, visitor) =>
+            total + (Date.parse(visitor.lastSeenAt) >= timestamp - duration ? 1 : 0), 0
+        );
+        return {
+            last2Hours: countSince(2 * 60 * 60 * 1000),
+            last24Hours: countSince(24 * 60 * 60 * 1000),
+            last3Months: countSince(90 * 24 * 60 * 60 * 1000),
+            allTime: visitors.length,
+            asOf: new Date(timestamp).toISOString()
+        };
     }
 
     function ensureUsage(deviceId) {
@@ -3396,6 +3440,8 @@ function createPlansStore(dataDir, options = {}) {
         setPaused,
         listUsersAdmin,
         listGuestUsageAdmin,
+        recordSiteVisitor,
+        getSiteVisitorStats,
         flushSync,
         flushAsync,
         initPersistence,

@@ -341,7 +341,8 @@ app.use('/api', (req, res, next) => {
     const user = auth?.readUserFromReq(req);
     if (!user?.id) return next();
     const restriction = plansStore.accountRestriction(user.id);
-    const readOnly = ['GET','HEAD'].includes(req.method) && !/^\/(?:imagine\/search|studio\/gmail\/(?:connect|search|callback))(?:\/|$)/.test(req.path);
+    const readOnly = (['GET','HEAD'].includes(req.method) && !/^\/(?:imagine\/search|studio\/gmail\/(?:connect|search|callback))(?:\/|$)/.test(req.path)) ||
+        (req.method === 'POST' && req.path === '/analytics/site-visit');
     const checkout = /^\/(?:upgrade|credits)\/request\/?$/.test(req.path);
     const error = restriction.banned && !readOnly ? 'This account has view-only access.'
         : restriction.spam && !readOnly ? 'Account requests are suspended pending spam review.'
@@ -4415,10 +4416,32 @@ app.get('/api/admin/guests', async (req, res) => {
     const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
     try {
         const linkedDevices = await auth.listLinkedDeviceIds();
-        return sendFreshJson(res, plansStore.listGuestUsageAdmin({ linkedDevices, query, page, pageSize: 50 }));
+        return sendFreshJson(res, {
+            ...plansStore.listGuestUsageAdmin({ linkedDevices, query, page, pageSize: 50 }),
+            siteVisitors: plansStore.getSiteVisitorStats()
+        });
     } catch (e) {
         console.error('admin guest usage:', e.message);
         return res.status(503).json({ error: 'Guest usage is temporarily unavailable. Please try again.' });
+    }
+});
+
+app.post('/api/analytics/site-visit', (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const origin = String(req.get('origin') || '');
+    if (!['https://goldenoai.com', 'https://www.goldenoai.com'].includes(origin)) {
+        return res.status(403).json({ ok: false });
+    }
+    const clientId = getClientId(req);
+    if (!clientId) return res.status(400).json({ ok: false });
+    try {
+        // Store only a one-way hash of the existing random browser ID for aggregate counts.
+        const visitorKey = crypto.createHash('sha256').update('goldenoai-site-visit:v1:' + clientId).digest('hex');
+        plansStore.recordSiteVisitor(visitorKey);
+        return res.status(204).end();
+    } catch (e) {
+        console.error('site visit analytics:', e.message);
+        return res.status(503).json({ ok: false });
     }
 });
 

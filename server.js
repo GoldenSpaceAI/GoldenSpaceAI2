@@ -1332,13 +1332,19 @@ function isStudioDocumentRequest(body) {
     return body?.surface === 'studio' && body.feature === 'documents' && body.studioOutput === 'document';
 }
 
+function isStudioHtmlRequest(body) {
+    return body?.surface === 'studio' && ['code', 'game'].includes(body.feature) &&
+        (body.studioOutput === 'html' || isRunnableCodePrompt(body));
+}
+
 function isQuizGenerationPrompt(body) {
-    if (isStudioDocumentRequest(body)) return false;
+    if (isStudioDocumentRequest(body) || isStudioHtmlRequest(body)) return false;
     if (body?.chatMode === 'study') return false;
     if (Number.isInteger(body?.quizQuestionCount) && body.quizQuestionCount >= 1 && body.quizQuestionCount <= 100) return true;
     return /\b(?:quiz me|test me|test my knowledge|practice (?:quiz|test)|ask me (?:some )?questions|quiz\s+(?:me\s+)?(?:on|about|from|using)|(?:give|make|create|generate|build|prepare|start|write|do)\b[^.!?]{0,60}\bquizzes?\b|(?:i|we)\s+(?:want|need)\b[^.!?]{0,35}\bquizzes?\b|\bquizzes?\s+(?:about|on|from|for)\b)/i.test(latestUserPromptText(body));
 }
 function isOfficeDocumentPrompt(body) {
+    if (isStudioHtmlRequest(body)) return false;
     if (isStudioDocumentRequest(body)) return true;
     if (body?.chatMode === 'study') return false;
     const text = latestUserPromptText(body);
@@ -2052,8 +2058,14 @@ app.post('/api/chat', async (req, res) => {
         if (profileName) {
             conversationMessages.unshift({ role: 'system', content: 'The signed-in user prefers to be addressed as '+profileName+'. Use this only when natural.' });
         }
+        if (isStudioHtmlRequest(req.body)) {
+            conversationMessages.push({
+                role: 'system',
+                content: 'Studio will render your response directly as a browser preview. Return exactly one complete self-contained HTML document, from <!doctype html> through </html>. Embed any CSS or JavaScript the project needs. Preserve code literally. Do not use JSON, explanations, follow-up questions, or Markdown fences. Use compact code and complete the core project within the output budget.'
+            });
+        }
         const useWebSearch = webSearch === true;
-        const structuredRequest = isQuizGenerationPrompt(req.body)
+        const structuredRequest = isStudioHtmlRequest(req.body) ? 'code' : isQuizGenerationPrompt(req.body)
             ? 'quiz'
             : (isOfficeDocumentPrompt(req.body)
                 ? 'document'

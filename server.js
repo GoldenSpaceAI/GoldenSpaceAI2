@@ -8,6 +8,8 @@ const crypto = require('crypto');
 const {
     createPlansStore,
     getProductPricingContext,
+    priceStudioCredits,
+    priceCustomPlan,
     OMT_DESTINATION
 } = require('./plans');
 const {
@@ -827,7 +829,7 @@ function holdUsage(deviceId, kind, opts) {
                 if (studioCreditHold) {
                     const totalCredits = Math.max(1, Math.ceil(((Number(normalizedSpend.costUsd) || 0) + researchCost) * 100 - 0.000001));
                     if (totalCredits > 1) {
-                        const available = plansStore.getCredits(deviceId).available.studioAi;
+                        const available = plansStore.getServiceCredits(deviceId, 'studioUsd');
                         plansStore.consumeCredits(deviceId, 'studioUsd', Math.min(totalCredits - 1, available) / 100);
                     }
                 } else if (normalizedSpend.costUsd > 0) {
@@ -1418,12 +1420,18 @@ function recallChatAttachments(history, recent, fresh) {
 
 function goldenoProductContext(ownerKey) {
     const pricing = getProductPricingContext();
-    pricing.videoMediaCredits = Object.fromEntries(Object.entries(STUDIO_VIDEO_COSTS).map(([option, usd]) => [option, Math.round(usd * 100)]));
-    pricing.imageMediaCredits = Math.round(STUDIO_IMAGE_COST_USD * 100);
+    pricing.baseVideoMediaCredits = Object.fromEntries(Object.entries(STUDIO_VIDEO_COSTS).map(([option, usd]) => [option, Math.round(usd * 100)]));
+    pricing.baseImageMediaCredits = Math.round(STUDIO_IMAGE_COST_USD * 100);
     let accountContext = 'No signed-in credit balance is available. Do not guess it.';
     if (ownerKey) {
         try {
             const { available } = plansStore.getCredits(ownerKey);
+            const quoteMedia = cost => plansStore.consumeCredits(ownerKey,'mediaUsd',cost,{quoteOnly:true}).requiredCredits;
+            pricing.accountMediaQuotes = {
+                image:quoteMedia(STUDIO_IMAGE_COST_USD),
+                imageEdit:quoteMedia(STUDIO_IMAGE_EDIT_COST_USD),
+                videos:Object.fromEntries(Object.entries(STUDIO_VIDEO_COSTS).map(([key,cost])=>[key,quoteMedia(cost)]))
+            };
             accountContext = 'Current signed-in user credit balance: ' + available.studioAi +
                 ' Studio AI credits and ' + available.media + ' Media credits. These are separate from Chat model usage.';
         } catch (error) {
@@ -3911,6 +3919,14 @@ app.get('/api/my-plan', (req, res) => {
     sendFreshJson(res, plansStore.getMyPlan(deviceId, { deviceId }));
 });
 
+app.post('/api/upgrade/quote', (req,res) => {
+    const body=req.body||{};
+    const quote=body.plan==='credits' ? priceStudioCredits(body.studioCredits||{},true)
+        : body.plan==='custom' ? priceCustomPlan(body.customPlan||{},false,true)
+        : {ok:false,error:'Choose a Studio credit purchase or Custom plan.'};
+    return res.status(quote.ok?200:400).json(quote.ok?{ok:true,amountUsd:quote.amountUsd}:quote);
+});
+
 app.post('/api/upgrade/request', async (req, res) => {
     const sessionUser = auth && auth.readUserFromReq(req);
     if (!sessionUser || !sessionUser.id) {
@@ -3946,7 +3962,7 @@ app.post('/api/upgrade/request', async (req, res) => {
     const result = body.plan === 'credits'
         ? plansStore.createCreditRequest({
             paymentMethod, deviceId, phone: body.phone, email, userId: sessionUser.id, ip,
-            studioCredits: body.studioCredits || {}, ageConsent: body.ageConsent
+            studioCredits: body.studioCredits || {}, feeOnUsage: body.priceVersion === 'usage-fees-v1', ageConsent: body.ageConsent
         })
         : plansStore.createPaymentRequest({
             paymentMethod,
@@ -3959,6 +3975,7 @@ app.post('/api/upgrade/request', async (req, res) => {
             ip,
             currentPlan,
             customPlan: body.plan === 'custom' ? body.customPlan : null,
+            feeOnUsage: body.priceVersion === 'usage-fees-v1',
             ageConsent: body.ageConsent === true
         });
     if (!result.ok) {
@@ -4802,6 +4819,7 @@ app.get('/imagine.html', (req, res) => {
 // ==================== GOLDENSPACEAI STUDIO ====================
 const STUDIO_IMAGE_MODEL = 'grok-imagine-image';
 const STUDIO_IMAGE_COST_USD = 0.02;
+const STUDIO_IMAGE_EDIT_COST_USD = 0.022;
 const STUDIO_IMAGE_LIMITS = { free: 1, plus: 5, pro: 12, max: 25 };
 
 async function ensureStudioUsageTable() {
@@ -4938,7 +4956,31 @@ app.get('/api/studio/videos/:id', async (req, res) => {
         return res.sendStatus(503);
     }
 });
-app.get('/api/studio/credits',(req,res)=>{const account=studioAccount(req);if(!account)return res.status(401).json({error:'Sign in required'});res.json(plansStore.getCredits(account.ownerKey));});
+app.get('/api/studio/credits', (req,res) => {
+    const account=studioAccount(req);
+    if(!account)return res.status(401).json({error:'Sign in required'});
+    res.set('Cache-Control','no-store');
+    const quote = cost => {
+        const result = plansStore.consumeCredits(account.ownerKey,'mediaUsd',cost,{quoteOnly:true});
+        return { credits:result.requiredCredits, affordable:result.ok };
+    };
+    const video = Object.fromEntries(Object.entries(STUDIO_VIDEO_COSTS).map(([key,cost])=>[key,quote(cost)]));
+    return res.json({ ...plansStore.getCredits(account.ownerKey), mediaQuotes: {video, image:quote(STUDIO_IMAGE_COST_USD), imageEdit:quote(STUDIO_IMAGE_EDIT_COST_USD)} });
+});
+
+function debitStudioMedia(ownerKey, costUsd, quotedCredits) {
+    const maxCredits = Number.isInteger(quotedCredits) && quotedCredits >= 0
+        ? quotedCredits : Math.ceil(costUsd * 100 - 0.000001);
+    return plansStore.consumeCredits(ownerKey,'mediaUsd',costUsd,{maxCredits});
+}
+
+function sendStudioMediaDebitError(res, debit, action) {
+    return res.status(debit.priceChanged ? 409 : 402).json({
+        error:debit.priceChanged ? 'The credit price changed. Check the updated price before trying again.' : 'Not enough Media credits for '+action+'.',
+        requiredCredits:debit.requiredCredits,
+        remainingCredits:Math.round(debit.remainingUsd * 100)
+    });
+}
 app.post('/api/studio/generate-video', async (req,res)=>{
  const account=studioAccount(req); if(!account) return res.status(401).json({error:'Sign in to generate videos in Studio.',loginUrl:'/login?next=%2Fstudio'});
  const prompt=String(req.body?.prompt||'').trim().replace(/\\s+/g,' '), quality=['480p','720p'].includes(String(req.body?.quality))?String(req.body.quality):'480p', duration=[5,8].includes(Number(req.body?.duration))?Number(req.body.duration):5, format=['9:16','16:9'].includes(String(req.body?.format))?String(req.body.format):'16:9';
@@ -4946,11 +4988,12 @@ app.post('/api/studio/generate-video', async (req,res)=>{
  if(isBlockedStudioMediaPrompt(prompt)) return res.status(400).json({error:'This description is blocked by Studio’s media safety rules. Try a safe subject.'});
  const costUsd=STUDIO_VIDEO_COSTS[quality+':'+duration], apiKey=process.env.XAI_API_KEY||process.env.GROK_API_KEY; if(!apiKey) return res.status(503).json({error:'Video generation is not configured yet.'});
  try { await getStudioVideoPool(); } catch (error) { console.error('Studio video storage:',error.message); return res.status(503).json({error:'Video storage is temporarily unavailable.'}); }
- let videoCharge=null; if(typeof plansStore.consumeCredits==='function'){const c=plansStore.consumeCredits(account.ownerKey,'mediaUsd',costUsd);if(!c.ok)return res.status(402).json({error:'Not enough Media credits for this video.',requiredCredits:Math.round(costUsd*100),remainingCredits:Math.round((c.remainingUsd||0)*100)});videoCharge=c;}
- const id='vid_'+crypto.randomUUID(), job={id,ownerKey:account.ownerKey,status:'queued',prompt,quality,duration,format,costUsd,createdAt:Date.now(),videoUrl:null,error:null}; studioVideoJobs.set(id,job); res.json({ok:true,jobId:id,status:'queued',costCredits:Math.round(costUsd*100),format,quality,duration});
+ const videoCharge=debitStudioMedia(account.ownerKey,costUsd,req.body?.quotedCredits);
+ if(!videoCharge.ok)return sendStudioMediaDebitError(res,videoCharge,'this video');
+ const id='vid_'+crypto.randomUUID(), job={id,ownerKey:account.ownerKey,status:'queued',prompt,quality,duration,format,costUsd,costCredits:videoCharge.requiredCredits,createdAt:Date.now(),videoUrl:null,error:null}; studioVideoJobs.set(id,job); res.json({ok:true,jobId:id,status:'queued',costCredits:job.costCredits,format,quality,duration});
  (async()=>{try{job.status='generating';const r=await fetch('https://api.x.ai/v1/videos/generations',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+apiKey},body:JSON.stringify({model:'grok-imagine-video-1.5-lite',prompt,duration,resolution:quality,aspect_ratio:format,generate_audio:true})}),d=await r.json().catch(()=>({}));if(!r.ok||!d.request_id)throw new Error(d.error?.message||d.message||'xAI video request failed');const started=Date.now();while(Date.now()-started<180000){await new Promise(x=>setTimeout(x,4000));const pr=await fetch('https://api.x.ai/v1/videos/'+encodeURIComponent(d.request_id),{headers:{Authorization:'Bearer '+apiKey}}),o=await pr.json().catch(()=>({}));if(o.status==='done'&&o.video?.url){await saveStudioVideo(id,account.ownerKey,o.video.url);job.videoUrl='/api/studio/videos/'+id;job.status='completed';plansStore.recordFeatureUsage(account.ownerKey,'videos');return;}if(o.status==='failed'||o.error)throw new Error(o.error?.message||'Video generation failed');}throw new Error('Video generation timed out');}catch(e){job.status='failed';job.error=e.message;if(typeof plansStore.refundCredits==='function')plansStore.refundCredits(account.ownerKey,'mediaUsd',costUsd,videoCharge);}})();
 });
-app.get('/api/studio/video-status/:id',(req,res)=>{const job=studioVideoJobs.get(String(req.params.id));if(!job)return res.status(404).json({error:'Video job not found'});const account=studioAccount(req);if(!account||account.ownerKey!==job.ownerKey)return res.status(403).json({error:'Not authorized'});res.json({ok:true,status:job.status,videoUrl:job.videoUrl,error:job.error,costCredits:Math.round(job.costUsd*100),elapsedMs:Date.now()-job.createdAt});});
+app.get('/api/studio/video-status/:id',(req,res)=>{const job=studioVideoJobs.get(String(req.params.id));if(!job)return res.status(404).json({error:'Video job not found'});const account=studioAccount(req);if(!account||account.ownerKey!==job.ownerKey)return res.status(403).json({error:'Not authorized'});res.json({ok:true,status:job.status,videoUrl:job.videoUrl,error:job.error,costCredits:job.costCredits,elapsedMs:Date.now()-job.createdAt});});
 
 app.post('/api/studio/generate-image', async (req, res) => {
     const account = studioAccount(req);
@@ -4967,8 +5010,8 @@ app.post('/api/studio/generate-image', async (req, res) => {
 
     let pool, imageCharge=null, reservedUsage=false;
     try {
-        imageCharge=plansStore.consumeCredits(account.ownerKey,'mediaUsd',STUDIO_IMAGE_COST_USD);
-        if(!imageCharge.ok)return res.status(402).json({error:'Not enough Media credits for an image. Add credits or wait for the weekly refill.',requiredCredits:2});
+        imageCharge=debitStudioMedia(account.ownerKey,STUDIO_IMAGE_COST_USD,req.body?.quotedCredits);
+        if(!imageCharge.ok)return sendStudioMediaDebitError(res,imageCharge,'this image');
         pool = await ensureStudioUsageTable();
         if (!pool) {
             plansStore.refundCredits(account.ownerKey,'mediaUsd',STUDIO_IMAGE_COST_USD,imageCharge);
@@ -5050,11 +5093,16 @@ app.post('/api/studio/edit-image', async (req, res) => {
     const apiKey = process.env.XAI_API_KEY || process.env.GROK_API_KEY;
     if (!apiKey) return res.status(503).json({ error: 'Studio image editing is not configured yet.' });
 
-    const editCostUsd = 0.022;
-    let pool;
+    const editCostUsd = STUDIO_IMAGE_EDIT_COST_USD;
+    let pool, imageCharge, reservedUsage=false;
     try {
         pool = await ensureStudioUsageTable();
         if (!pool) return res.status(503).json({ error: 'Studio usage storage is unavailable.' });
+        if (!Number.isInteger(req.body?.quotedCredits)) {
+            return res.status(409).json({error:'Refresh Studio to see the credit price before editing this image.'});
+        }
+        imageCharge=debitStudioMedia(account.ownerKey,editCostUsd,req.body.quotedCredits);
+        if(!imageCharge.ok)return sendStudioMediaDebitError(res,imageCharge,'this image edit');
         const reserved = await pool.query(`
             INSERT INTO studio_image_usage (owner_key, day_key, images_used, cost_usd)
             VALUES ($1, CURRENT_DATE, 1, $2)
@@ -5065,12 +5113,14 @@ app.post('/api/studio/edit-image', async (req, res) => {
             RETURNING images_used, cost_usd
         `, [account.ownerKey, editCostUsd]);
         if (!reserved.rows.length) {
+            plansStore.refundCredits(account.ownerKey,'mediaUsd',editCostUsd,imageCharge);
             notifyAccountQuota(req, 'Studio image limit reached',
                 'You have used all ' + account.limit + ' Studio AI images available today on your ' + account.plan + ' plan.',
                 'studio-images:' + new Date().toISOString().slice(0, 10), 'usage_limit');
             return res.status(429).json({ error: 'You have reached today\'s Studio image limit.', used: account.limit, limit: account.limit, remaining: 0 });
         }
 
+        reservedUsage=true;
         const controller = new AbortController();
         const timeout = setTimeout(() => controller.abort(), 90000);
         let response;
@@ -5105,7 +5155,8 @@ app.post('/api/studio/edit-image', async (req, res) => {
             edited: true
         });
     } catch (error) {
-        if (pool) {
+        if(imageCharge?.ok)plansStore.refundCredits(account.ownerKey,'mediaUsd',editCostUsd,imageCharge);
+        if (pool && reservedUsage) {
             try {
                 await pool.query(`
                     UPDATE studio_image_usage

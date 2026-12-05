@@ -704,7 +704,14 @@ async function editCurrentArtifact(request,redesign=false){
  }
  if(currentArtifact.kind==='image'){
   const source=currentArtifact.data&&currentArtifact.data.url;if(!source)throw new Error('Open an image in Preview before asking me to edit it.');
-  const res=await fetch('/api/studio/edit-image',{method:'POST',headers:studioHeaders(),credentials:'same-origin',body:JSON.stringify({prompt:request,imageUrl:source})});
+  const {mediaQuotes}=await loadStudioMediaQuotes();
+  const quote=mediaQuotes?.imageEdit;
+  if(!quote?.affordable)throw new Error('You need '+(quote?.credits??3)+' Media credits to edit this image.');
+  if(!window.confirm('Edit this image for '+quote.credits+' Media credits?')){
+   add('assistant','Image edit canceled.');
+   return;
+  }
+  const res=await fetch('/api/studio/edit-image',{method:'POST',headers:studioHeaders(),credentials:'same-origin',body:JSON.stringify({prompt:request,imageUrl:source,quotedCredits:quote.credits})});
   const data=await res.json().catch(()=>({}));if(!res.ok)throw new Error(data.error||'The image could not be edited.');
   currentArtifact={kind:'image',data:data.image,meta:{used:data.used,limit:data.limit,edited:true}};
   add('assistant','Done—I edited the existing image. Open the updated version below.',[],currentArtifact);
@@ -798,11 +805,23 @@ async function createDocument(type,topic,details){
  add('assistant','Your '+(type==='presentation'?'presentation':'document')+' is ready. Open it below to preview, edit, or download.',[],currentArtifact);
  renderArtifact(currentArtifact);save()
 }
+async function loadStudioMediaQuotes(){
+ const response=await fetch('/api/studio/credits',{headers:studioHeaders(),credentials:'same-origin',signal:AbortSignal.timeout(10000)});
+ if(!response.ok)throw new Error('Media credit prices are temporarily unavailable.');
+ return response.json();
+}
 async function createImage(topic,details){
+ const {mediaQuotes}=await loadStudioMediaQuotes();
+ const quote=mediaQuotes?.image;
+ if(!quote?.affordable)throw new Error('You need '+(quote?.credits??2)+' Media credits to create this image.');
+ if(quote.credits!==2&&!window.confirm('Create this image for '+quote.credits+' Media credits?')){
+  add('assistant','Image generation canceled.');
+  return;
+ }
  const previousArtifact=currentArtifact;
  openPreview();$('previewName').textContent='Creating image';$('previewMeta').textContent='GoldenoAI is rendering your prompt';$('previewBody').innerHTML='<div class="image-generation-stage" role="status" aria-live="polite"><div class="image-generation-copy"><h3>Creating image</h3><p>Composing the scene, lighting, and details into a polished result.</p><div class="image-progress"><i></i></div><span class="image-progress-pill">Rendering…</span></div></div>';
  try{
- const res=await fetch('/api/studio/generate-image',{method:'POST',headers:studioHeaders(),credentials:'same-origin',body:JSON.stringify({prompt:[topic,details].filter(Boolean).join('. ')})});
+ const res=await fetch('/api/studio/generate-image',{method:'POST',headers:studioHeaders(),credentials:'same-origin',body:JSON.stringify({prompt:[topic,details].filter(Boolean).join('. '),quotedCredits:quote.credits})});
  const data=await res.json().catch(()=>({}));if(!res.ok)throw new Error(data.error||'The image could not be generated.');
  currentArtifact={kind:'image',data:data.image,meta:{used:data.used,limit:data.limit}};add('assistant','Your image is ready. Open it below, or tell me what you want changed.',[],currentArtifact);renderArtifact(currentArtifact);save();loadStudioAccount()
  }catch(error){
@@ -818,8 +837,8 @@ async function searchImages(topic){
 async function createVideo(topic,details){
  const prompt=[topic,details].filter(Boolean).join('. ');
  add('assistant','Choose your video settings.');const videoMessage=messages[messages.length-1];const videoPanel=()=>$('messages').children[messages.indexOf(videoMessage)]?.querySelector('.message-body');const videoCard=document.createElement('div');const setVideoStatus=value=>{videoMessage.text=value;const label=videoPanel()?.querySelector('.message-copy');if(label)label.textContent=value;save()};videoCard.className='video-inline-card';videoPanel().appendChild(videoCard);
- videoCard.innerHTML='<section class="video-config"><h2>Video settings</h2><p class="video-subtitle">A short cinematic clip with generated sound and dialogue.</p><div class="video-options"><label>Quality<select id="videoQuality"><option value="480p">480p · Standard</option><option value="720p">720p · HD</option></select></label><label>Duration<select id="videoDuration"><option value="5">5 seconds</option><option value="8">8 seconds</option></select></label><label>Format<select id="videoFormat"><option value="16:9">Landscape · 16:9</option><option value="9:16">Reel · 9:16</option></select></label></div><div class="video-cost"><span>Media credits for this clip</span><strong id="videoCost">10 credits</strong></div><p id="videoBalance" role="status">Checking balance…</p><button id="videoConfirm" class="video-confirm" type="button" disabled>Confirm &amp; generate</button> <button id="videoCancel" type="button">Cancel</button></section>';
- const costs={'480p:5':10,'480p:8':16,'720p:5':15,'720p:8':24};
+ videoCard.innerHTML='<section class="video-config"><h2>Video settings</h2><p class="video-subtitle">A short cinematic clip with generated sound and dialogue.</p><div class="video-options"><label>Quality<select id="videoQuality"><option value="480p">480p · Standard</option><option value="720p">720p · HD</option></select></label><label>Duration<select id="videoDuration"><option value="5">5 seconds</option><option value="8">8 seconds</option></select></label><label>Format<select id="videoFormat"><option value="16:9">Landscape · 16:9</option><option value="9:16">Reel · 9:16</option></select></label></div><div class="video-cost"><span>Media credits for this clip</span><strong id="videoCost">Checking price…</strong></div><p id="videoBalance" role="status">Checking balance…</p><button id="videoConfirm" class="video-confirm" type="button" disabled>Confirm &amp; generate</button> <button id="videoCancel" type="button">Cancel</button></section>';
+ let quotes={};
  const qualityInput=videoCard.querySelector('#videoQuality');
  const durationInput=videoCard.querySelector('#videoDuration');
  const formatInput=videoCard.querySelector('#videoFormat');
@@ -829,24 +848,25 @@ async function createVideo(topic,details){
  const cancel=videoCard.querySelector('#videoCancel');
  const settings=videoCard.firstElementChild;
  let balance, awaitingConfirmation=false, closed=false;
+ const selectedQuote=()=>quotes[qualityInput.value+':'+durationInput.value];
  const update=()=>{
-  const cost=costs[qualityInput.value+':'+durationInput.value];
-  costLabel.textContent=cost+' credits';
-  confirm.disabled=closed||!Number.isFinite(balance)||balance<cost;
+  const quote=selectedQuote(),cost=quote?.credits;
+  costLabel.textContent=cost==null?'Price unavailable':cost+' credits';
+  confirm.disabled=closed||!quote?.affordable;
   if(awaitingConfirmation&&busy)$('send').disabled=!confirm.disabled;
   balanceLabel.textContent=Number.isFinite(balance)
-   ? balance+' Media credits available'+(balance<cost?' · '+(cost-balance)+' more needed for this clip.':'')
+   ? balance+' Media credits available'+(cost>balance?' · '+(cost-balance)+' more needed for this clip.':'')
    : 'Media credit balance is temporarily unavailable.';
  };
  for(const input of [qualityInput,durationInput,formatInput])input.onchange=update;
  const closeSettings=()=>videoCard.remove();
- const showUnavailable=()=>{
+ const showUnavailable=(priceChanged=false)=>{
   closed=true;
-  const cost=costs[qualityInput.value+':'+durationInput.value];
+  const cost=selectedQuote()?.credits;
   videoMessage.videoIssue=Number.isFinite(balance)
    ? 'The video request stopped before rendering. The selected clip required '+cost+' Media credits and the balance reported '+balance+'.'
    : 'The video request stopped before rendering because the Media credit balance could not be checked.';
-  setVideoStatus('Video generation unavailable.');
+  setVideoStatus(priceChanged?'The credit price changed. Start a new video request to confirm the updated price.':'Video generation unavailable.');
   if(!videoCard.contains(settings))videoCard.replaceChildren(settings);
   confirm.onclick=null;
   cancel.textContent='Close';
@@ -854,12 +874,11 @@ async function createVideo(topic,details){
   update();
  };
  try{
-  const response=await fetch('/api/studio/credits',{headers:studioHeaders(),credentials:'same-origin',signal:AbortSignal.timeout(10000)});
-  if(!response.ok)throw new Error('Balance unavailable');
-  const credits=await response.json();
+  const credits=await loadStudioMediaQuotes();
+  quotes=credits.mediaQuotes?.video||{};
   balance=Number(credits.available?.media??0);
  }catch(e){}
- if(!Number.isFinite(balance)||balance<Math.min(...Object.values(costs))){
+ if(!Number.isFinite(balance)||!Object.values(quotes).some(quote=>quote.affordable)){
   showUnavailable();
   return;
  }
@@ -880,13 +899,14 @@ async function createVideo(topic,details){
   closeSettings();
   return;
  }
- const quality=qualityInput.value,duration=Number(durationInput.value),format=formatInput.value,cost=costs[quality+':'+duration];
+ const quality=qualityInput.value,duration=Number(durationInput.value),format=formatInput.value,cost=selectedQuote().credits;
  confirm.disabled=true;setVideoStatus('Creating video · '+cost+' Media credits');videoCard.innerHTML='<div class="video-generation" role="status" aria-live="polite"><h2>Creating video</h2><p>Rendering your clip with audio.</p><div class="image-progress"><i></i></div><span class="image-progress-pill" id="videoElapsed">Starting…</span></div>';
  try{
-  const r=await fetch('/api/studio/generate-video',{method:'POST',headers:studioHeaders(),body:JSON.stringify({prompt,quality,duration,format})}),d=await r.json();
-  if(r.status===402){
+  const r=await fetch('/api/studio/generate-video',{method:'POST',headers:studioHeaders(),body:JSON.stringify({prompt,quality,duration,format,quotedCredits:cost})}),d=await r.json();
+  if(r.status===402||r.status===409){
    balance=Number(d.remainingCredits);
-   showUnavailable();
+   quotes[quality+':'+duration]={credits:d.requiredCredits,affordable:false};
+   showUnavailable(r.status===409);
    return;
   }
   if(!r.ok)throw new Error(d.error||'Could not start video generation');

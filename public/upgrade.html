@@ -565,7 +565,7 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
 
       <div class="custom-wizard-panel" id="customStep1">
         <h4>1. Models and usage</h4>
-        <p class="custom-step-help">Includes a $1 base fee plus $1 of Fast model usage for 30 days.</p>
+        <p class="custom-step-help">Build a one-time plan with 30 days of model access. Usage prices include applicable fees.</p>
         <div class="custom-grid">
           <div class="custom-choice"><label><input type="checkbox" id="customThinking"><span>Thinking</span></label><small>$2.50</small></div>
           <div class="custom-choice"><label><input type="checkbox" id="customExpert4"><span>Expert 4</span></label><small>$3.50</small></div>
@@ -576,7 +576,7 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
             <div class="custom-extra-fields">
               <input type="number" id="customExtraCount" min="0" max="19" step="1" placeholder="0" aria-label="Number of extra shared chat usage packs">
             </div>
-            <small>Each $5 pack adds $4 of chat usage shared across every AI model in your plan.</small>
+            <small>Each $5 pack adds shared usage across the AI models in your plan.</small>
           </div>
         </div>
         <p class="err" id="customStepError1" role="alert" hidden></p>
@@ -589,7 +589,7 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
         <div class="custom-grid">
           <div class="custom-field"><label for="customStudioCredits">Studio AI credits (USD budget)</label><input type="number" id="customStudioCredits" min="0" max="100" step="0.01" placeholder="0"><small>$1 budget = 100 credits.</small></div>
           <div class="custom-field"><label for="customMediaCredits">Media credits (USD budget)</label><input type="number" id="customMediaCredits" min="0" max="100" step="0.01" placeholder="0"><small>$1 budget = 100 credits.</small></div>
-          <div class="custom-field custom-field-wide"><label for="customExpiry">Credit expiry</label><select id="customExpiry"><option value="30d">30 days · no added expiry fee</option><option value="1y">1 year · 10% expiry fee</option><option value="never">Never expire · 20% expiry fee</option></select><small>The expiry fee is kept as margin; it is not added to AI credits. Model access and usage last 30 days.</small></div>
+          <div class="custom-field custom-field-wide"><label for="customExpiry">Credit expiry</label><select id="customExpiry"><option value="30d">30 days</option><option value="1y">1 year</option><option value="never">Never expire</option></select><small>Credit expiry affects the number of credits each generation uses. Model access and usage last 30 days.</small></div>
         </div>
         <p class="err" id="customStepError2" role="alert" hidden></p>
         <div class="custom-wizard-actions"><button type="button" class="btn ghost" id="customWizardBack2">Back</button><button type="button" class="btn primary" id="customWizardNext2">Review plan</button></div>
@@ -618,7 +618,7 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
         <div class="custom-grid">
           <div class="custom-field"><label for="studioCreditCount">Studio AI credits amount (USD)</label><input type="number" id="studioCreditCount" min="0" max="100" step="0.01" placeholder="0" aria-describedby="studioCreditPreview"><small id="studioCreditPreview" aria-live="polite">0 credits</small></div>
           <div class="custom-field"><label for="mediaCreditCount">Media credits amount (USD)</label><input type="number" id="mediaCreditCount" min="0" max="100" step="0.01" placeholder="0" aria-describedby="mediaCreditPreview"><small id="mediaCreditPreview" aria-live="polite">0 credits</small></div>
-          <div class="custom-field custom-field-wide"><label for="studioCreditExpiry">Credit expiry</label><select id="studioCreditExpiry"><option value="30d">Monthly (30 days)</option><option value="1y">Yearly (1 year)</option><option value="never">Never expire</option></select><small>Expiry starts when payment is approved.</small></div>
+          <div class="custom-field custom-field-wide"><label for="studioCreditExpiry">Credit expiry</label><select id="studioCreditExpiry"><option value="30d">Monthly (30 days)</option><option value="1y">Yearly (1 year)</option><option value="never">Never expire</option></select><small>Expiry starts when payment is approved. Credit prices include applicable fees and may vary with the balance used. Studio shows the credit price before media generation.</small></div>
         </div>
         <p class="err" id="studioCreditsError" role="alert" hidden></p>
         <div class="custom-wizard-actions"><span></span><button type="button" class="btn primary" id="studioCreditsReview">Review credits</button></div>
@@ -934,14 +934,14 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
     const studio = Math.round(Math.max(0, Number(document.getElementById('customStudioCredits').value) || 0) * 100) / 100;
     const media = Math.round(Math.max(0, Number(document.getElementById('customMediaCredits').value) || 0) * 100) / 100;
     const expiry = document.getElementById('customExpiry').value;
-    const baseFee = 1;
+    const fastPrice = 1;
     const allSelected = Object.values(models).every(Boolean);
     const access = allSelected ? 12 : Object.keys(models).reduce((sum, key) => sum + (models[key] ? CUSTOM_ACCESS[key] : 0), 0);
     const usage = Object.keys(models).reduce((sum, key) => sum + (models[key] ? CUSTOM_USAGE[key] : 0), 1);
-    const baseCredits = studio + media;
-    const margin = Math.round(baseCredits * (CUSTOM_EXPIRY[expiry] || 0) * 100) / 100;
-    const total = Math.round((baseFee + 1 + access + extraCount * 5 + baseCredits + margin) * 100) / 100;
-    return { models, allSelected, extraCount, extraModel, studio, media, studioCreditsUsd:studio, mediaCreditsUsd:media, expiry, baseFee, access, accessUsd:access, usage, budgets:{fastUsd:1, thinkingUsd:models.thinking?1:0, expert4Usd:models.expert4?2.5:0, expert16Usd:models.expert16?5:0}, margin, total, validExtra:true };
+    const subtotal = Math.round((fastPrice + access + extraCount * 5 + studio + media) * 100) / 100;
+    const total = Math.max(2, subtotal);
+    const basePrice = fastPrice + total - subtotal;
+    return { models, allSelected, extraCount, extraModel, studio, media, studioCreditsUsd:studio, mediaCreditsUsd:media, expiry, basePrice, access, accessUsd:access, usage, budgets:{fastUsd:1, thinkingUsd:models.thinking?1:0, expert4Usd:models.expert4?2.5:0, expert16Usd:models.expert16?5:0}, total, validExtra:true };
   }
   function customTotalError(total) {
     if (total < 2) return 'The minimum custom plan total is $2.00.';
@@ -957,13 +957,13 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
         .filter(([key]) => c.models[key])
         .map(([key, label]) => '<li>' + label + ' <b>$' + CUSTOM_ACCESS[key].toFixed(2) + '</b></li>');
     const rows = [
-      '<li>Custom plan with Fast <b>$' + (c.baseFee + 1).toFixed(2) + '</b></li>',
+      '<li>Custom plan with Fast <b>$' + c.basePrice.toFixed(2) + '</b></li>',
       ...modelRows
     ];
     if (c.extraCount) rows.push('<li>Extra chat usage <b>$' + (c.extraCount * 5).toFixed(2) + '</b></li>');
     if (c.studio) rows.push('<li>Studio credits <b>$' + c.studio.toFixed(2) + '</b></li>');
     if (c.media) rows.push('<li>Media credits <b>$' + c.media.toFixed(2) + '</b></li>');
-    if (c.studio || c.media) rows.push('<li>Credit expiry: ' + expiryText + (c.margin ? ' · <b>$' + c.margin.toFixed(2) + '</b>' : '') + '</li>');
+    if (c.studio || c.media) rows.push('<li>Credit expiry: ' + expiryText + '</li>');
     document.getElementById('customBreakdown').innerHTML = rows.join('');
     document.getElementById('customTotal').textContent = '$' + c.total.toFixed(2);
     const totalError = customTotalError(c.total);
@@ -1063,8 +1063,7 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
     const studio = creditsFromAmount(document.getElementById('studioCreditCount'));
     const media = creditsFromAmount(document.getElementById('mediaCreditCount'));
     const expiry = document.getElementById('studioCreditExpiry').value;
-    const margin = Math.round((studio + media) * CUSTOM_EXPIRY[expiry]);
-    const price = (100 + studio + media + margin) / 100;
+    const price = (studio + media) / 100;
     if (![studio, media].every(value => Number.isInteger(value) && value >= 0 && value <= 10000) || studio + media === 0) {
       return { error:'Enter up to $100 per balance, with a positive amount for at least one.' };
     }
@@ -1201,12 +1200,24 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
     const plan = selected.id;
     const billing = billingPeriod;
     try {
+      if (plan === 'custom' || plan === 'credits') {
+        const quoteResponse = await fetch('/api/upgrade/quote', {
+          method:'POST', credentials:'same-origin', headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({plan, customPlan:selected.customPlan, studioCredits:selected.studioCredits})
+        });
+        const quote = await quoteResponse.json().catch(()=>({}));
+        if (!quoteResponse.ok || !quote.ok || quote.amountUsd !== priceFor(selected)) {
+          throw new Error(quote.error || 'Your quote changed. Return to the builder and review the new total before transferring.');
+        }
+      }
       if (await hasPendingPayment(plan, billing)) {
         error.hidden = false;
         return;
       }
-    } catch (_) {
-      document.getElementById('paymentLookupError').hidden = false;
+    } catch (failure) {
+      const lookupError = document.getElementById('paymentLookupError');
+      lookupError.textContent = failure.message || 'Could not verify the order. Try again before sending money.';
+      lookupError.hidden = false;
       return;
     } finally {
       button.disabled = !(document.getElementById('acceptPolicies').checked && document.getElementById('acceptAgeConsent').checked);
@@ -1279,6 +1290,7 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
         },
         body: JSON.stringify({
           plan: selected.id,
+          priceVersion: 'usage-fees-v1',
           billingPeriod: billingPeriod,
           phone: digits(document.getElementById('phone1').value),
           paymentMethod: checkoutMethod,

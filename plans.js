@@ -1821,7 +1821,7 @@ function createPlansStore(dataDir, options = {}) {
         const options = opts && typeof opts === 'object' ? opts : {};
         const surface = normalizeSurface(options.surface);
         const hasImage = !!options.hasImage;
-        const demote = maybeDemoteIfExhausted(deviceId);
+        const demote = surface === 'chat' ? maybeDemoteIfExhausted(deviceId) : { demoted: false };
         const kind = resolveUsageKind(mode, agents);
         const pool = poolForKind(kind);
         const effective = getEffectivePlan(deviceId);
@@ -1844,9 +1844,17 @@ function createPlansStore(dataDir, options = {}) {
             }
         }
 
+        if (surface === 'studio') {
+            const credits = getCredits(deviceId).available.studioAi;
+            if (credits < 1) {
+                return { ok: false, error: { status: 402, code: 'studio_credits_exhausted', reply: 'You’re out of Studio AI credits. Add Studio credits to continue.', upgradeUrl: '/upgrade' }, kind, pool, surface };
+            }
+            return { ok: true, kind, pool, plan: effective.plan, leftUsd: credits / 100, hasImage, surface };
+        }
+
         const surfaceLeft = surfaceCap(effective.def, surface) == null ? null : roundUsd(Math.max(0, surfaceCap(effective.def, surface) - surfaceSpend(ensureUsage(deviceId), surface)));
         if (surfaceLeft != null && surfaceLeft <= 1e-9) {
-            return { ok: false, error: { status: 429, code: 'surface_limit_reached', reply: 'Your ' + (surface === 'studio' ? 'Studio' : 'Chat') + ' allowance is used for this period. ' + (surface === 'studio' ? 'Use Chat for remaining model capacity.' : 'Use Studio for remaining model capacity.'), upgradeUrl: '/upgrade', limit: { surface, percent: 100, percentLeft: 0, unit: 'percent', plan: effective.plan, resets: 'period' } }, kind, pool, surface };
+            return { ok: false, error: { status: 429, code: 'surface_limit_reached', reply: 'Your Chat allowance is used for this period. You can still use Studio with Studio AI credits.', upgradeUrl: '/upgrade', limit: { surface, percent: 100, percentLeft: 0, unit: 'percent', plan: effective.plan, resets: 'period' } }, kind, pool, surface };
         }
         const baseLeft = effective.plan === 'custom' && (kind === 'thinking' || kind === 'expert4')
             ? remainingCustomModel(deviceId, kind)
@@ -1888,27 +1896,29 @@ function createPlansStore(dataDir, options = {}) {
         const completionTokens = spend && spend.completionTokens != null ? Math.max(0, Number(spend.completionTokens) || 0) : 0;
         const tokens = promptTokens + completionTokens;
         rollDailySpendCounters(u, utcDayKey());
-        if (pool === 'fast') {
-            u.fastSpendUsd = roundUsd((Number(u.fastSpendUsd) || 0) + cost);
-            u.fast = (Number(u.fast) || 0) + 1;
-        } else if (pool === 'expert16') {
-            u.expert16SpendUsd = roundUsd(expert16Used(u) + cost);
-            u.expert16 = (Number(u.expert16) || 0) + 1;
-        } else {
-            // thinkShare — Thinking and Expert 4 share; never borrow from Expert16/Fast
-            u.thinkShareSpendUsd = roundUsd(thinkShareUsed(u) + cost);
-            if (kind === 'thinking') {
-                u.thinkingSpendUsd = roundUsd((Number(u.thinkingSpendUsd) || 0) + cost);
-                u.thinking = (Number(u.thinking) || 0) + 1;
-            } else if (kind === 'expert4') {
-                u.expert4SpendUsd = roundUsd((Number(u.expert4SpendUsd) || 0) + cost);
-                u.expert4 = (Number(u.expert4) || 0) + 1;
+        if (surface === 'chat') {
+            if (pool === 'fast') {
+                u.fastSpendUsd = roundUsd((Number(u.fastSpendUsd) || 0) + cost);
+                u.fast = (Number(u.fast) || 0) + 1;
+            } else if (pool === 'expert16') {
+                u.expert16SpendUsd = roundUsd(expert16Used(u) + cost);
+                u.expert16 = (Number(u.expert16) || 0) + 1;
+            } else {
+                // thinkShare — Thinking and Expert 4 share; never borrow from Expert16/Fast
+                u.thinkShareSpendUsd = roundUsd(thinkShareUsed(u) + cost);
+                if (kind === 'thinking') {
+                    u.thinkingSpendUsd = roundUsd((Number(u.thinkingSpendUsd) || 0) + cost);
+                    u.thinking = (Number(u.thinking) || 0) + 1;
+                } else if (kind === 'expert4') {
+                    u.expert4SpendUsd = roundUsd((Number(u.expert4SpendUsd) || 0) + cost);
+                    u.expert4 = (Number(u.expert4) || 0) + 1;
+                }
             }
-        }
-        if (effectiveBeforeSpend.plan === 'custom') {
-            const sharedPortion = Math.max(0, cost - customBaseLeft);
-            if (sharedPortion > 0) {
-                u.customChatExtraSpendUsd = roundUsd((Number(u.customChatExtraSpendUsd) || 0) + sharedPortion);
+            if (effectiveBeforeSpend.plan === 'custom') {
+                const sharedPortion = Math.max(0, cost - customBaseLeft);
+                if (sharedPortion > 0) {
+                    u.customChatExtraSpendUsd = roundUsd((Number(u.customChatExtraSpendUsd) || 0) + sharedPortion);
+                }
             }
         }
         u[surface + 'SpendUsd'] = roundUsd((Number(u[surface + 'SpendUsd']) || 0) + cost);
@@ -1950,7 +1960,7 @@ function createPlansStore(dataDir, options = {}) {
             completionTokens: spend && spend.completionTokens != null ? Number(spend.completionTokens) : null
         };
         flushSync();
-        const demote = maybeDemoteIfExhausted(deviceId);
+        const demote = surface === 'chat' ? maybeDemoteIfExhausted(deviceId) : { demoted: false, plan: effectiveBeforeSpend.plan };
         return { usage: u, demoted: demote.demoted, plan: demote.plan };
     }
 

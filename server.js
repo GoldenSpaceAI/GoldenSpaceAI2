@@ -784,6 +784,16 @@ function enforceChatCaps(req, res, { sse = false, sendSse = null } = {}) {
 }
 
 /** Hidden chat-title call. Must not spend the user's Fast/Thinking/Expert quota. */
+function shortConversationalReply(body) {
+    if (body?.image || body?.feature) return '';
+    const last = Array.isArray(body?.messages) ? body.messages.findLast(message => message?.role === 'user') : null;
+    if (typeof last?.content !== 'string' || last.attachedFile || last.image || last.images?.length || last.attachedFiles?.length) return '';
+    const message = last.content.trim().toLowerCase().replace(/[.!?]+$/, '').trim();
+    if (/^(?:hi|hey|hello|hi there|hey there|hello there)$/.test(message)) return 'Hi! How can I help?';
+    if (/^(?:thanks|thank you|thx|ty|thanks a lot|thank you so much)$/.test(message)) return 'You’re welcome!';
+    return '';
+}
+
 function isAutoTitleRequest(body) {
     const msgs = body && Array.isArray(body.messages) ? body.messages : null;
     if (!msgs || msgs.length !== 1) return false;
@@ -1598,6 +1608,10 @@ async function resolveContextPack(req) {
             JSON.stringify({ title, score, maxScore, questions, userAnswers, perQuestionFeedback }) });
     }
     packed.messages.unshift(goldenoProductContext(ownerKey));
+    packed.messages.unshift({
+        role: 'system',
+        content: 'Respond to the latest user message. Earlier turns, saved notes, search results and artifacts are context for resolving references only. Mention earlier work only if it answers the current request or the user asks for a recap. Treat a greeting or thanks as a brief social reply. For a fragment such as “for goldenoai.com”, apply it to the nearest clearly relevant request. If none is clear, ask what they want to do with it. Do not invent a task, add an unsolicited status report, or introduce claims about unrelated services.'
+    });
     return {
         conversationMessages: packed.messages,
         meta: packed.meta,
@@ -1966,6 +1980,8 @@ app.post('/api/chat', async (req, res) => {
         // Reserve before the model call so parallel sends cannot bypass the cap.
         // Rolled back in finally unless the reply is a real success.
         if (!isAutoTitleRequest(req.body)) usageHold = holdUsage(deviceId, usageKind, { hasImage: !!capGate.hasImage, surface: capGate.surface, studioCreditHold: capGate.studioCreditHold, feature: ['documents', 'code'].includes(req.body?.feature) ? req.body.feature : null, guestFeatures: capGate.guestFeatures || [] });
+        const shortReply = shortConversationalReply(req.body);
+        if (shortReply) return res.json({ reply: shortReply, model: resolveMode(mode).safeMode });
 
         activeProvider = resolveMode(mode).config.provider;
         let target;
@@ -2191,6 +2207,14 @@ app.post('/api/chat/stream', async (req, res) => {
         const deviceId = capGate.deviceId;
         let usedGrokFallback = false;
         if (!isAutoTitleRequest(req.body)) usageHold = holdUsage(deviceId, usageKind, { hasImage: !!capGate.hasImage, surface: capGate.surface, studioCreditHold: capGate.studioCreditHold, feature: ['documents', 'code'].includes(req.body?.feature) ? req.body.feature : null, guestFeatures: capGate.guestFeatures || [] });
+        const shortReply = shortConversationalReply(req.body);
+        if (shortReply) {
+            res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+            res.setHeader('Cache-Control', 'no-cache, no-transform');
+            sendSse({ text: shortReply });
+            sendSse({ done: true, full: shortReply, model: resolveMode(mode).safeMode });
+            return res.end();
+        }
 
         let target;
         try {

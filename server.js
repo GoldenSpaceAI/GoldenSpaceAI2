@@ -4797,6 +4797,65 @@ app.get('/api/studio/usage', async (req, res) => {
 
 const STUDIO_VIDEO_COSTS = {'480p:5':0.10,'480p:8':0.16,'720p:5':0.15,'720p:8':0.24};
 const studioVideoJobs = new Map();
+const MAX_STUDIO_VIDEO_BYTES = 32 * 1024 * 1024;
+let studioVideoTable;
+async function getStudioVideoPool() {
+    const pool = auth.getPool();
+    if (!pool) throw new Error('Video storage is unavailable.');
+    if (!studioVideoTable) {
+        studioVideoTable = pool.query(`
+            CREATE TABLE IF NOT EXISTS studio_videos (
+                id TEXT PRIMARY KEY,
+                owner_key TEXT NOT NULL,
+                content BYTEA NOT NULL
+            )
+        `).catch(error => { studioVideoTable = null; throw error; });
+    }
+    await studioVideoTable;
+    return pool;
+}
+
+async function saveStudioVideo(id, ownerKey, url) {
+    const response = await fetch(url, { signal: AbortSignal.timeout(45000) });
+    if (!response.ok || !response.body) throw new Error('Could not retrieve the generated video.');
+    const chunks = [];
+    let size = 0;
+    for await (const chunk of response.body) {
+        size += chunk.byteLength;
+        if (size > MAX_STUDIO_VIDEO_BYTES) throw new Error('The generated video exceeded the storage limit.');
+        chunks.push(chunk);
+    }
+    const content = Buffer.concat(chunks, size);
+    if (content.length < 12 || content.toString('ascii', 4, 8) !== 'ftyp') throw new Error('The provider returned an invalid MP4.');
+    const pool = await getStudioVideoPool();
+    await pool.query('INSERT INTO studio_videos (id, owner_key, content) VALUES ($1, $2, $3)', [id, ownerKey, content]);
+}
+
+app.get('/api/studio/videos/:id', async (req, res) => {
+    const account = studioAccount(req);
+    if (!account) return res.sendStatus(401);
+    try {
+        const pool = await getStudioVideoPool();
+        const args = [req.params.id, account.ownerKey];
+        const { rows } = await pool.query('SELECT octet_length(content) AS size FROM studio_videos WHERE id = $1 AND owner_key = $2', args);
+        if (!rows.length) return res.sendStatus(404);
+        const size = rows[0].size;
+        res.set({ 'Accept-Ranges': 'bytes', 'Cache-Control': 'private, no-store' });
+        const ranges = req.range(size, { combine: true });
+        if (ranges === -1) return res.set('Content-Range', 'bytes */' + size).sendStatus(416);
+        const range = ranges?.type === 'bytes' && ranges.length === 1 ? ranges[0] : null;
+        if (range) {
+            const { start, end } = range;
+            const result = await pool.query('SELECT substring(content FROM $3 FOR $4) AS content FROM studio_videos WHERE id = $1 AND owner_key = $2', [...args, start + 1, end - start + 1]);
+            return res.status(206).set('Content-Range', 'bytes ' + start + '-' + end + '/' + size).type('video/mp4').send(result.rows[0].content);
+        }
+        const result = await pool.query('SELECT content FROM studio_videos WHERE id = $1 AND owner_key = $2', args);
+        return res.type('video/mp4').send(result.rows[0].content);
+    } catch (error) {
+        console.error('Studio video playback:', error.message);
+        return res.sendStatus(503);
+    }
+});
 app.get('/api/studio/credits',(req,res)=>{const account=studioAccount(req);if(!account)return res.status(401).json({error:'Sign in required'});res.json(plansStore.getCredits(account.ownerKey));});
 app.post('/api/studio/generate-video', async (req,res)=>{
  const account=studioAccount(req); if(!account) return res.status(401).json({error:'Sign in to generate videos in Studio.',loginUrl:'/login?next=%2Fstudio'});
@@ -4804,9 +4863,10 @@ app.post('/api/studio/generate-video', async (req,res)=>{
  if(prompt.length<3||prompt.length>1200) return res.status(400).json({error:'Describe the video in 3 to 1200 characters.'});
  if(isBlockedStudioMediaPrompt(prompt)) return res.status(400).json({error:'This description is blocked by Studio’s media safety rules. Try a safe subject.'});
  const costUsd=STUDIO_VIDEO_COSTS[quality+':'+duration], apiKey=process.env.XAI_API_KEY||process.env.GROK_API_KEY; if(!apiKey) return res.status(503).json({error:'Video generation is not configured yet.'});
+ try { await getStudioVideoPool(); } catch (error) { console.error('Studio video storage:',error.message); return res.status(503).json({error:'Video storage is temporarily unavailable.'}); }
  let videoCharge=null; if(typeof plansStore.consumeCredits==='function'){const c=plansStore.consumeCredits(account.ownerKey,'mediaUsd',costUsd);if(!c.ok)return res.status(402).json({error:'Not enough Media credits for this video.',requiredCredits:Math.round(costUsd*100),remainingCredits:Math.round((c.remainingUsd||0)*100)});videoCharge=c;}
- const id='vid_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,8), job={id,ownerKey:account.ownerKey,status:'queued',prompt,quality,duration,format,costUsd,createdAt:Date.now(),videoUrl:null,error:null}; studioVideoJobs.set(id,job); res.json({ok:true,jobId:id,status:'queued',costCredits:Math.round(costUsd*100),format,quality,duration});
- (async()=>{try{job.status='generating';const r=await fetch('https://api.x.ai/v1/videos/generations',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+apiKey},body:JSON.stringify({model:'grok-imagine-video-1.5-lite',prompt,duration,resolution:quality,aspect_ratio:format,generate_audio:true})}),d=await r.json().catch(()=>({}));if(!r.ok||!d.request_id)throw new Error(d.error?.message||d.message||'xAI video request failed');const started=Date.now();while(Date.now()-started<180000){await new Promise(x=>setTimeout(x,4000));const pr=await fetch('https://api.x.ai/v1/videos/'+encodeURIComponent(d.request_id),{headers:{Authorization:'Bearer '+apiKey}}),o=await pr.json().catch(()=>({}));if(o.status==='done'&&o.video?.url){job.status='completed';job.videoUrl=o.video.url;plansStore.recordFeatureUsage(account.ownerKey,'videos');return;}if(o.status==='failed'||o.error)throw new Error(o.error?.message||'Video generation failed');}throw new Error('Video generation timed out');}catch(e){job.status='failed';job.error=e.message;if(typeof plansStore.refundCredits==='function')plansStore.refundCredits(account.ownerKey,'mediaUsd',costUsd,videoCharge);}})();
+ const id='vid_'+crypto.randomUUID(), job={id,ownerKey:account.ownerKey,status:'queued',prompt,quality,duration,format,costUsd,createdAt:Date.now(),videoUrl:null,error:null}; studioVideoJobs.set(id,job); res.json({ok:true,jobId:id,status:'queued',costCredits:Math.round(costUsd*100),format,quality,duration});
+ (async()=>{try{job.status='generating';const r=await fetch('https://api.x.ai/v1/videos/generations',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+apiKey},body:JSON.stringify({model:'grok-imagine-video-1.5-lite',prompt,duration,resolution:quality,aspect_ratio:format,generate_audio:true})}),d=await r.json().catch(()=>({}));if(!r.ok||!d.request_id)throw new Error(d.error?.message||d.message||'xAI video request failed');const started=Date.now();while(Date.now()-started<180000){await new Promise(x=>setTimeout(x,4000));const pr=await fetch('https://api.x.ai/v1/videos/'+encodeURIComponent(d.request_id),{headers:{Authorization:'Bearer '+apiKey}}),o=await pr.json().catch(()=>({}));if(o.status==='done'&&o.video?.url){await saveStudioVideo(id,account.ownerKey,o.video.url);job.videoUrl='/api/studio/videos/'+id;job.status='completed';plansStore.recordFeatureUsage(account.ownerKey,'videos');return;}if(o.status==='failed'||o.error)throw new Error(o.error?.message||'Video generation failed');}throw new Error('Video generation timed out');}catch(e){job.status='failed';job.error=e.message;if(typeof plansStore.refundCredits==='function')plansStore.refundCredits(account.ownerKey,'mediaUsd',costUsd,videoCharge);}})();
 });
 app.get('/api/studio/video-status/:id',(req,res)=>{const job=studioVideoJobs.get(String(req.params.id));if(!job)return res.status(404).json({error:'Video job not found'});const account=studioAccount(req);if(!account||account.ownerKey!==job.ownerKey)return res.status(403).json({error:'Not authorized'});res.json({ok:true,status:job.status,videoUrl:job.videoUrl,error:job.error,costCredits:Math.round(job.costUsd*100),elapsedMs:Date.now()-job.createdAt});});
 

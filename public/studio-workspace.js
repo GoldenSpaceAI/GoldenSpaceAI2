@@ -1,7 +1,7 @@
 (function(){
  'use strict';
  const $=id=>document.getElementById(id), ar=()=>document.documentElement.lang==='ar', t=(en,a)=>ar()?a:en;
- let stages=[],timer=null,started=0,tourIndex=0,previousFocus=null;
+ let stages=[],timer=null,started=0,tourIndex=0,previousFocus=null,canOpenTour=false;
  const mic='<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-4 0h8"/></svg>';
  function progress(title,detail){
   if(!$('thinking')){const el=document.createElement('article');el.id='thinking';el.className='message studio-progress';el.setAttribute('role','status');el.setAttribute('aria-live','polite');el.innerHTML='<div class="progress-avatar" aria-hidden="true">G</div><details><summary><span class="progress-orbit" aria-hidden="true"><i></i><i></i><i></i></span><span class="progress-label"><strong></strong><small>GoldenoAI Studio</small></span><time></time></summary><ol></ol></details>';$('messages').appendChild(el);started=Date.now();stages=[];clearInterval(timer);timer=setInterval(()=>{const node=$('thinking');if(node)node.querySelector('time').textContent=Math.floor((Date.now()-started)/1000)+'s';},1000);}
@@ -27,7 +27,13 @@
   $('micBtn').innerHTML=mic;
   new MutationObserver(()=>{if($('micBtn').textContent==='●')$('micBtn').innerHTML=mic;}).observe($('micBtn'),{childList:true});
   const syncCodeViews=()=>{const code=!!$('previewBody').querySelector('.code-preview');views.hidden=!code;if(code)setCodeView('game');};new MutationObserver(syncCodeViews).observe($('previewBody'),{childList:true});syncCodeViews();
-  const help=document.createElement('button');help.type='button';help.className='icon-btn';help.textContent=t('Quick tour','جولة تعريفية');help.onclick=()=>tour(0);document.querySelector('.top-actions').appendChild(help);
+  const help=document.createElement('button');help.type='button';help.className='icon-btn';help.textContent=t('Quick tour','جولة تعريفية');help.onclick=()=>tour(0);
+  fetch('/api/auth/status',{credentials:'same-origin',cache:'no-store'})
+   .then(response=>response.ok?response.json():null)
+   .then(status=>{
+    canOpenTour=Boolean(status?.user?.id||status?.user?.email);
+    if(canOpenTour)document.querySelector('.top-actions')?.appendChild(help);
+   }).catch(()=>{});
   new MutationObserver(()=>{help.textContent=t('Quick tour','جولة تعريفية');web.textContent=t('Search web','البحث في الويب');web.title=t('Use current web sources in your next answer or presentation','استخدام مصادر من الويب في الإجابة أو العرض التقديمي');handle.setAttribute('aria-label',t('Resize preview','تغيير عرض المعاينة'));dock.textContent=t('Switch side','تبديل الجانب');expand.textContent=$('app').classList.contains('preview-expanded')?t('Restore','استعادة'):t('Expand','توسيع');views.querySelector('[data-code-view=game]').textContent=t('Preview','المعاينة');views.querySelector('[data-code-view=code]').textContent=t('Code','الكود');document.querySelectorAll('.studio-sources summary').forEach(node=>node.textContent=t('Sources','المصادر'));if(document.querySelector('.studio-tour'))tour(tourIndex);}).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
   $('closePreview').addEventListener('click',()=>{$('app').classList.remove('preview-expanded');expand.setAttribute('aria-pressed','false');expand.textContent=t('Expand','توسيع');});
   document.addEventListener('keydown',e=>{if(e.key==='Escape'){endTour();$('app').classList.remove('preview-expanded');expand.setAttribute('aria-pressed','false');expand.textContent=t('Expand','توسيع');}});
@@ -36,6 +42,7 @@
  const steps=[['.compose-row','Start with your idea','اكتب فكرتك','Describe what you want to create or ask a question.','صف ما تريد إنشاءه أو اطرح سؤالك.'],['#plusBtn','Choose a creation tool','اختر أداة الإنشاء','Use + for presentations, documents, images, or code. You can also ask naturally.','استخدم زر الإضافة للعروض والمستندات والصور والبرمجة، أو اكتب طلبك مباشرة.'],['#studioWebSearch','Add web research','أضف بحثًا في الويب','Enable Search web before sending a request to use current sources. It also works with presentations.','فعّل البحث قبل إرسال طلبك لاستخدام مصادر حديثة، بما في ذلك في العروض التقديمية.'],['.preview','Preview and refine','عاين وعدّل','Open Preview on a generated file. Expand it, switch its side, or drag its edge. Code has separate Preview and Code views.','افتح معاينة الملف ثم وسّعها أو بدّل جانبها أو اسحب حافتها. للكود عرضان مستقلان: المعاينة والكود.']];
  function endTour(){document.querySelector('.studio-tour')?.remove();document.querySelectorAll('.tour-target').forEach(e=>e.classList.remove('tour-target'));previousFocus?.focus();}
  function tour(index){
+  if(!canOpenTour)return;
   endTour();if(index===0)previousFocus=document.activeElement;tourIndex=index;const step=steps[index];if(!step)return;
   const target=document.querySelector(step[0]);if(target&&target.getClientRects().length){target.classList.add('tour-target');target.scrollIntoView({block:'nearest'});}
   const overlay=document.createElement('div');overlay.className='studio-tour';overlay.innerHTML='<section role="dialog" aria-modal="true" aria-label="'+t('Studio tour','جولة الاستوديو')+'"><span>'+t('STUDIO GUIDE','دليل الاستوديو')+' · '+(index+1)+' / '+steps.length+'</span><h2></h2><p></p><div><button data-tour="close">'+t('Skip','تخطي')+'</button><button data-tour="back" '+(index===0?'disabled':'')+'>'+t('Back','السابق')+'</button><button data-tour="next">'+(index===steps.length-1?t('Done','تم'):t('Next','التالي'))+'</button></div></section>';

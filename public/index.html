@@ -4339,6 +4339,7 @@ html:not(.light) .quiz-card{color:#f4f0e7}html.light .quiz-card{color:#201b12;ba
 
         .product-tour-overlay{position:fixed;inset:0;z-index:2500;display:none;align-items:center;justify-content:center;padding:18px;background:rgba(0,0,0,.72);backdrop-filter:blur(8px)}
         .product-tour-overlay.open{display:flex}
+        #productTourReplay[hidden]{display:none}
         .product-tour-card{width:min(100%,720px);max-height:min(88vh,760px);overflow:auto;border:1px solid var(--gold-line);border-radius:24px;background:var(--black-light);color:var(--text);box-shadow:0 28px 90px rgba(0,0,0,.45);padding:clamp(20px,4vw,36px);position:relative}
         html.light .product-tour-card{background:#fff;color:#242321;border-color:rgba(184,134,11,.34)}
         .product-tour-top{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:14px}
@@ -5166,7 +5167,7 @@ html[data-reply-appearance="reader"] .message.ai :is(pre,code) { font-family:mon
                         <div id="settingsRequests"></div>
                     </div>
                     <div class="settings-actions">
-                        <button type="button" onclick="openProductTutorial(true)">Take the product tour again</button>
+                        <button type="button" id="productTourReplay" hidden onclick="openProductTutorial(true)">Take the product tour again</button>
                         <a class="primary" href="/upgrade">Upgrade / renew</a>
                         <a href="/my-plan">Full plan &amp; request status</a>
                         <a href="/contact">Contact us</a>
@@ -5597,6 +5598,10 @@ html[data-reply-appearance="reader"] .message.ai :is(pre,code) { font-family:mon
             return user.id ? ('User ' + user.id) : '—';
         }
         function renderAuthCard() {
+            const tourButton = document.getElementById('productTourReplay');
+            if (tourButton) tourButton.hidden = !productTourKey();
+            const tourOverlay = document.getElementById('productTourOverlay');
+            if (!productTourKey() && tourOverlay?.classList.contains('open')) finishProductTutorial();
             const loginBtn = document.getElementById('accountLoginBtn');
             const guestRow = document.getElementById('accountGuestRow');
             const loggedIn = document.getElementById('accountLoggedIn');
@@ -6109,8 +6114,8 @@ html[data-reply-appearance="reader"] .message.ai :is(pre,code) { font-family:mon
             const overlay = document.getElementById('productTourOverlay');
             if (!overlay) return;
             const key = productTourKey();
-            if (!force && (!key || productTourSessionSeen)) return;
-            if (!force && key) {
+            if (!key || (!force && productTourSessionSeen)) return;
+            if (!force) {
                 try { if (localStorage.getItem(key)) return; } catch (e) {}
             }
             productTourIndex = 0;

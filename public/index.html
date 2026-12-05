@@ -7035,6 +7035,20 @@ html[data-reply-appearance="reader"] .message.ai :is(pre,code) { font-family:mon
             return { visible: prefix.trimEnd(), label: labels[kind] || 'study tool' };
         }
 
+        function studyExamRequested(messages) {
+            const index = messages.findLastIndex(message => message?.role === 'user');
+            if (index < 0) return false;
+            const prompt = String(messages[index].content || '').trim();
+            const request = /(?:^|[.!]\s+|\b(?:and|then)\s+)(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+|(?:i\s+(?:want|need|would\s+like)\s+(?:you\s+)?to\s+))?(?:(?:create|make|generate|regenerate|give|build|set\s+up|start|prepare)\s+(?:(?:me|us)\s+)?|(?:take|try|do)\s+|let['’]s\s+(?:take|try|do)\s+)(?:(?:a|an|the|another|one\s+more|my)\s+)?(?:(?!(?:for|about|of|my|your|on|with|without)\b)[\w-]+\s+){0,5}(?:exams?|(?:practice|timed|mock|interactive)\s+tests?)\b/i;
+            if (request.test(prompt) || /^(?:(?:please|i (?:want|need|would like))\s+)?(?:an?|another|one more)\s+(?:(?:\w+-?\w*|[0-9]+)\s+){0,5}(?:exams?|(?:practice|timed|mock|interactive)\s+tests?)\b/i.test(prompt)) return true;
+            if (!/^(?:yes(?:,?\s+please)?|sure|okay|ok|go ahead|let['’]s do it|do it|sounds good)[.!]*$/i.test(prompt)) return false;
+
+            const offer = messages[index - 1];
+            if (!['ai', 'assistant'].includes(offer?.role) || offer.studyArtifact?.type === 'exam' || offer.isError) return false;
+            const lastSentence = String(offer.content || '').trim().match(/[^.!?]+\?$/)?.[0].trim() || '';
+            return /^(?:would you like|do you want|want|should i|shall i|ready to)\b(?![^?]*\b(?:review|explain|discuss|see|look at)\b)[^?]*\b(?:an?|another|the)\s+(?:[\w-]+\s+){0,4}(?:exam|(?:practice|timed|mock|interactive)\s+test)\b[^?]*\?$/i.test(lastSentence);
+        }
+
         function artifactRequestLabel(text, studyMode, wantsPreview) {
             const prompt = String(text || '');
             const command = chatCommand(prompt);
@@ -7043,7 +7057,6 @@ html[data-reply-appearance="reader"] .message.ai :is(pre,code) { font-family:mon
             if (command === 'interactive') return 'interactive visual';
             if (studyMode && /\bsticky notes?\b/i.test(prompt)) return 'sticky notes';
             if (studyMode && /\bflashcards?\b/i.test(prompt)) return 'flashcards';
-            if (studyMode && /\b(?:practice|interactive|timed) exam\b/i.test(prompt)) return 'exam';
             if (/\b(?:number line|coordinate plane|plot points|interactive graph|interactive chart)\b/i.test(prompt)) return 'graph';
             if (wantsPreview || /\b(?:simulator|simulation)\b/i.test(prompt)) return 'simulation';
             return '';
@@ -7088,7 +7101,7 @@ html[data-reply-appearance="reader"] .message.ai :is(pre,code) { font-family:mon
                 };
             }).filter(function(q) { return q.prompt; });
         }
-        async function materializeStudyArtifact(text, command) {
+        async function materializeStudyArtifact(text, command, examRequested) {
             const parsed = studyArtifactPayload(text);
             if (!parsed || !currentChatId || !chats[currentChatId] || (chats[currentChatId].mode !== 'study' && parsed.data.type !== ({stickynotes:'notes',flashcards:'flashcards'})[command])) return null;
             const data = parsed.data;
@@ -7099,6 +7112,7 @@ html[data-reply-appearance="reader"] .message.ai :is(pre,code) { font-family:mon
                 exam: 'Your timed interactive exam is ready.'
             }[data.type] || 'Your study tool is ready.');
             if (data.type === 'exam') {
+                if (!examRequested) return null;
                 const questions = normalizeStudyExamQuestions(data);
                 if (!questions.length) throw new Error('The exam contained no valid questions. Ask me to generate it again.');
                 const res = await apiFetch('/api/study/exams', {
@@ -7921,7 +7935,9 @@ html[data-reply-appearance="reader"] .message.ai :is(pre,code) { font-family:mon
                         (c.mode === 'study' || (!isQuizGenerationRequest(latestUser.content) && !requestedDocumentFormats(latestUser.content)))) {
                         return '\n\nBuild the requested browser preview. Return only one complete self-contained HTML document, starting with <!doctype html>, with embedded CSS and JavaScript. Use local code only, with no remote dependencies or network requests.';
                     }
-                    if (c.mode === 'study') return '';
+                    if (c.mode === 'study') return studyExamRequested(messages)
+                        ? '\n\nThe latest turn requests or accepts an interactive exam. Create it using the study exam format.'
+                        : '\n\nDo not create, repeat, or attach an exam in this reply. Respond to the latest message. Earlier exam requests and exam results are context only. If a timed exam would be useful, offer one and wait for confirmation.';
                     const quizIntent = isQuizGenerationRequest(latestUser.content);
                     const formats = requestedDocumentFormats(latestUser.content);
                     if (quizIntent) return '';
@@ -8178,7 +8194,8 @@ html[data-reply-appearance="reader"] .message.ai :is(pre,code) { font-family:mon
             const documentFormats = !studyTurn && lastUserForQuiz ? requestedDocumentFormats(lastUserForQuiz.content) : null;
             const isDocumentReply = !isQuizReply && !!documentFormats;
             const wantsPreview = !liveModeActive && !isDocumentReply && !isQuizReply && wantsRunnableChatPreview(lastUserForQuiz?.content);
-            const requestedArtifact = artifactRequestLabel(lastUserForQuiz?.content, studyTurn, wantsPreview);
+            const examRequested = studyTurn && studyExamRequested(chats[currentChatId].messages);
+            const requestedArtifact = examRequested ? 'exam' : artifactRequestLabel(lastUserForQuiz?.content, studyTurn, wantsPreview);
             closeCommandMenu();
             const thinkingId = showThinkingIndicator(requestedArtifact ? 'Generating your ' + requestedArtifact : initialThinkingStatus());
             streamAbort = new AbortController();
@@ -8301,7 +8318,7 @@ html[data-reply-appearance="reader"] .message.ai :is(pre,code) { font-family:mon
 
             function paintStream() {
                 const artifact = splitArtifactResponse(streamedText);
-                const label = requestedArtifact || artifact.label;
+                const label = requestedArtifact || (studyTurn && !examRequested && artifact.label === 'exam' ? '' : artifact.label);
                 if (isQuizReply || isDocumentReply || wantsPreview || label) {
                     const progress = label ? 'Generating your ' + label + '…' : 'Generating…';
                     setThinkingStatus(thinkingId, progress);
@@ -8491,13 +8508,15 @@ html[data-reply-appearance="reader"] .message.ai :is(pre,code) { font-family:mon
                 if ((studyTurn || ['stickynotes','flashcards'].includes(command)) && String(finalText).trim()) {
                     try {
                         const pending = studyArtifactPayload(finalText);
-                        if (pending && contentEl) {
+                        if (pending?.data.type === 'exam' && !examRequested) {
+                            finalText = 'What would you like to work on next?';
+                        } else if (pending && contentEl) {
                             const status = document.createElement('p');
                             status.setAttribute('role', 'status');
                             status.textContent = pending.data.type === 'exam' ? 'Preparing your exam…' : 'Preparing your study tool…';
                             contentEl.after(status);
                         }
-                        parsedStudy = await materializeStudyArtifact(finalText, command);
+                        parsedStudy = await materializeStudyArtifact(finalText, command, examRequested);
                         if (parsedStudy) finalText = parsedStudy.text;
                     }
                     catch (studyError) { finalText = studyError.message || 'Could not create the study tool.'; }

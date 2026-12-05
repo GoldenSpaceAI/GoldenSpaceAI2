@@ -656,7 +656,7 @@ function createPlansStore(dataDir, options = {}) {
     let pgSchemaReady = false;
     let pgSchemaPromise = null;
     let pgPersistTimer = null;
-    let pgPersistPromise = null;
+    let pgWriteQueue = Promise.resolve();
     let persistenceSource = 'uninitialized';
     let pgEnabled = false;
 
@@ -693,6 +693,7 @@ function createPlansStore(dataDir, options = {}) {
         const settings = store.settings || {};
         return Object.keys(store.subscriptions || {}).length > 0 ||
             Object.keys(store.usage || {}).length > 0 ||
+            Object.keys(store.credits || {}).length > 0 ||
             Object.keys(store.siteVisitors || {}).length > 0 ||
             store.guestMessagesSent > 0 ||
             Object.keys(store.phoneIndex || {}).length > 0 ||
@@ -784,21 +785,30 @@ function createPlansStore(dataDir, options = {}) {
         }
     }
 
+    function enqueuePgWrite(task) {
+        const result = pgWriteQueue.then(task);
+        pgWriteQueue = result.catch(() => {});
+        return result;
+    }
+
+    function writePgSnapshot(client) {
+        return client.query(
+            `INSERT INTO plans_store (id, payload, updated_at)
+             VALUES ('main', $1::jsonb, NOW())
+             ON CONFLICT (id) DO UPDATE SET
+               payload = EXCLUDED.payload,
+               updated_at = NOW()`,
+            [JSON.stringify(cache || emptyStore())]
+        );
+    }
+
     async function saveToPostgres() {
         const p = getPool();
         if (!p) return false;
         const ok = await ensurePgSchema();
         if (!ok) return false;
         try {
-            const payload = JSON.stringify(cache || emptyStore());
-            await p.query(
-                `INSERT INTO plans_store (id, payload, updated_at)
-                 VALUES ('main', $1::jsonb, NOW())
-                 ON CONFLICT (id) DO UPDATE SET
-                   payload = EXCLUDED.payload,
-                   updated_at = NOW()`,
-                [payload]
-            );
+            await enqueuePgWrite(() => writePgSnapshot(p));
             pgEnabled = true;
             return true;
         } catch (e) {
@@ -811,11 +821,7 @@ function createPlansStore(dataDir, options = {}) {
         if (pgPersistTimer) return;
         pgPersistTimer = setTimeout(() => {
             pgPersistTimer = null;
-            pgPersistPromise = saveToPostgres().catch((e) => {
-                console.error('plans_store persist:', e.message);
-            }).finally(() => {
-                pgPersistPromise = null;
-            });
+            saveToPostgres().catch(e => console.error('plans_store persist:', e.message));
         }, 25);
         if (typeof pgPersistTimer.unref === 'function') pgPersistTimer.unref();
     }
@@ -830,9 +836,6 @@ function createPlansStore(dataDir, options = {}) {
             pgPersistTimer = null;
         }
         writeFileSync();
-        if (pgPersistPromise) {
-            try { await pgPersistPromise; } catch (_) {}
-        }
         await saveToPostgres();
     }
 
@@ -2533,13 +2536,20 @@ function createPlansStore(dataDir, options = {}) {
         for(const lot of lots){
             if(remainder<=0)break;
             const face = Math.round(lot.amountUsd * 100);
-            const rated = Number.isInteger(lot.service) && lot.funded > 0 && lot.face > 0;
-            const use = Math.min(rated ? lot.service : face, remainder);
-            if(use <= 0)continue;
-            const updatedFace = rated ? Math.round((lot.service - use) * lot.face / lot.funded) : face - use;
+            const rated = Number.isInteger(lot.service) && lot.service > 0 && lot.funded > 0 && lot.face > 0;
+            const flat = options.exactCredits === true;
+            const units = Math.min(flat || !rated ? face : lot.service, remainder);
+            if(units <= 0)continue;
+            const use = flat && rated
+                ? units === face ? lot.service : Math.min(lot.service - 1, Math.ceil(units * lot.funded / lot.face))
+                : units;
+            const ratedDebit = rated ? Math.round(lot.service * lot.face / lot.funded) -
+                Math.round((lot.service - use) * lot.face / lot.funded) : use;
+            const updatedFace = flat ? face - units :
+                rated && use === lot.service ? 0 : Math.max(0, face - ratedDebit);
             const debit = face - updatedFace;
             lotDebits.push({lot, debit, use, rated});
-            remainder -= use;
+            remainder -= units;
             grossDebited += debit;
         }
         const fromTopup=Math.min(topup,remainder);
@@ -2560,8 +2570,38 @@ function createPlansStore(dataDir, options = {}) {
         });
         if(freeKey)c[freeKey]=free-fromFree;
         c[key]=roundUsd((topup-fromTopup)/100);
-        read().credits[ownerKey]=c;save();flushSync();
+        read().credits[ownerKey]=c;
+        if (!options.deferPersistence) { save(); flushSync(); }
         return {ok:true,chargedUsd:grossDebited/100,requiredCredits:grossDebited,remainingUsd:(balance-grossDebited)/100,fromMonthly,fromTopup,fromCustomLots,fromFree,freeWeek:c.freeCreditWeek};
+    }
+
+    // The wallet and publication become durable in the same Postgres commit.
+    async function commitStudioPublication(client, ownerKey, credits, isCommitted) {
+        const receipt = consumeCredits(ownerKey, 'studioUsd', credits / 100, {
+            exactCredits: true, deferPersistence: true
+        });
+        if (!receipt.ok) {
+            throw Object.assign(new Error('Publishing requires 30 Studio AI credits.'), {
+                status: 402, code: 'insufficient_credits'
+            });
+        }
+        try {
+            await writePgSnapshot(client);
+        } catch (error) {
+            refundCredits(ownerKey, 'studioUsd', receipt.chargedUsd, receipt);
+            throw error;
+        }
+        try {
+            await client.query('COMMIT');
+        } catch (error) {
+            // A lost connection can hide a successful commit. Check the publication
+            // before refunding so a retry cannot reopen a link without its charge.
+            if (!(await isCommitted())) {
+                refundCredits(ownerKey, 'studioUsd', receipt.chargedUsd, receipt);
+                throw error;
+            }
+        }
+        writeFileSync();
     }
 
     function getServiceCredits(ownerKey,bucket) {
@@ -2590,7 +2630,6 @@ function createPlansStore(dataDir, options = {}) {
                 lot.amountUsd=roundUsd((Number(lot.amountUsd)||0)+(Number(part.amountUsd)||0));
                 if(Number.isInteger(part.service)){
                     Object.assign(lot,{face:part.face,funded:part.funded,service:(lot.service||0)+part.service});
-                    lot.amountUsd=Math.round(lot.service*lot.face/lot.funded)/100;
                 }
             });
         }
@@ -3594,6 +3633,8 @@ function createPlansStore(dataDir, options = {}) {
         getCredits,
         accountRestriction, updateAccountRestriction, flagExcessivePayments, listAccountRestrictions,
         consumeCredits,
+        commitStudioPublication,
+        withStudioPublicationWrite: enqueuePgWrite,
         getServiceCredits,
         refundCredits,
         recordMessageFeedback,

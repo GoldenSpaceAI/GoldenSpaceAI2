@@ -26,7 +26,7 @@ function escapeEmailHtml(value) {
 
 function safeEmailHref(value) {
     const url = String(value || '');
-    if (/^https:\/\/www\.goldenspaceai\.space(?:\/|$)/i.test(url)) return escapeEmailHtml(url);
+    if (/^https:\/\/www\.(?:goldenoai\.com|goldenspaceai\.space)(?:\/|$)/i.test(url)) return escapeEmailHtml(url);
     return '#';
 }
 

@@ -114,13 +114,24 @@ function gameForm() {
     const price = account.publishCredits;
     const heading = live ? t('Update your game', 'حدّث لعبتك') :
         current ? t('Republish your game', 'أعد نشر لعبتك') : t('Publish your game', 'انشر لعبتك');
-    const info = live ? t('Updates are free and reviewed for safety. Your link and expiry stay the same.',
-        'التحديثات مجانية وتخضع لمراجعة الأمان. يبقى الرابط وتاريخ انتهائه كما هما.') :
-        t('After AI safety approval, publishing uses ' + price + ' Studio AI credits and creates a public link for 30 days.',
-            'بعد موافقة مراجعة الأمان، يستخدم النشر ' + price + ' رصيدًا من أرصدة الاستوديو وينشئ رابطًا عامًا لمدة ٣٠ يومًا.');
+    const gallery = '<a href="/games" target="_blank" rel="noopener">' +
+        t('GoldenoAI Games', 'ألعاب GoldenoAI') + '</a>';
+    const visibility = gallery + ' ' + t(
+        'is a public gallery. Anyone can play your game and see its name, description, and creator name. Your Studio chat stays private.',
+        'معرض عام. يمكن للجميع لعب لعبتك ورؤية اسمها ووصفها واسم منشئها. تبقى محادثتك في الاستوديو خاصة.');
+    const safety = t(
+        'AI reviews your game and listing before they go live. Harmful content and games that request personal information are blocked. If the review rejects your game, nothing goes live and you aren’t charged.',
+        'يراجع الذكاء الاصطناعي لعبتك وبياناتها قبل النشر. تُحظر الألعاب التي تتضمن محتوى ضارًا أو تطلب معلومات شخصية. إذا رُفضت اللعبة، فلن تُنشر ولن يُخصم أي رصيد.');
+    const terms = live ? t(
+        'Updates are free. Your current link and expiration date stay the same.',
+        'التحديثات مجانية. يبقى رابطك الحالي وتاريخ انتهائه كما هما.') : t(
+        'After approval, publishing costs ' + price + ' Studio AI credits and creates a shareable link for 30 days. Your game stays saved in Studio after the link expires.',
+        'بعد الموافقة، يكلف النشر ' + price + ' رصيدًا من أرصدة الاستوديو وينشئ رابطًا قابلًا للمشاركة لمدة ٣٠ يومًا. تبقى لعبتك محفوظة في الاستوديو بعد انتهاء الرابط.');
+    const info = '<section aria-label="' + t('What happens when you publish', 'ماذا يحدث عند النشر') +
+        '"><p>' + visibility + '</p><p>' + safety + '</p><p>' + terms + '</p></section>';
     const action = live ? t('Update for free', 'حدّث مجانًا') :
         t('Review & publish · ' + price + ' credits', 'راجع وانشر · ' + price + ' رصيدًا');
-    display(heading, '<p>' + info + '</p><form data-game-form>' +
+    display(heading, info + '<form data-game-form>' +
         '<label class="publication-label">' + t('Game name', 'اسم اللعبة') +
         '<input name="title" maxlength="110" required value="' + esc(titleFor()) + '"></label>' +
         '<label class="publication-label">' + t('Description', 'الوصف') +

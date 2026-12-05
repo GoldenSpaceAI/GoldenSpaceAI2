@@ -839,23 +839,23 @@ async function requestRunnableHtml(prompt,feature){
 }
 function extractRunnableHtml(text){
  const reply=String(text||'').trim();
- const fenced=reply.match(/(?:^|\n)[ \t]*(?:\x60{3}|~{3})(?:html)?[ \t]*\r?\n([\s\S]*?)\n[ \t]*(?:\x60{3}|~{3})(?=\s|$)/i);
- const raw=(fenced?.[1]||reply).trim();
- const start=raw.search(/<!doctype\s+html\s*>|<html(?:\s|>)/i);
- if(start<0)return '';
- const document=raw.slice(start);
- const end=document.match(/<\/html\s*>/gi)?.at(-1);
- const bodyEnd=document.match(/<\/body\s*>/gi)?.at(-1);
- if(!end&&!bodyEnd)return '';
- const boundary=end||bodyEnd;
- const page=document.slice(0,document.lastIndexOf(boundary)+boundary.length).trim();
- if(!/<(?:body|main|div|canvas|section|article|h[1-6]|p|form|button|script)(?:\s|>)/i.test(page))return '';
- for(const tag of ['script','style']){
-  const opens=page.match(new RegExp('<'+tag+'(?:\\s|>)','gi'))?.length||0;
-  const closes=page.match(new RegExp('</'+tag+'\\s*>','gi'))?.length||0;
-  if(opens>closes)return '';
+ const fenced=Array.from(reply.matchAll(/(?:^|\n)[ \t]*(\x60{3}|~{3})(html)?[ \t]*\r?\n([\s\S]*?)\n[ \t]*\1(?=\s|$)/gi));
+ const candidates=[...fenced.filter(match=>match[2]).map(match=>match[3]),...fenced.filter(match=>!match[2]).map(match=>match[3]),reply];
+ for(const raw of candidates){
+  const start=raw.search(/<!doctype\s+html\s*>|<html(?:\s|>)/i);
+  if(start<0)continue;
+  const document=raw.slice(start).trim();
+  const end=document.match(/<\/html\s*>/gi)?.at(-1);
+  const bodyEnd=document.match(/<\/body\s*>/gi)?.at(-1);
+  const boundary=end||bodyEnd;
+  if(!boundary)continue;
+  const page=document.slice(0,document.lastIndexOf(boundary)+boundary.length).trim();
+  const parsed=new DOMParser().parseFromString(page,'text/html');
+  if(!parsed.body.children.length&&!parsed.body.textContent.trim()&&!parsed.querySelector('script'))continue;
+  if([...parsed.querySelectorAll('script,style')].some(node=>/<\/(?:body|html)\s*>\s*$/i.test(node.textContent)))continue;
+  return end?page:page+'\n</html>';
  }
- return end?page:page+'\n</html>';
+ return '';
 }
 function parseJSON(text){let raw=String(text||'').replace(/^\s*\x60{3}(?:json)?/i,'').replace(/\x60{3}\s*$/,'').trim(),a=raw.indexOf('{'),b=raw.lastIndexOf('}');if(a<0||b<=a)throw new Error('I could not structure the preview. Ask me to try again.');return JSON.parse(raw.slice(a,b+1))}
 function parseStudioDocument(reply,requireScenes=false){
@@ -1070,6 +1070,13 @@ async function loadStudioAccount(){
 }
 $('viewChat').onclick=closePreview;$('viewCanvas').onclick=openPreview;
 function openPreview(){$('viewCanvas').setAttribute('aria-pressed','true');$('viewChat').setAttribute('aria-pressed','false');$('app').classList.add('preview-open');$('previewToggle').style.display='inline-block'}
+window.addEventListener('message',event=>{
+ if(event.data!=='studio-preview-runtime-error'||event.origin!=='null')return;
+ const body=$('previewBody'),frame=body?.querySelector('.code-preview iframe');
+ if(!frame||event.source!==frame.contentWindow)return;
+ const notice=body.querySelector('.code-preview-error');
+ if(notice)notice.hidden=false;
+});
 function closePreview(){$('viewCanvas').setAttribute('aria-pressed','false');$('viewChat').setAttribute('aria-pressed','true');$('app').classList.remove('preview-open','preview-expanded')}
 function renderArtifact(a){
  currentArtifact=a;openPreview();$('editBtn').style.display='none';$('downloadBtn').style.display='inline-block';$('themeSelect').style.display='none';$('remixDesign').style.display='none';$('designCount').style.display='none';
@@ -1086,7 +1093,21 @@ function renderArtifact(a){
   $('videoRegenerate').onclick=()=>{if(!busy)createVideo(a.topic,a.details)};
  }
  else if(a.kind==='search'){$('previewName').textContent='Image search';$('previewMeta').textContent='Choose a photo to use or edit';$('previewBody').innerHTML='<div class="media-grid">'+a.data.map((x,i)=>{const src=x.preview||x.src?.medium||x.src?.large||x.image||x.url||'';const href=x.download||x.image||x.src?.original||x.pexelsUrl||x.url||src;return '<article class="media-card"><img src="'+esc(src)+'" alt="'+esc(x.alt||a.topic||'Image')+'"><div class="media-actions"><button data-use-image="'+i+'">Use this image</button><a href="'+esc(href)+'" target="_blank" rel="noopener">Open original</a></div></article>'}).join('')+'</div>';$('previewBody').querySelectorAll('[data-use-image]').forEach(btn=>btn.onclick=()=>useSearchImage(Number(btn.dataset.useImage)))}
- else if(a.kind==='code'){$('previewName').textContent=a.title||'Code preview';$('previewMeta').textContent='Runnable HTML · sandboxed';$('previewBody').innerHTML='<div class="code-preview" data-view="game"><pre>'+esc(a.data)+'</pre><iframe sandbox="allow-scripts" title="Code preview"></iframe></div>';$('previewBody').querySelector('iframe').srcdoc=a.data}
+ else if(a.kind==='code'){
+  const body=$('previewBody');
+  $('previewName').textContent=a.title||'Code preview';
+  $('previewMeta').textContent='Runnable HTML · sandboxed';
+  body.innerHTML='<div class="code-preview" data-view="game"><pre>'+esc(a.data)+'</pre><iframe sandbox="allow-scripts" title="Code preview"></iframe></div><div class="code-preview-error" role="status" hidden><span>The project hit an error while running. </span><button class="icon-btn" type="button">Reload preview</button></div>';
+  const frame=body.querySelector('iframe'), error=body.querySelector('.code-preview-error');
+  const report="<script>addEventListener('error',e=>{if(e instanceof ErrorEvent)parent.postMessage('studio-preview-runtime-error','*')});addEventListener('unhandledrejection',()=>parent.postMessage('studio-preview-runtime-error','*'));<\/script>";
+  const page=String(a.data||'');
+  function reload(){
+   error.hidden=true;
+   frame.srcdoc=/^\s*<!doctype[^>]*>/i.test(page)?page.replace(/^\s*<!doctype[^>]*>/i,match=>match+report):'<!doctype html>'+report+page;
+  }
+  error.querySelector('button').onclick=reload;
+  reload();
+ }
  $('downloadBtn').textContent=a.kind==='document'&&a.format==='pdf'?'Print / Save PDF':'Download';window.StudioPublishing?.refresh(a);save()
 }
 async function downloadArtifact(trigger){
@@ -1196,7 +1217,7 @@ async function handleMessageAction(action,index,button){
   messages.splice(index,1);renderMessages();startStudioResponse();thinking(true);
   try{
    const tool=previous.mode||creationToolFor(previous.text);
-   if(tool==='document'||tool==='presentation'){pending=null;await beginTask(tool,previous.text);return}
+   if(tool==='document'||tool==='presentation'||tool==='code'){pending=null;await beginTask(tool,previous.text);return}
    const reply=await apiChat('Answer the user\'s most recent request again with a better, clearer, more organized response. Do not repeat greetings. Do not show escaped Markdown.');add('assistant',reply)}
   catch(e){
    if(studioResponseStopped()){messages.splice(index,0,msg);pending=null;reportStudioStop()}

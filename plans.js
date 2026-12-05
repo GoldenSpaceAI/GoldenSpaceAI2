@@ -2732,9 +2732,10 @@ function createPlansStore(dataDir, options = {}) {
             if (String(payment.userId) !== String(userId)) continue;
             if (Date.parse(payment.createdAt) >= cutoff) requested++;
             if (payment.status === 'approved' && Date.parse(payment.decidedAt) >= cutoff) completed++;
-            if (requested > 5 || completed > 5) return updateAccountRestriction(userId, email, 'flag');
         }
-        return null;
+        if (requested <= 5 && completed <= 5) return null;
+        const entry = updateAccountRestriction(userId, email, 'flag');
+        return entry && { ...entry, paymentActivity: { requested, completed, day: dayStart.slice(0, 10) } };
     }
 
     function listAccountRestrictions() {

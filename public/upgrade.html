@@ -1078,7 +1078,10 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
     showStudioCreditsWizard(2);
     return true;
   }
-  document.getElementById('studioCreditsBackPlans').onclick = () => { selected = null; showStudioCreditsWizard(0); renderPlans(); };
+  document.getElementById('studioCreditsBackPlans').onclick = () => {
+    showStudioCreditsWizard(0);
+    document.getElementById('plans').querySelector('[data-id="credits"]').click();
+  };
   document.getElementById('studioCreditsReview').onclick = reviewStudioCredits;
   document.getElementById('studioCreditsEdit').onclick = () => showStudioCreditsWizard(1);
   document.getElementById('studioCreditsPay').onclick = async () => {
@@ -1102,31 +1105,18 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
         '<div class="billing">' + (billingPeriod === 'yearly' ? 'per year · 12 months of access · monthly allowances renew' : 'per 30 days') + ' · no auto-renew</div>' +
         '<div class="mode-row">' + modes + '</div><ul>' + lis + '</ul></button>';
     }).join('') + '<button type="button" class="plan-card" id="customPlanCard" data-id="custom"><div class="head"><h3>Custom</h3><span class="select-mark">Selected</span></div><div class="price"><span class="amt">From $2</span><span class="per">USD</span></div><div class="billing">One-time · $2–$200 · no auto-renew</div><div class="mode-row"><span class="mode-pill">Choose AI models</span><span class="mode-pill">Chat usage</span><span class="mode-pill">Studio + Media</span></div><ul><li>Shape a plan around what you use</li><li>Review the full total before checkout</li></ul></button>' +
-      '<button type="button" class="plan-card" data-id="credits"><div class="head"><h3>Add Studio credits</h3></div><div class="price"><span class="amt">From $2</span><span class="per">USD</span></div><div class="billing">One-time credit purchase</div><div class="mode-row"><span class="mode-pill">Studio AI</span><span class="mode-pill">Media</span></div><ul><li>Choose how many credits to add</li><li>30 days, 1 year, or no expiry</li></ul></button>';
+      '<button type="button" class="plan-card" data-id="credits"><div class="head"><h3>Add Studio credits</h3><span class="select-mark">Selected</span></div><div class="price"><span class="amt">From $2</span><span class="per">USD</span></div><div class="billing">One-time credit purchase</div><div class="mode-row"><span class="mode-pill">Studio AI</span><span class="mode-pill">Media</span></div><ul><li>Choose how many credits to add</li><li>30 days, 1 year, or no expiry</li></ul></button>';
     root.querySelectorAll('.plan-card').forEach(btn => {
       btn.addEventListener('click', () => {
-        if (btn.dataset.id === 'credits') {
-          selected = null;
-          showStudioCreditsWizard(1);
-          document.getElementById('studioCreditsBuilder').scrollIntoView({block:'start'});
-          return;
+        const id = btn.dataset.id;
+        if (id === 'credits') {
+          selected = { id:'credits', label:'Studio credits' };
+        } else if (id === 'custom') {
+          const choice = customChoice();
+          selected = { id:'custom', label:'Custom plan', price:choice.total, annualPrice:choice.total, customPlan:choice };
+        } else {
+          selected = PLANS.find(p => p.id === id);
         }
-        const isCustom = btn.dataset.id === 'custom';
-        if (isCustom) {
-          selected = { id:'custom', label:'Custom plan', price:customChoice().total, annualPrice:customChoice().total, customPlan:customChoice() };
-          root.querySelectorAll('.plan-card').forEach(b => b.classList.toggle('selected', b === btn));
-          showCustomWizard(false);
-          document.getElementById('customBuilder').hidden = true;
-          document.getElementById('planComparison').hidden = false;
-          const cta = document.getElementById('toStep2');
-          cta.hidden = false;
-          cta.disabled = false;
-          cta.textContent = 'Continue with Custom plan';
-          document.getElementById('stackNote').hidden = false;
-          updateStackPreview();
-          return;
-        }
-        selected = PLANS.find(p => p.id === btn.dataset.id);
         root.querySelectorAll('.plan-card').forEach(b => b.classList.toggle('selected', b === btn));
         showCustomWizard(false);
         document.getElementById('customBuilder').hidden = true;
@@ -1135,7 +1125,7 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
         cta.hidden = false;
         cta.disabled = false;
         cta.textContent = 'Continue with ' + selected.label;
-        document.getElementById('stackNote').hidden = false;
+        document.getElementById('stackNote').hidden = id === 'credits';
         updateStackPreview();
       });
     });
@@ -1147,6 +1137,11 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
 
   document.getElementById('toStep2').addEventListener('click', async () => {
     if (!selected) return;
+    if (selected.id === 'credits') {
+      showStudioCreditsWizard(1);
+      document.getElementById('studioCreditsBuilder').scrollIntoView({block:'start'});
+      return;
+    }
     if (selected.id === 'custom') {
       showCustomWizard(true);
       showCustomWizardStep(1);

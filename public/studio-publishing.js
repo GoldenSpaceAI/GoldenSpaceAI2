@@ -1,97 +1,321 @@
-(function(){
+(function () {
 'use strict';
-const ar=()=>document.documentElement.lang==='ar',t=(en,a)=>ar()?a:en,esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let dialog=null,artifact=null,draftHtml='',current=null,library=[],busy=false,mode='game',returnFocus=null;
-const errors={
- login_required:['Sign in to publish your game.','سجّل الدخول لنشر لعبتك.'],
- invalid_html:['Open a complete game or HTML project first.','افتح لعبة أو مشروع ويب كاملًا أولًا.'],
- too_large:['This game exceeds the 1 MB publishing limit.','حجم اللعبة يتجاوز حد النشر البالغ ١ ميغابايت.'],
- publication_limit:['Unpublish a game before adding another. You can publish 20 games.','ألغِ نشر لعبة قبل إضافة أخرى. يمكنك نشر ٢٠ لعبة.'],
- saved_limit:['Your library is full. Update an existing game link.','مكتبتك ممتلئة. حدّث أحد روابط ألعابك الحالية.'],
- rate_limit:['Please wait a minute before trying again.','انتظر دقيقة قبل المحاولة مجددًا.'],
- not_found:['This publication is unavailable or belongs to another account.','هذا المنشور غير متاح أو يخص حسابًا آخر.'],
- invalid_origin:['Please open Studio and try again.','افتح الاستوديو وحاول مجددًا.']
+
+const ar = () => document.documentElement.lang === 'ar';
+const t = (en, arabic) => ar() ? arabic : en;
+const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+}[char]));
+const api = '/api/studio/publications';
+let dialog, artifact, current, account, returnFocus;
+let busy = false;
+
+const errors = {
+    invalid_html: ['Open a complete game to publish it.', 'افتح لعبة كاملة لنشرها.'],
+    invalid_details: ['Enter a valid game name and description.', 'أدخل اسمًا ووصفًا صالحين للعبة.'],
+    too_large: ['This game exceeds the 1 MB publishing limit.', 'حجم اللعبة يتجاوز حد النشر البالغ ١ ميغابايت.'],
+    publication_limit: ['You can have 10 public games. Unpublish one or wait for a link to expire.', 'يمكنك نشر ١٠ ألعاب. ألغِ نشر إحدى الألعاب أو انتظر انتهاء صلاحية رابط.'],
+    insufficient_credits: ['You need 30 Studio AI credits to publish. Add credits and try again.', 'تحتاج إلى ٣٠ رصيدًا من أرصدة الاستوديو للنشر. أضف رصيدًا وحاول مجددًا.'],
+    review_pending: ['A game safety review is already running.', 'مراجعة أمان اللعبة جارية بالفعل.'],
+    review_unavailable: ['The safety review is temporarily unavailable. Try again shortly.', 'مراجعة الأمان غير متاحة مؤقتًا. حاول مجددًا بعد قليل.'],
+    republish_required: ['This game is saved privately. Reopen it from Your games to republish.', 'اللعبة محفوظة بشكل خاص. افتحها من قائمة ألعابك لإعادة نشرها.'],
+    game_changed: ['The game changed during review. Reopen publishing and try again.', 'تغيرت اللعبة أثناء المراجعة. أعد فتح نافذة النشر وحاول مجددًا.'],
+    rate_limit: ['Please wait a minute before trying again.', 'انتظر دقيقة قبل المحاولة مجددًا.']
 };
-function message(error){const pair=errors[error.code];return pair?t(...pair):t('Could not complete that action. Please try again.','تعذّر إكمال العملية. حاول مجددًا.');}
-async function request(path,options={}){
- const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),20000);
- try{const res=await fetch(path,{...options,headers:{'Content-Type':'application/json',...(options.headers||{})},credentials:'same-origin',signal:controller.signal});const data=await res.json().catch(()=>({}));if(!res.ok)throw Object.assign(new Error(data.error||'Request failed'),{code:data.code});return data;}finally{clearTimeout(timer);}
+
+function message(error) {
+    if (error.code === 'unsafe_game' && !ar()) return error.message;
+    if (error.code === 'unsafe_game') {
+        return 'لم تجتز اللعبة مراجعة الأمان. احذف الروابط الخارجية وطلبات المعلومات الشخصية وأي محتوى ضار.';
+    }
+    return t(...(errors[error.code] || ['Could not complete that action. Please try again.', 'تعذّر إكمال العملية. حاول مجددًا.']));
 }
-function url(pub){return new URL(pub.path||'/play/'+pub.id,location.origin).href;}
-function save(pub){
- if(artifact){artifact.publication=pub;window.studioPublicationContext?.save(artifact);}
- refresh(window.studioPublicationContext?.get());current=pub;
+
+async function request(path, method = 'GET', body) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 65000);
+    try {
+        const res = await fetch(path, {
+            method, headers: { 'Content-Type': 'application/json' },
+            body: body === undefined ? undefined : JSON.stringify(body),
+            credentials: 'same-origin', signal: controller.signal
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw Object.assign(new Error(data.error || 'Request failed'), { code: data.code });
+        return data;
+    } finally {
+        clearTimeout(timer);
+    }
 }
-function close(){if(busy)return;dialog?.close();returnFocus?.focus();}
-function shell(){
- if(dialog)return;
- dialog=document.createElement('dialog');dialog.className='publication-dialog';dialog.id='publicationDialog';dialog.setAttribute('aria-labelledby','publicationTitle');document.body.appendChild(dialog);
- dialog.addEventListener('cancel',event=>{if(busy)event.preventDefault();});
+
+function mountDialog() {
+    if (!dialog) {
+        dialog = document.createElement('dialog');
+        dialog.className = 'publication-dialog';
+        dialog.id = 'publicationDialog';
+        dialog.setAttribute('aria-labelledby', 'publicationTitle');
+        dialog.addEventListener('cancel', event => { if (busy) event.preventDefault(); });
+        dialog.addEventListener('close', () => returnFocus?.focus());
+        document.body.appendChild(dialog);
+    }
+    dialog.dir = ar() ? 'rtl' : 'ltr';
+    returnFocus = document.activeElement;
+    if (!dialog.open) dialog.showModal();
 }
-function status(text,error=false){const el=dialog.querySelector('[data-status]');if(el){el.textContent=text;el.classList.toggle('error',error);}}
-function locked(on){busy=on;dialog.querySelectorAll('button').forEach(b=>b.disabled=on);dialog.querySelector('[data-title]')?.toggleAttribute('disabled',on);}
-function login(){
- const next=location.pathname+location.search;
- dialog.innerHTML='<div class="publication-head"><h2 id="publicationTitle">'+t('Publish your game','انشر لعبتك')+'</h2><button data-close aria-label="'+t('Close','إغلاق')+'">×</button></div><p>'+t('Sign in to save public links and manage your published games. Anyone with a game link can play without signing in.','سجّل الدخول لحفظ الروابط العامة وإدارة ألعابك المنشورة. يستطيع أي شخص لديه رابط اللعبة اللعب دون تسجيل الدخول.')+'</p><a class="publication-primary" href="/login?next='+encodeURIComponent(next)+'">'+t('Sign in','تسجيل الدخول')+'</a>';
- dialog.querySelector('[data-close]').onclick=close;
+
+function display(title, body) {
+    dialog.innerHTML = '<div class="publication-head"><h2 id="publicationTitle">' + esc(title) +
+        '</h2><button type="button" data-close aria-label="' + t('Close', 'إغلاق') + '">×</button></div>' + body;
+    dialog.querySelector('[data-close]').onclick = () => { if (!busy) dialog.close(); };
 }
-function titleFor(a){
- if(a.publication?.title)return a.publication.title;
- const match=String(a.data||'').match(/<title[^>]*>([^<]{1,110})<\/title>/i);
- return (match?.[1]||a.title||t('My game','لعبتي')).replace(/\s+/g,' ').trim().slice(0,110);
+
+const statusBox = '<div data-status role="status" aria-live="polite"></div>';
+function status(text, error = false) {
+    const area = dialog.querySelector('[data-status]');
+    if (!area) return;
+    area.textContent = text;
+    area.classList.toggle('error', error);
 }
-function gameForm(){
- const live=current?.active;
- dialog.innerHTML='<div class="publication-head"><div><span class="publication-kicker">'+t('STUDIO PUBLISHING','النشر من الاستوديو')+'</span><h2 id="publicationTitle">'+(live?t('Your game is public','لعبتك منشورة'):t('Share your game with the world','شارك لعبتك مع الآخرين'))+'</h2></div><button data-close aria-label="'+t('Close','إغلاق')+'">×</button></div><p>'+(live?t('Private edits stay private until you update the live version. Your link stays the same.','تبقى تعديلاتك خاصة حتى تحدّث النسخة المنشورة. يبقى الرابط كما هو.'):t('Publish a separate copy of this game. Anyone with its link can open it without an account.','انشر نسخة مستقلة من هذه اللعبة. يستطيع أي شخص لديه رابطها فتحها دون حساب.'))+'</p><label class="publication-label">'+t('Game title','عنوان اللعبة')+'<input data-title maxlength="110" value="'+esc(current?.title||titleFor(artifact))+'"></label>'+(live?'<div class="publication-link"><input aria-label="'+t('Public game link','رابط اللعبة العام')+'" value="'+esc(url(current))+'" readonly><button data-copy>'+t('Copy link','نسخ الرابط')+'</button><a href="'+esc(url(current))+'" target="_blank" rel="noopener">'+t('Open game ↗','فتح اللعبة ↗')+'</a></div>':'')+'<div data-status role="status" aria-live="polite"></div><div class="publication-actions"><button class="publication-primary" data-publish>'+(live?t('Update live version','تحديث النسخة المنشورة'):t('Publish game','نشر اللعبة'))+'</button>'+(live?'<button data-unpublish>'+t('Unpublish','إلغاء النشر')+'</button>':'')+'<button data-library>'+t('Your published games','ألعابك المنشورة')+'</button></div><div class="publication-note">'+t('Only this game’s code is published. Your chat and project instructions stay private.','يُنشر كود هذه اللعبة فقط. تبقى محادثتك وتعليمات المشروع خاصة.')+'</div>';
- dialog.querySelector('[data-close]').onclick=close;dialog.querySelector('[data-library]').onclick=()=>showLibrary();
- dialog.querySelector('[data-publish]').onclick=publish;
- if(live){dialog.querySelector('[data-copy]').onclick=event=>copy(current,event.currentTarget);dialog.querySelector('[data-unpublish]').onclick=()=>confirmUnpublish(current,()=>gameForm());}
+
+function lock(isBusy) {
+    busy = isBusy;
+    dialog.querySelectorAll('button, input, textarea').forEach(el => {
+        el.disabled = isBusy;
+    });
 }
-async function publish(){
- if(busy)return;const title=dialog.querySelector('[data-title]').value.trim();if(!title){status(t('Give your game a title.','أدخل عنوانًا للعبة.'),true);return;}
- locked(true);status(t('Publishing your game…','جارٍ نشر لعبتك…'));
- try{
- const data=await request('/api/studio/publications'+(current?'/'+current.id:''),{method:current?'PUT':'POST',body:JSON.stringify({title,html:draftHtml})});
- save(data.publication);busy=false;gameForm();status(t('Published. Your game is ready to share.','تم النشر. لعبتك جاهزة للمشاركة.'));
- }catch(error){locked(false);status(message(error),true);}
+
+function login() {
+    const next = encodeURIComponent(location.pathname + location.search);
+    display(t('Publish your game', 'انشر لعبتك'), '<p>' +
+        t('Sign in to publish and manage your games.', 'سجّل الدخول لنشر ألعابك وإدارتها.') +
+        '</p><a class="publication-primary" href="/login?next=' + next + '">' + t('Sign in', 'تسجيل الدخول') + '</a>');
 }
-async function copy(pub,button){
- try{await navigator.clipboard.writeText(url(pub));if(button){button.textContent=t('Copied','تم النسخ');setTimeout(()=>{if(button.isConnected)button.textContent=t('Copy link','نسخ الرابط');},1500);}}catch(_){status(t('Select and copy the link above.','حدّد الرابط أعلاه وانسخه.'));}
+
+function titleFor() {
+    const match = String(artifact?.data || '').match(/<title[^>]*>([^<]{1,110})<\/title>/i);
+    return (current?.title || match?.[1] || artifact?.title || '').trim().slice(0, 110);
 }
-function confirmUnpublish(pub,done){
- const original=dialog.querySelector('.publication-confirm');original?.remove();
- const area=document.createElement('div');area.className='publication-confirm';area.innerHTML='<p>'+t('This link will stop working immediately. Your private Studio code will stay available.','سيتوقف هذا الرابط عن العمل فورًا. سيبقى الكود الخاص بك متاحًا في الاستوديو.')+'</p><button class="publication-danger" data-confirm>'+t('Confirm unpublish','تأكيد إلغاء النشر')+'</button><button data-cancel>'+t('Cancel','إلغاء')+'</button>';dialog.appendChild(area);area.querySelector('[data-cancel]').onclick=()=>area.remove();area.querySelector('[data-confirm]').onclick=async()=>{
- locked(true);
- try{const data=await request('/api/studio/publications/'+pub.id,{method:'DELETE'});if(artifact?.publication?.id===pub.id)save(data.publication);else window.studioPublicationContext?.changed(data.publication);library=library.map(p=>p.id===pub.id?data.publication:p);busy=false;done();status(t('Unpublished. The public link is now closed.','أُلغي النشر. أُغلق الرابط العام الآن.'));}
- catch(error){locked(false);status(message(error),true);}
- };
+
+function expiry(pub) {
+    return new Intl.DateTimeFormat(ar() ? 'ar' : undefined, { dateStyle: 'medium', timeStyle: 'short' })
+        .format(new Date(pub.expiresAt));
 }
-async function showLibrary(){
- mode='library';dialog.innerHTML='<div class="publication-head"><h2 id="publicationTitle">'+t('Your published games','ألعابك المنشورة')+'</h2><button data-close aria-label="'+t('Close','إغلاق')+'">×</button></div><p>'+t('Manage the game links saved to your account.','أدر روابط الألعاب المحفوظة في حسابك.')+'</p><div data-status role="status">'+t('Loading…','جارٍ التحميل…')+'</div><div class="publication-list"></div>';
- dialog.querySelector('[data-close]').onclick=close;
- try{const data=await request('/api/studio/publications');library=data.publications||[];status(library.length?'':t('No published games yet. Create a game in Studio and choose Publish.','لا توجد ألعاب منشورة بعد. أنشئ لعبة في الاستوديو ثم اختر نشر.'));
- const list=dialog.querySelector('.publication-list');
- library.forEach(pub=>{const row=document.createElement('section');row.className='publication-row';row.innerHTML='<div><strong>'+esc(pub.title)+'</strong><span>'+(pub.active?t('Public','منشورة'):t('Unpublished','غير منشورة'))+' · '+t('Version ','النسخة ')+pub.revision+'</span></div>'+(pub.active?'<nav><a target="_blank" rel="noopener" href="'+esc(url(pub))+'">'+t('Open ↗','فتح ↗')+'</a><button data-copy>'+t('Copy link','نسخ الرابط')+'</button><button data-remove>'+t('Unpublish','إلغاء النشر')+'</button></nav>':'');
- if(pub.active){row.querySelector('[data-copy]').onclick=e=>copy(pub,e.currentTarget);row.querySelector('[data-remove]').onclick=()=>confirmUnpublish(pub,()=>showLibrary());}list.appendChild(row);});
- }catch(error){if(error.code==='login_required')login();else status(message(error),true);}
+
+function pubUrl(pub) {
+    return new URL(pub.path, location.origin).href;
 }
-async function open(a){
- if(!a||a.kind!=='code')return;
- shell();artifact=a;draftHtml=String(a.data||'');current=null;mode='game';returnFocus=document.activeElement;
- dialog.dir=ar()?'rtl':'ltr';if(!dialog.open)dialog.showModal();dialog.innerHTML='<p role="status">'+t('Checking your publishing account…','جارٍ التحقق من حساب النشر…')+'</p>';
- try{const data=await request('/api/studio/publications');library=data.publications||[];current=library.find(p=>p.id===a.publication?.id)||null;gameForm();}
- catch(error){if(error.code==='login_required')login();else{gameForm();status(message(error),true);dialog.querySelector('[data-publish]').disabled=true;}}
+
+function galleryLink() {
+    return '<a href="/games" target="_blank" rel="noopener">' + t('Browse public games ↗', 'تصفّح الألعاب العامة ↗') + '</a>';
 }
-function refresh(a){
- const button=document.getElementById('publishGame');if(!button)return;button.hidden=!a||a.kind!=='code';button.textContent=a?.publication?.active?t('Share game','مشاركة اللعبة'):t('Publish game','نشر اللعبة');
+
+function gameForm() {
+    const live = current?.active;
+    const price = account.publishCredits;
+    const heading = live ? t('Update your game', 'حدّث لعبتك') :
+        current ? t('Republish your game', 'أعد نشر لعبتك') : t('Publish your game', 'انشر لعبتك');
+    const info = live ? t('Updates are free and reviewed for safety. Your link and expiry stay the same.',
+        'التحديثات مجانية وتخضع لمراجعة الأمان. يبقى الرابط وتاريخ انتهائه كما هما.') :
+        t('After AI safety approval, publishing uses ' + price + ' Studio AI credits and creates a public link for 30 days.',
+            'بعد موافقة مراجعة الأمان، يستخدم النشر ' + price + ' رصيدًا من أرصدة الاستوديو وينشئ رابطًا عامًا لمدة ٣٠ يومًا.');
+    const action = live ? t('Update for free', 'حدّث مجانًا') :
+        t('Review & publish · ' + price + ' credits', 'راجع وانشر · ' + price + ' رصيدًا');
+    display(heading, '<p>' + info + '</p><form data-game-form>' +
+        '<label class="publication-label">' + t('Game name', 'اسم اللعبة') +
+        '<input name="title" maxlength="110" required value="' + esc(titleFor()) + '"></label>' +
+        '<label class="publication-label">' + t('Description', 'الوصف') +
+        '<textarea name="description" maxlength="400" rows="3" required>' + esc(current?.description || '') + '</textarea></label>' +
+        '<p class="publication-note">' + t('Creator name in the public gallery', 'اسم المنشئ في معرض الألعاب') +
+        ' <strong>' + esc(account.creatorName) + '</strong></p>' +
+        (live ? '<div class="publication-link"><label>' + t('Link expires ', 'ينتهي الرابط في ') + esc(expiry(current)) +
+            '</label><input aria-label="' + t('Public game link', 'رابط اللعبة العام') + '" readonly value="' + esc(pubUrl(current)) +
+            '"><button type="button" data-copy>' + t('Copy link', 'نسخ الرابط') + '</button><a href="' + esc(pubUrl(current)) +
+            '" target="_blank" rel="noopener">' + t('Play game ↗', 'العب ↗') + '</a></div>' : '') +
+        statusBox + '<div class="publication-actions"><button class="publication-primary" type="submit">' + action + '</button>' +
+        (live ? '<button type="button" data-unpublish>' + t('Unpublish', 'إلغاء النشر') + '</button>' : '') +
+        (!live && current ? '<button type="submit" data-save-private>' + t('Save privately for free', 'احفظ بشكل خاص مجانًا') + '</button>' : '') +
+        '<button type="button" data-library>' + t('Your games', 'ألعابك') + '</button>' + galleryLink() + '</div></form>');
+    dialog.querySelector('[data-game-form]').onsubmit = publish;
+    dialog.querySelector('[data-library]').onclick = showLibrary;
+    if (live) {
+        dialog.querySelector('[data-copy]').onclick = event => copy(current, event.currentTarget);
+        dialog.querySelector('[data-unpublish]').onclick = () => confirmUnpublish(current, gameForm);
+    }
 }
-function mount(){
- const actions=document.querySelector('.preview-actions');if(!actions)return;
- const button=document.createElement('button');button.type='button';button.id='publishGame';button.className='publish-game-button';button.onclick=()=>open(window.studioPublicationContext?.get());actions.prepend(button);refresh(window.studioPublicationContext?.get());
- const target=document.querySelector('.studio-home-actions')||document.querySelector('.side-nav');
- if(target){const libraryButton=document.createElement('button');libraryButton.type='button';libraryButton.className='published-library-button';libraryButton.textContent=t('Published games','الألعاب المنشورة');libraryButton.onclick=()=>{shell();artifact=null;returnFocus=libraryButton;dialog.dir=ar()?'rtl':'ltr';dialog.showModal();showLibrary();};target.appendChild(libraryButton);}
- new MutationObserver(()=>{refresh(window.studioPublicationContext?.get());document.querySelectorAll('.published-library-button').forEach(b=>b.textContent=t('Published games','الألعاب المنشورة'));}).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
+
+function save(pub) {
+    const context = window.studioPublicationContext;
+    if (artifact) {
+        artifact.publication = pub;
+        context?.save(artifact);
+    } else context?.changed(pub);
+    current = pub;
+    refresh(context?.get());
 }
-window.StudioPublishing={open,refresh};
-if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount);else mount();
+
+async function publish(event) {
+    event.preventDefault();
+    if (busy) return;
+    const fields = new FormData(event.currentTarget);
+    const title = fields.get('title').trim(), description = fields.get('description').trim();
+    if (!title || !description) {
+        status(t('Enter a game name and description.', 'أدخل اسمًا ووصفًا للعبة.'), true);
+        return;
+    }
+    const live = current?.active;
+    const privateSave = event.submitter?.hasAttribute('data-save-private');
+    const update = live || privateSave;
+    const path = current ? api + '/' + current.id + (update ? '' : '/publish') : api;
+    const html = artifact ? String(artifact.data || '') : undefined;
+    lock(true);
+    status(privateSave ? t('Saving your game…', 'جارٍ حفظ اللعبة…') :
+        t('Reviewing your game for safety…', 'جارٍ مراجعة أمان اللعبة…'));
+    try {
+        const data = await request(path, update ? 'PUT' : 'POST', { title, description, html });
+        save(data.publication);
+        busy = false;
+        gameForm();
+        status(privateSave ? t('Game saved privately. No credits charged.', 'تم حفظ اللعبة بشكل خاص دون خصم أرصدة.') :
+            live ? t('Game updated. No credits charged.', 'تم تحديث اللعبة بدون خصم أرصدة.') :
+                t('Your game is live in the public gallery.', 'لعبتك منشورة في معرض الألعاب.'));
+        if (!update) window.studioPublicationContext?.refreshCredits();
+    } catch (error) {
+        lock(false);
+        if (error.code === 'login_required') login();
+        else status(message(error), true);
+    }
+}
+
+async function copy(pub, button) {
+    try {
+        await navigator.clipboard.writeText(pubUrl(pub));
+        button.textContent = t('Copied', 'تم النسخ');
+        setTimeout(() => { button.textContent = t('Copy link', 'نسخ الرابط'); }, 1500);
+    } catch (_) {
+        status(t('Open the game and copy the address from your browser.', 'افتح اللعبة وانسخ الرابط من المتصفح.'));
+    }
+}
+
+function confirmUnpublish(pub, done) {
+    dialog.querySelector('.publication-confirm')?.remove();
+    const area = document.createElement('div');
+    area.className = 'publication-confirm';
+    area.innerHTML = '<p>' + t('This closes the public link immediately. You can republish your saved game later for 30 credits.',
+        'سيُغلق الرابط العام فورًا. يمكنك إعادة نشر اللعبة المحفوظة لاحقًا مقابل ٣٠ رصيدًا.') +
+        '</p><button type="button" class="publication-danger" data-confirm>' + t('Confirm unpublish', 'تأكيد إلغاء النشر') +
+        '</button><button type="button" data-cancel>' + t('Cancel', 'إلغاء') + '</button>';
+    dialog.appendChild(area);
+    area.querySelector('[data-cancel]').onclick = () => area.remove();
+    area.querySelector('[data-confirm]').onclick = async () => {
+        lock(true);
+        try {
+            const data = await request(api + '/' + pub.id, 'DELETE');
+            if (artifact?.publication?.id === pub.id) save(data.publication);
+            else window.studioPublicationContext?.changed(data.publication);
+            busy = false;
+            done();
+            status(t('Link closed. Your game is still saved privately.', 'أُغلق الرابط. ما زالت لعبتك محفوظة بشكل خاص.'));
+        } catch (error) {
+            lock(false);
+            status(message(error), true);
+        }
+    };
+}
+
+async function showLibrary() {
+    artifact = null;
+    current = null;
+    display(t('Your games', 'ألعابك'), '<p>' +
+        t('Manage your public links and republish saved games.', 'أدر روابط الألعاب العامة وأعد نشر ألعابك المحفوظة.') + '</p>' +
+        galleryLink() + statusBox + '<div class="publication-list"></div>');
+    status(t('Loading…', 'جارٍ التحميل…'));
+    try {
+        account = await request(api);
+        const list = dialog.querySelector('.publication-list');
+        if (!list) return;
+        const games = account.publications || [];
+        const count = games.filter(pub => pub.active).length;
+        status(t(count + ' of ' + account.maxActive + ' public game slots used.',
+            count + ' من أصل ' + account.maxActive + ' ألعاب عامة منشورة.'));
+        games.forEach(pub => {
+            const row = document.createElement('section');
+            row.className = 'publication-row';
+            const state = pub.active ? t('Public · expires ', 'منشورة · تنتهي في ') + expiry(pub) :
+                t('Private · no active link', 'خاصة · لا يوجد رابط نشط');
+            row.innerHTML = '<div><strong>' + esc(pub.title) + '</strong><span>' + esc(state) + '</span></div><nav>' +
+                (pub.active ? '<a target="_blank" rel="noopener" href="' + esc(pubUrl(pub)) + '">' + t('Play ↗', 'العب ↗') +
+                    '</a><button data-copy>' + t('Copy link', 'نسخ الرابط') + '</button><button data-remove>' +
+                    t('Unpublish', 'إلغاء النشر') + '</button>' : '') +
+                (pub.hasSavedCode ? '<button data-open>' + (pub.active ? t('Edit listing', 'تعديل بيانات اللعبة') :
+                    t('Republish', 'إعادة النشر')) + '</button>' : '') + '</nav>';
+            if (pub.active) {
+                row.querySelector('[data-copy]').onclick = event => copy(pub, event.currentTarget);
+                row.querySelector('[data-remove]').onclick = () => confirmUnpublish(pub, showLibrary);
+            }
+            if (pub.hasSavedCode) row.querySelector('[data-open]').onclick = () => { current = pub; gameForm(); };
+            list.appendChild(row);
+        });
+    } catch (error) {
+        if (error.code === 'login_required') login();
+        else status(message(error), true);
+    }
+}
+
+async function open(item) {
+    if (item?.kind !== 'code' || busy) return;
+    mountDialog();
+    artifact = item;
+    current = null;
+    display(t('Publish your game', 'انشر لعبتك'), statusBox);
+    status(t('Loading…', 'جارٍ التحميل…'));
+    try {
+        account = await request(api);
+        if (!dialog.open || artifact !== item) return;
+        current = account.publications.find(pub => pub.id === item.publication?.id) || null;
+        gameForm();
+    } catch (error) {
+        if (error.code === 'login_required') login();
+        else status(message(error), true);
+    }
+}
+
+function refresh(item) {
+    const button = document.getElementById('publishGame');
+    if (!button) return;
+    button.hidden = item?.kind !== 'code';
+    const live = item?.publication?.active && Date.parse(item.publication.expiresAt) > Date.now();
+    button.textContent = live ? t('Share game', 'مشاركة اللعبة') : t('Publish game', 'نشر اللعبة');
+}
+
+function mount() {
+    const actions = document.querySelector('.preview-actions');
+    if (actions) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.id = 'publishGame';
+        button.className = 'publish-game-button';
+        button.onclick = () => open(window.studioPublicationContext?.get());
+        actions.prepend(button);
+        refresh(window.studioPublicationContext?.get());
+    }
+    const target = document.querySelector('.studio-home-actions') || document.querySelector('.side-nav');
+    if (target) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'published-library-button';
+        button.textContent = t('Your games', 'ألعابك');
+        button.onclick = () => { mountDialog(); showLibrary(); };
+        target.appendChild(button);
+    }
+    new MutationObserver(() => {
+        refresh(window.studioPublicationContext?.get());
+        document.querySelectorAll('.published-library-button').forEach(button => {
+            button.textContent = t('Your games', 'ألعابك');
+        });
+    }).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
+}
+
+window.StudioPublishing = { open, refresh };
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount);
+else mount();
 })();

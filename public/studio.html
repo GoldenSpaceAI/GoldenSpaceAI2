@@ -58,7 +58,7 @@ button,input,textarea{font:inherit}.app{height:100dvh;display:grid;grid-template
 <script src="/language.js?v=20261120" defer></script>
 <link rel="stylesheet" href="/studio-workspace.css?v=1">
 <script src="/studio-workspace.js?v=1" defer></script>
-<link rel="stylesheet" href="/studio-publishing.css?v=1"><script src="/studio-publishing.js?v=1" defer></script>
+<link rel="stylesheet" href="/studio-publishing.css?v=2"><script src="/studio-publishing.js?v=2" defer></script>
 <style>
 #studioGmailBtn[hidden],#studioGmailDialog [hidden]{display:none!important}
 #studioGmailDialog{box-sizing:border-box;width:min(560px,calc(100% - 28px));max-height:calc(100dvh - 28px);padding:20px;border:1px solid var(--line);border-radius:18px;background:var(--panel);color:var(--text)}
@@ -549,6 +549,7 @@ function artifactCardHtml(a,index){
 function publishCurrentArtifact(){window.StudioPublishing?.open(currentArtifact);}
 window.studioPublicationContext={
  get:()=>currentArtifact,
+ refreshCredits:loadStudioAccount,
  save:a=>{messages.forEach(m=>{if(m.artifact?.kind==='code'&&(m.artifact.data===a.data||m.artifact.publication?.id===a.publication?.id))m.artifact.publication=cloneArtifact(a.publication);});save();renderMessages();},
  changed:publication=>{if(currentArtifact?.publication?.id===publication.id)currentArtifact.publication=publication;messages.forEach(m=>{if(m.artifact?.publication?.id===publication.id)m.artifact.publication=cloneArtifact(publication);});save();renderMessages();}
 };
@@ -922,10 +923,11 @@ async function createVideo(topic,details){
 }
 async function createCode(topic,details){
  const isGame=/\b(game|gameplay|arcade|platformer|flappy|runner|puzzle)\b/i.test(String(topic)+' '+String(details));const label=isGame?'Building your game':'Preparing your code';openPreview();$('previewName').textContent=label;$('previewMeta').textContent='GoldenoAI Studio · live build';$('previewBody').innerHTML='<div class="code-generation-stage" role="status" aria-live="polite"><div class="code-generation-copy">'+(isGame?'<div class="game-generation-visual" aria-label="Animated game build preview"><span class="game-hud">SCORE 0000 · LIVES 3</span><span class="game-generation-label">LIVE BUILD</span><i class="game-player"></i><i class="game-obstacle"></i></div>':'')+'<div class="code-orb">&lt;/&gt;</div><h3>'+label+'</h3><p>'+(isGame?'Designing the mechanics, controls, visuals, and playable experience.':'Writing, checking, and preparing a runnable project.')+'</p><div class="code-progress"><i></i></div><div class="code-progress-steps">'+(isGame?'<span>Scene</span><span>Mechanics</span><span>Playtest</span>':'<span>Structure</span><span>Logic</span><span>Preview</span>')+'</div></div></div>';
- const extra='Build "'+topic+'". Requirements: '+details+'. Return ONLY one complete self-contained HTML document with embedded CSS and JavaScript. Make it polished, responsive, accessible, and runnable. No explanation outside the code.';
+ const gameRules=isGame?' Keep all game state in memory. Use local gameplay buttons, touch, or arrow keys. Do not ask for names or personal information, save player data, connect to a network, or use external assets.':'';
+ const extra='Build "'+topic+'". Requirements: '+details+'. Return ONLY one complete self-contained HTML document with embedded CSS and JavaScript. Make it polished, responsive, accessible, and runnable. No explanation outside the code.'+gameRules;
  let reply=await apiChat(extra,isGame?'game':'code'),html=extractRunnableHtml(reply);
  if(!html){
-  reply=await apiChat('The previous response was not a complete runnable file. Rebuild the same requested project now. Return ONLY a complete self-contained HTML document beginning with <!DOCTYPE html> and ending with </html>, with all CSS and JavaScript embedded. No Markdown fence and no explanation.');
+  reply=await apiChat('The previous response was not a complete runnable file. Rebuild the same requested project now. Return ONLY a complete self-contained HTML document beginning with <!DOCTYPE html> and ending with </html>, with all CSS and JavaScript embedded. No Markdown fence and no explanation.'+gameRules);
   html=extractRunnableHtml(reply)
  }
  if(!html)throw new Error('I could not prepare the runnable preview this time. Press Retry and I will rebuild it.');

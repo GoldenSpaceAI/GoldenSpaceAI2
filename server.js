@@ -39,6 +39,7 @@ const {
 const {
     sendPlanRequestReceivedEmail,
     sendResendEmail,
+    renderBrandedEmail,
     sendPlanApprovedEmail,
     sendPlanDeclinedEmail,
     normalizeEmail: normalizeNotifyEmail
@@ -323,11 +324,34 @@ const RATE_WINDOW_MS = 60 * 1000;
 
 function notifyPaymentRestriction(entry, restored = false) {
     if (!entry?.email) return;
-    const subject = restored ? 'GoldenoAI purchasing restriction lifted' : 'GoldenoAI purchasing restricted';
-    const text = restored
-        ? 'We lifted the payment flag on your GoldenoAI account. Any separate account restrictions still apply.'
-        : 'We detected more than five checkout requests or completed purchases in a UTC day. Your account cannot make more purchases until it is reviewed. Contact GoldenoAI support if you need help.';
-    sendResendEmail({ to: entry.email, subject, text }).then(result => {
+    const subject = restored ? 'GoldenoAI: Purchasing access restored' : 'GoldenoAI: Purchases paused pending account review';
+    const supportUrl = 'https://www.goldenoai.com/contact';
+    const activity = entry.paymentActivity;
+    const triggers = [];
+    if (activity?.requested > 5) triggers.push(activity.requested + ' checkout requests');
+    if (activity?.completed > 5) triggers.push(activity.completed + ' completed purchases');
+    const reason = triggers.length
+        ? 'On ' + activity.day + ' (UTC), we recorded ' + triggers.join(' and ') +
+            ' for your account. This exceeded our daily limit of five in either category.'
+        : 'Checkout activity on your account exceeded our daily payment activity limit.';
+    const impact = restored
+        ? 'The purchasing restriction on your account has been lifted. Any separate account restrictions still apply.'
+        : 'New purchases and credit requests are blocked while this payment activity is under review.';
+    const nextStep = restored
+        ? 'If you still cannot make a purchase, contact GoldenoAI support.'
+        : 'If you don’t recognize this activity or believe the restriction is a mistake, contact GoldenoAI support and request a review.';
+    const paragraphs = restored ? [impact, nextStep] : [reason, impact, nextStep];
+    const text = [subject, ...paragraphs, 'GoldenoAI support: ' + supportUrl].join('\n\n');
+    const html = renderBrandedEmail({
+        title: restored ? 'Purchasing access restored' : 'Purchases paused',
+        preheader: restored ? 'The payment review restriction has been lifted.' : 'GoldenoAI has restricted new checkout activity on your account.',
+        status: { tone: restored ? 'success' : 'danger', label: restored ? 'Access restored' : 'Account review required' },
+        paragraphs: restored ? [impact] : [reason],
+        notice: restored ? null : { title: 'What this restriction means', body: impact },
+        action: { label: restored ? 'Contact support' : 'Request a review', url: supportUrl },
+        footer: nextStep
+    });
+    sendResendEmail({ to: entry.email, subject, text, html }).then(result => {
         if (!result.ok) console.error('Payment restriction email:', result.error);
     }).catch(error => console.error('Payment restriction email:', error.message));
 }

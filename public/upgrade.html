@@ -616,9 +616,9 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
       <div class="custom-wizard-panel" id="studioCreditsStep1">
         <h4>1. Choose credits and expiry</h4>
         <div class="custom-grid">
-          <div class="custom-field"><label for="studioCreditCount">Studio AI credits</label><input type="number" id="studioCreditCount" min="0" max="10000" step="1" placeholder="0"></div>
-          <div class="custom-field"><label for="mediaCreditCount">Media credits</label><input type="number" id="mediaCreditCount" min="0" max="10000" step="1" placeholder="0"></div>
-          <div class="custom-field custom-field-wide"><label for="studioCreditExpiry">Credit expiry</label><select id="studioCreditExpiry"><option value="30d">Monthly (30 days) · no expiry fee</option><option value="1y">Yearly (1 year) · 10% expiry fee</option><option value="never">Never expire · 20% expiry fee</option></select><small>100 credits cost $1 before fees. A $1 base fee applies. Expiry starts when payment is approved.</small></div>
+          <div class="custom-field"><label for="studioCreditCount">Studio AI credits amount (USD)</label><input type="number" id="studioCreditCount" min="0" max="100" step="0.01" placeholder="0" aria-describedby="studioCreditPreview"><small id="studioCreditPreview" aria-live="polite">0 credits</small></div>
+          <div class="custom-field"><label for="mediaCreditCount">Media credits amount (USD)</label><input type="number" id="mediaCreditCount" min="0" max="100" step="0.01" placeholder="0" aria-describedby="mediaCreditPreview"><small id="mediaCreditPreview" aria-live="polite">0 credits</small></div>
+          <div class="custom-field custom-field-wide"><label for="studioCreditExpiry">Credit expiry</label><select id="studioCreditExpiry"><option value="30d">Monthly (30 days)</option><option value="1y">Yearly (1 year)</option><option value="never">Never expire</option></select><small>Expiry starts when payment is approved.</small></div>
         </div>
         <p class="err" id="studioCreditsError" role="alert" hidden></p>
         <div class="custom-wizard-actions"><span></span><button type="button" class="btn primary" id="studioCreditsReview">Review credits</button></div>
@@ -1037,22 +1037,37 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
   });
 
   const creditExpiryLabels = { '30d':'30 days', '1y':'1 year', never:'Never expires' };
+  function creditsFromAmount(input) {
+    return input.validity.valid ? Math.round(Number(input.value) * 100) : NaN;
+  }
+  function previewStudioCreditCounts() {
+    for (const [inputId, previewId] of [['studioCreditCount','studioCreditPreview'], ['mediaCreditCount','mediaCreditPreview']]) {
+      const credits = creditsFromAmount(document.getElementById(inputId));
+      document.getElementById(previewId).textContent = Number.isFinite(credits)
+        ? credits.toLocaleString() + (credits === 1 ? ' credit' : ' credits')
+        : 'Enter an amount from $0 to $100.';
+    }
+  }
+  ['studioCreditCount','mediaCreditCount'].forEach(id => {
+    document.getElementById(id).addEventListener('input', previewStudioCreditCounts);
+  });
   function studioCreditOrder() {
-    const studio = Number(document.getElementById('studioCreditCount').value);
-    const media = Number(document.getElementById('mediaCreditCount').value);
+    const studio = creditsFromAmount(document.getElementById('studioCreditCount'));
+    const media = creditsFromAmount(document.getElementById('mediaCreditCount'));
     const expiry = document.getElementById('studioCreditExpiry').value;
     const margin = Math.round((studio + media) * CUSTOM_EXPIRY[expiry]);
     const price = (100 + studio + media + margin) / 100;
     if (![studio, media].every(value => Number.isInteger(value) && value >= 0 && value <= 10000) || studio + media === 0) {
-      return { error:'Enter up to 10,000 whole credits per balance and choose at least one credit.' };
+      return { error:'Enter up to $100 per balance, with a positive amount for at least one.' };
     }
     if (!Object.hasOwn(CUSTOM_EXPIRY, expiry) || price < 2 || price > 200) {
       return { error:'Your total must be between $2 and $200.' };
     }
-    return { id:'credits', label:'Studio credits', studioCredits:{studio, media, expiry}, price, margin };
+    return { id:'credits', label:'Studio credits', studioCredits:{studio, media, expiry}, price };
   }
   function showStudioCreditsWizard(step) {
     showCustomWizard(Boolean(step));
+    if (step === 1) previewStudioCreditCounts();
     document.getElementById('customBuilder').hidden = true;
     document.getElementById('studioCreditsBuilder').hidden = !step;
     document.getElementById('studioCreditsStep1').hidden = step !== 1;
@@ -1068,10 +1083,9 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
     selected = order;
     const {studio, media, expiry} = order.studioCredits;
     const rows = [
-      'Base fee <b>$1.00</b>',
-      studio ? 'Studio AI: ' + studio + ' credits <b>$' + (studio / 100).toFixed(2) + '</b>' : '',
-      media ? 'Media: ' + media + ' credits <b>$' + (media / 100).toFixed(2) + '</b>' : '',
-      'Expiry: ' + creditExpiryLabels[expiry] + ' <b>$' + (order.margin / 100).toFixed(2) + '</b>'
+      studio ? 'Studio AI <b>' + studio.toLocaleString() + (studio === 1 ? ' credit' : ' credits') + '</b>' : '',
+      media ? 'Media <b>' + media.toLocaleString() + (media === 1 ? ' credit' : ' credits') + '</b>' : '',
+      'Expiry <b>' + creditExpiryLabels[expiry] + '</b>'
     ];
     document.getElementById('studioCreditsBreakdown').innerHTML = rows.filter(Boolean).map(row => '<li>' + row + '</li>').join('');
     document.getElementById('studioCreditsTotal').textContent = '$' + order.price.toFixed(2);
@@ -1367,8 +1381,8 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
         const stored = JSON.parse(sessionStorage.getItem('gsa_studio_credit_order') || 'null');
         sessionStorage.removeItem('gsa_studio_credit_order');
         if (stored) {
-          document.getElementById('studioCreditCount').value = stored.studio || '';
-          document.getElementById('mediaCreditCount').value = stored.media || '';
+          document.getElementById('studioCreditCount').value = stored.studio ? stored.studio / 100 : '';
+          document.getElementById('mediaCreditCount').value = stored.media ? stored.media / 100 : '';
           document.getElementById('studioCreditExpiry').value = stored.expiry;
         }
       } catch (_) {}

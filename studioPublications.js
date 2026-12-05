@@ -284,34 +284,45 @@ function wrapper(row) {
         .controls{display:flex;gap:8px;flex-wrap:wrap}
         button,summary{cursor:pointer;color:inherit;font:inherit}button{min-height:42px;border:1px solid #3a404b;background:#191c22;padding:8px 13px;border-radius:10px}
         button:hover{border-color:#f9d679}a:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid #f9d679;outline-offset:3px}
-        #stage{height:clamp(380px,75dvh,1000px);border:1px solid #343844;border-radius:16px;overflow:hidden;background:#090c12;box-shadow:0 12px 38px #0004}
+        #stage{display:grid;grid-template-rows:minmax(0,1fr) auto;height:clamp(380px,75dvh,1000px);border:1px solid #343844;border-radius:16px;overflow:hidden;background:#090c12;box-shadow:0 12px 38px #0004}
         #stage:fullscreen{width:100%;height:100%;border:0;border-radius:0}
         iframe{width:100%;height:100%;display:block;border:0;background:#090c12}
+        .player-footer{display:flex;justify-content:space-between;align-items:center;gap:8px 14px;flex-wrap:wrap;padding:8px 14px calc(8px + env(safe-area-inset-bottom));background:#16181d;border-top:1px solid #313640;font-size:.88rem}
+        .player-footer .controls{align-items:center;gap:12px}.player-footer a{display:inline-flex;align-items:center;min-height:40px}
+        #stage:fullscreen .player-footer{padding-inline:max(14px,env(safe-area-inset-left),env(safe-area-inset-right))}
+        #exitFullscreen[hidden],#fullscreen[hidden]{display:none}
         details{margin-top:14px;padding:10px 14px;border:1px solid #313640;border-radius:12px;background:#191c22}
         details p{margin:8px 0 4px;overflow-wrap:anywhere;white-space:pre-wrap}
         details[open] .show-label,details:not([open]) .hide-label{display:none}
         footer{font-size:.88rem;border-top:1px solid #2b3039}
         @media(max-width:540px){#stage{height:max(340px,66dvh);border-radius:12px}.controls button{min-height:44px}}
         </style></head><body>
-        <header><div class="shell"><a href="/games" id="back">← Browse games</a><a href="/">GoldenoAI</a></div></header>
+        <header><div class="shell"><a href="/games" id="back">← Back to Games</a><a href="/">GoldenoAI</a></div></header>
         <main class="shell"><div class="game-bar">
             <div class="identity"><h1>${title}</h1><p class="byline"><span id="by">By</span> ${creator}</p></div>
             <div class="controls"><button type="button" id="restart">Restart</button><button type="button" id="fullscreen">Full screen</button></div>
         </div>
-        <div id="stage"><iframe id="game" title="${title}" sandbox="allow-scripts" credentialless referrerpolicy="no-referrer" src="${src}"></iframe></div>
+        <div id="stage"><iframe id="game" title="${title}" sandbox="allow-scripts" credentialless referrerpolicy="no-referrer" src="${src}"></iframe>
+        <div class="player-footer"><span id="builtBy">Made with GoldenoAI Studio</span><div class="controls">
+        <a href="/games" id="playerBack">Back to Games</a><button type="button" id="exitFullscreen" hidden>Exit full screen</button></div></div></div>
         ${description ? '<details><summary><span class="show-label">Show description</span><span class="hide-label">Hide description</span></summary><p>' + description + '</p></details>' : ''}
         </main>
-        <footer class="shell"><span id="builtBy">Made with GoldenoAI Studio</span><a id="buildYours" href="/studio/chat?create=game" target="_blank" rel="noopener">Build yours now ↗</a></footer>
+        <footer class="shell"><a id="buildYours" href="/studio/chat?create=game" target="_blank" rel="noopener">Build yours now ↗</a></footer>
         <script nonce="${nonce}">
         const game=document.getElementById('game'),stage=document.getElementById('stage');
         document.getElementById('restart').onclick=()=>{game.src=game.getAttribute('src')};
         const fullscreen=document.getElementById('fullscreen');
         fullscreen.hidden=!(stage.requestFullscreen||stage.webkitRequestFullscreen);
         fullscreen.onclick=()=>{if(stage.requestFullscreen)stage.requestFullscreen().catch(()=>{});else stage.webkitRequestFullscreen?.()};
+        const exit=document.getElementById('exitFullscreen');
+        const syncFullscreen=()=>{exit.hidden=(document.fullscreenElement||document.webkitFullscreenElement)!==stage};
+        document.addEventListener('fullscreenchange',syncFullscreen);
+        document.addEventListener('webkitfullscreenchange',syncFullscreen);
+        exit.onclick=()=>{if(document.exitFullscreen)document.exitFullscreen().catch(()=>{});else document.webkitExitFullscreen?.()};
         try{
             if(localStorage.getItem('goldenspaceai_language')==='ar'){
                 document.documentElement.lang='ar';document.documentElement.dir='rtl';
-                const labels={back:'تصفّح الألعاب',by:'المنشئ:',restart:'إعادة التشغيل',fullscreen:'ملء الشاشة',builtBy:'صُنعت باستخدام استوديو جولدن سبيس',buildYours:'أنشئ لعبتك الآن ↗'};
+                const labels={back:'العودة إلى الألعاب',playerBack:'العودة إلى الألعاب',exitFullscreen:'الخروج من ملء الشاشة',by:'المنشئ:',restart:'إعادة التشغيل',fullscreen:'ملء الشاشة',builtBy:'صُنعت باستخدام استوديو جولدن سبيس',buildYours:'أنشئ لعبتك الآن ↗'};
                 for(const [id,label] of Object.entries(labels))document.getElementById(id).textContent=label;
                 const show=document.querySelector('.show-label'),hide=document.querySelector('.hide-label');
                 if(show)show.textContent='إظهار الوصف';if(hide)hide.textContent='إخفاء الوصف';

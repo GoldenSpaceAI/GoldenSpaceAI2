@@ -666,7 +666,7 @@ async function editCurrentArtifact(request,redesign=false){
   currentArtifact.data=kind==='presentation'?preparePresentation(Object.assign({},currentArtifact.data,updated,{designOffset:false}),currentArtifact.data.title):updated;if(custom)await enrichPresentationImages(currentArtifact.data);add('assistant','Done—I edited the existing '+kind+' directly. Open the updated version below.',[],currentArtifact);renderArtifact(currentArtifact);save();return;
  }
 }async function apiChat(extra,feature){
- const history=messages.slice(-12).map(m=>({role:m.role==='assistant'?'assistant':'user',content:m.text}));
+ const history=messages.slice(-12).map(m=>({role:m.role==='assistant'?'assistant':'user',content:m.text+(m.videoIssue?'\nVideo status at that time: '+m.videoIssue:'')}));
  const lastUser=history.slice().reverse().find(m=>m.role==='user');
  if(lastUser&&studioActiveAttachments.length){lastUser.images=studioActiveAttachments.filter(a=>a.kind==='image').map(a=>a.data);lastUser.attachedFiles=studioActiveAttachments.filter(a=>a.kind==='document').map(a=>({name:a.name,text:a.text}))}
  if(studioProjectInstructions)history.unshift({role:'system',content:'Studio project context shared across its chats: '+studioProjectInstructions});
@@ -782,6 +782,10 @@ async function createVideo(topic,details){
  const closeSettings=()=>videoCard.remove();
  const showUnavailable=()=>{
   closed=true;
+  const cost=costs[qualityInput.value+':'+durationInput.value];
+  videoMessage.videoIssue=Number.isFinite(balance)
+   ? 'The video request stopped before rendering. The selected clip required '+cost+' Media credits and the balance reported '+balance+'.'
+   : 'The video request stopped before rendering because the Media credit balance could not be checked.';
   setVideoStatus('Video generation unavailable.');
   if(!videoCard.contains(settings))videoCard.replaceChildren(settings);
   confirm.onclick=null;

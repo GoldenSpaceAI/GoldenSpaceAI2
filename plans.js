@@ -313,6 +313,25 @@ function modesForPlan(planId, customPlan) {
     };
 }
 
+function getProductPricingContext() {
+    return {
+        plans: Object.fromEntries(['plus', 'pro', 'max'].map(id => [PLAN_DEFS[id].label, {
+            usdPer30Days: PLAN_DEFS[id].priceUsd,
+            usdPerYear: YEARLY_PRICES[id]
+        }])),
+        customPlan: {
+            baseFeeUsd: CUSTOM_BASE_FEE, includedFastUsageUsd: 1,
+            modelPricesUsd: CUSTOM_MODEL_ACCESS_FEES, allModelsUsd: CUSTOM_ALL_MODELS_FEE,
+            extraChatPackPriceUsd: 5, extraChatPackUsageUsd: 4
+        },
+        studioCredits: {
+            creditsPerUsd: 100, baseFeeUsd: CUSTOM_BASE_FEE,
+            expiryFeesPercent: Object.fromEntries(Object.entries(CUSTOM_EXPIRY_MARKUP).map(([term, rate]) => [term, Math.round(rate * 100)]))
+        },
+        customAndCreditPurchaseTotalUsd: { min: 2, max: 200 }
+    };
+}
+
 function priceStudioCredits(selection = {}) {
     const studio = Number(selection.studio);
     const media = Number(selection.media);
@@ -3542,6 +3561,7 @@ function isAdminAuthed(req, passkey) {
 
 module.exports = {
     createPlansStore,
+    getProductPricingContext,
     adminTokenFromPasskey,
     parseCookies,
     isAdminAuthed,

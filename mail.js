@@ -164,8 +164,32 @@ function detail(label, value, kind) {
     return { label: label, value: value, kind: kind };
 }
 
+async function sendStudioCreditOrderEmail(payment, status) {
+    const to = normalizeEmail(payment.email);
+    if (!to) return { ok: false, skipped: true, error: 'No email on payment' };
+    const { studio, media, expiry } = payment.studioCredits;
+    const duration = { '30d': '30 days from approval', '1y': '1 year from approval', never: 'Never expires' }[expiry];
+    const messages = {
+        waiting: ['Studio credit order received', 'We’ll review your wallet transfer within 1–24 hours.'],
+        approved: ['Your Studio credits are ready', 'Your payment was confirmed and your credits have been added.'],
+        declined: ['Studio credit order declined', 'We could not confirm the payment. Any money sent for this request will be refunded, minus transfer fees charged by the payment provider.']
+    };
+    const [title, message] = messages[status];
+    const details = [
+        detail('Order ID', payment.id, 'code'), detail('Amount', money(payment.amount)),
+        detail('Studio AI credits', String(studio)), detail('Media credits', String(media)),
+        detail('Credit expiry', duration)
+    ];
+    if (status === 'declined' && payment.declineReason) details.push(detail('Reason', String(payment.declineReason)));
+    const url = 'https://www.goldenoai.com/my-plan';
+    const text = [message, ...details.map(item => item.label + ': ' + item.value), url].join('\n');
+    const html = renderBrandedEmail({ title, paragraphs: [message], details, action: { label: 'View payment history', url } });
+    return sendResendEmail({ to, subject: title, text, html });
+}
+
 async function sendPlanRequestReceivedEmail(payment) {
     if (!payment) return { ok: false, skipped: true };
+    if (payment.studioCredits) return sendStudioCreditOrderEmail(payment, 'waiting');
     const to = normalizeEmail(payment.email);
     if (!to) return { ok: false, skipped: true, error: 'No email on payment' };
     const label = planLabel(payment.plan);
@@ -197,6 +221,7 @@ async function sendPlanRequestReceivedEmail(payment) {
 
 async function sendPlanApprovedEmail(payment) {
     if (!payment) return { ok: false, skipped: true };
+    if (payment.studioCredits) return sendStudioCreditOrderEmail(payment, 'approved');
     const to = normalizeEmail(payment.email);
     if (!to) return { ok: false, skipped: true, error: 'No email on payment' };
     const label = planLabel(payment.plan);
@@ -235,6 +260,7 @@ async function sendPlanApprovedEmail(payment) {
 
 async function sendPlanDeclinedEmail(payment) {
     if (!payment) return { ok: false, skipped: true };
+    if (payment.studioCredits) return sendStudioCreditOrderEmail(payment, 'declined');
     const to = normalizeEmail(payment.email);
     if (!to) return { ok: false, skipped: true, error: 'No email on payment' };
     const label = planLabel(payment.plan);

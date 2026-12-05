@@ -313,6 +313,20 @@ function modesForPlan(planId, customPlan) {
     };
 }
 
+function priceStudioCredits(selection = {}) {
+    const studio = Number(selection.studio);
+    const media = Number(selection.media);
+    const expiry = selection.expiry;
+    if (![studio, media].every(value => Number.isInteger(value) && value >= 0 && value <= 10000) ||
+        studio + media === 0 || !Object.hasOwn(CUSTOM_EXPIRY_MARKUP, expiry)) {
+        return { ok: false, error: 'Choose valid Studio AI and Media credit amounts and an expiry.' };
+    }
+    const marginCents = Math.round((studio + media) * CUSTOM_EXPIRY_MARKUP[expiry]);
+    const amountUsd = (CUSTOM_BASE_FEE * 100 + studio + media + marginCents) / 100;
+    if (amountUsd < 2 || amountUsd > 200) return { ok: false, error: 'A Studio credits order must total between $2 and $200.' };
+    return { ok: true, studio, media, expiry, amountUsd };
+}
+
 function priceCustomPlan(selection = {}, legacy = false) {
     const modelSelection = selection.models && typeof selection.models === 'object' ? selection.models : selection;
     const models = {
@@ -2581,8 +2595,11 @@ function createPlansStore(dataDir, options = {}) {
             .sort((a,b) => Number(Boolean(b.alert)) - Number(Boolean(a.alert)) || b.updatedAt.localeCompare(a.updatedAt));
     }
 
-    function createCreditRequest({ deviceId, phone, email, userId, ip, amount, paymentMethod = 'omt' } = {}) {
-        const value = Math.round(Number(amount) * 100) / 100;
+    function createCreditRequest({ deviceId, phone, email, userId, ip, amount, studioCredits, ageConsent, paymentMethod = 'omt' } = {}) {
+        const allocation = studioCredits === undefined ? null : priceStudioCredits(studioCredits || {});
+        if (allocation && ageConsent !== true) return { ok: false, error: 'Confirm you are 18+ or have permission from a parent or guardian.' };
+        if (allocation && !allocation.ok) return allocation;
+        const value = allocation ? allocation.amountUsd : Math.round(Number(amount) * 100) / 100;
         if (!Number.isFinite(value) || value < 2 || value > 200) return { ok: false, error: 'Credit amount must be between $2 and $200.' };
         const normalized = normalizePhone(phone);
         if (!isValidOmtPhone(normalized)) return { ok: false, error: 'Enter a valid sender wallet number.' };
@@ -2592,7 +2609,15 @@ function createPlansStore(dataDir, options = {}) {
         const store = read();
         const ownerKey = accountOwnerKey(uid);
         const payment = { id: 'credit_' + Date.now().toString(36) + '_' + crypto.randomBytes(3).toString('hex'), kind: 'credits', paymentMethod, amount: value, creditAmount: value, plan: 'credits', phone: normalized, deviceId: deviceId || null, userId: uid, email: emailNorm, status: 'waiting', createdAt: new Date().toISOString(), decidedAt: null, ip: typeof ip === 'string' ? ip.trim().slice(0, 64) : null, ownerKey };
+        if (allocation) {
+            if (store.payments.some(p => p.plan === 'credits' && p.status === 'waiting' && paymentOwnerKey(p) === ownerKey)) {
+                return { ok: false, error: 'You already have a pending credit payment.' };
+            }
+            payment.studioCredits = allocation;
+            payment.ageConsent = true;
+        }
         store.payments.unshift(payment); save(); flushSync();
+        if (allocation) return { ok: true, payment };
         const each = roundUsd(value / 4);
         return { ok: true, payment, split: { chatUsd: each, studioUsd: each, mediaUsd: each, documentsUsd: each } };
     }
@@ -2879,6 +2904,7 @@ function createPlansStore(dataDir, options = {}) {
             capsDelta: p.capsDelta || null,
             capsAfter: p.capsAfter || (live && live.caps) || null,
             customPlan: p.customPlan || null,
+            studioCredits: p.studioCredits || null,
             ageConsent: p.ageConsent === true
         };
     }
@@ -2927,6 +2953,23 @@ function createPlansStore(dataDir, options = {}) {
         return result;
     }
 
+    function grantStudioCreditLots(store, ownerKey, paymentId, studioUsd, mediaUsd, expiry, startsAt) {
+        const creditStore = store.credits[ownerKey] || {};
+        if (!Array.isArray(creditStore.studioCustomLots)) creditStore.studioCustomLots = [];
+        if (!Array.isArray(creditStore.mediaCustomLots)) creditStore.mediaCustomLots = [];
+        const creditExpiry = expiry === '30d'
+            ? new Date(startsAt.getTime() + 30 * 24 * 60 * 60 * 1000).toISOString()
+            : (expiry === '1y' ? new Date(startsAt.getTime() + 365 * 24 * 60 * 60 * 1000).toISOString() : null);
+        const addCreditLot = (list, amountUsd, suffix) => {
+            if (!(Number(amountUsd) > 0)) return;
+            list.push({ id: paymentId + '_' + suffix, amountUsd: roundUsd(amountUsd), expiresAt: creditExpiry });
+        };
+        addCreditLot(creditStore.studioCustomLots, studioUsd, 'studio');
+        addCreditLot(creditStore.mediaCustomLots, mediaUsd, 'media');
+        creditStore.totalUsd = roundUsd((Number(creditStore.totalUsd) || 0) + studioUsd + mediaUsd);
+        store.credits[ownerKey] = creditStore;
+    }
+
     function approvePayment(id) {
         const store = read();
         const payment = store.payments.find(p => p.id === id);
@@ -2946,6 +2989,18 @@ function createPlansStore(dataDir, options = {}) {
             return { ok: false, error: 'Payment has no account or device owner' };
         }
         if (payment.kind === 'credits' || payment.plan === 'credits') {
+            if (payment.studioCredits) {
+                const allocation = priceStudioCredits(payment.studioCredits);
+                if (!allocation.ok || Number(payment.amount) !== allocation.amountUsd) {
+                    return { ok: false, error: 'Studio credit details do not match the requested amount.' };
+                }
+                const approvedAt = new Date();
+                grantStudioCreditLots(store, ownerKey, payment.id, allocation.studio / 100, allocation.media / 100, allocation.expiry, approvedAt);
+                payment.status = 'approved';
+                payment.decidedAt = approvedAt.toISOString();
+                save(); flushSync();
+                return { ok: true, payment, credits: getCredits(ownerKey) };
+            }
             const value = Number(payment.creditAmount || payment.amount || 0);
             if (!Number.isFinite(value) || value < 2 || value > 200) return { ok: false, error: 'Invalid credit amount' };
             const each = roundUsd(value / 4);
@@ -2998,20 +3053,7 @@ function createPlansStore(dataDir, options = {}) {
             rollTalkPeriod(u, 'custom', startsAt.toISOString());
             store.usage[ownerKey] = u;
 
-            const creditStore = store.credits[ownerKey] || {};
-            if (!Array.isArray(creditStore.studioCustomLots)) creditStore.studioCustomLots = [];
-            if (!Array.isArray(creditStore.mediaCustomLots)) creditStore.mediaCustomLots = [];
-            const creditExpiry = custom.expiry === '30d'
-                ? new Date(startsAt.getTime() + 30 * 24 * 60 * 60 * 1000).toISOString()
-                : (custom.expiry === '1y' ? new Date(startsAt.getTime() + 365 * 24 * 60 * 60 * 1000).toISOString() : null);
-            const addCreditLot = (list, amountUsd, suffix) => {
-                if (!(Number(amountUsd) > 0)) return;
-                list.push({ id: payment.id + '_' + suffix, amountUsd: roundUsd(amountUsd), expiresAt: creditExpiry });
-            };
-            addCreditLot(creditStore.studioCustomLots, custom.studioCreditsUsd, 'studio');
-            addCreditLot(creditStore.mediaCustomLots, custom.mediaCreditsUsd, 'media');
-            creditStore.totalUsd = roundUsd((Number(creditStore.totalUsd) || 0) + custom.studioCreditsUsd + custom.mediaCreditsUsd);
-            store.credits[ownerKey] = creditStore;
+            grantStudioCreditLots(store, ownerKey, payment.id, custom.studioCreditsUsd, custom.mediaCreditsUsd, custom.expiry, startsAt);
             if (phone) store.phoneIndex[phone] = ownerKey;
 
             payment.status = 'approved';

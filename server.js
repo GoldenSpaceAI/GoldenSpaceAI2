@@ -3866,19 +3866,24 @@ app.post('/api/upgrade/request', async (req, res) => {
     const ip = clientIp(req);
     const paymentMethod = resolveManualPaymentMethod(body, res);
     if (!paymentMethod) return;
-    const result = plansStore.createPaymentRequest({
-        paymentMethod,
-        deviceId,
-        plan: body.plan,
-        billingPeriod: body.billingPeriod,
-        phone: body.phone,
-        email,
-        userId: sessionUser.id,
-        ip,
-        currentPlan,
-        customPlan: body.plan === 'custom' ? body.customPlan : null,
-        ageConsent: body.ageConsent === true
-    });
+    const result = body.plan === 'credits'
+        ? plansStore.createCreditRequest({
+            paymentMethod, deviceId, phone: body.phone, email, userId: sessionUser.id, ip,
+            studioCredits: body.studioCredits || {}, ageConsent: body.ageConsent
+        })
+        : plansStore.createPaymentRequest({
+            paymentMethod,
+            deviceId,
+            plan: body.plan,
+            billingPeriod: body.billingPeriod,
+            phone: body.phone,
+            email,
+            userId: sessionUser.id,
+            ip,
+            currentPlan,
+            customPlan: body.plan === 'custom' ? body.customPlan : null,
+            ageConsent: body.ageConsent === true
+        });
     if (!result.ok) {
         return res.status(400).json(result);
     }

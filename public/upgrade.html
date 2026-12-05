@@ -373,21 +373,8 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
 .gsa-upgrade .cta-row{justify-content:flex-end;margin-top:22px}
 .gsa-upgrade .cta-row .btn{min-width:240px}
 .gsa-upgrade .stack-note{border-radius:14px;font-size:12px}
-.credit-section{margin-top:36px;border:1px solid var(--border);border-radius:18px;background:var(--panel);overflow:hidden}
-.credit-section summary{padding:24px;cursor:pointer;display:flex;justify-content:space-between;gap:18px;align-items:center;list-style:none}
-.credit-section summary::-webkit-details-marker{display:none}
-.credit-section summary strong{display:block;font-size:18px;letter-spacing:-.02em;margin-bottom:6px}
-.credit-section summary span span:last-child{font-size:13px;color:var(--muted)}
-.expand-indicator{font-size:25px;color:var(--gold)}
-.credit-section[open] .expand-indicator{transform:rotate(45deg)}
-.gsa-upgrade .credit-topup{margin:0;padding:24px;border:0;border-top:1px solid var(--border);border-radius:0;box-shadow:none}
-.credit-topup h3{margin:0 0 8px;font-size:17px}
-.credit-topup .lead{font-size:13px;max-width:720px;color:var(--muted)}
-.credit-fields{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin:22px 0}
-.credit-fields input{width:100%;max-width:100%;min-height:46px}
-.credit-allocation{grid-column:2;grid-row:1;align-self:end;padding:13px 16px;border-radius:10px;background:var(--bg);border:1px solid var(--border);font-size:12px;line-height:1.6;color:var(--text)}
 .plan-help{padding:28px 0;display:flex;justify-content:space-between;gap:12px;color:var(--muted);font-size:12px}
-@media(max-width:700px){body.gsa-upgrade main{padding-top:30px}.section-heading{align-items:flex-start;flex-direction:column;gap:12px}.gsa-upgrade .plans{grid-template-columns:1fr}.gsa-upgrade .plan-card{padding:24px}.gsa-upgrade .plan-card .mode-row{min-height:0}.gsa-upgrade .cta-row .btn{width:100%}.credit-fields{grid-template-columns:1fr}.credit-allocation{grid-column:auto;grid-row:auto}.credit-section summary,.gsa-upgrade .credit-topup{padding:20px}.plan-help{flex-direction:column}.billing-option span{display:block;margin-left:0}}
+@media(max-width:700px){body.gsa-upgrade main{padding-top:30px}.section-heading{align-items:flex-start;flex-direction:column;gap:12px}.gsa-upgrade .plans{grid-template-columns:1fr}.gsa-upgrade .plan-card{padding:24px}.gsa-upgrade .plan-card .mode-row{min-height:0}.gsa-upgrade .cta-row .btn{width:100%}.plan-help{flex-direction:column}.billing-option span{display:block;margin-left:0}}
 </style>
 <style>
 </style>
@@ -400,7 +387,7 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
 .payment-unavailable { color:var(--muted); cursor:not-allowed; }
 .payment-unavailable small { margin-inline-start:5px; white-space:nowrap; }
 </style>
-<style>.payment-picker img{width:64px;height:38px;object-fit:contain;background:white;border-radius:6px}.payment-picker label{min-height:62px}#creditPaymentDetails[hidden],#creditMethodContinue[hidden]{display:none}#creditPaymentDetails{margin-top:16px}</style>
+<style>.payment-picker img{width:64px;height:38px;object-fit:contain;background:white;border-radius:6px}.payment-picker label{min-height:62px}</style>
 <style>
 .payment-picker{display:grid;gap:10px;max-width:540px}
 .payment-picker :is(label,a).payment-card{position:relative;display:grid;grid-template-columns:78px minmax(0,1fr) 20px;gap:14px;min-height:78px;padding:12px 16px;background:var(--panel,var(--surface-1));border-radius:14px;text-align:start}
@@ -587,7 +574,7 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
           <div class="custom-field custom-field-wide">
             <label for="customExtraCount">Extra chat usage packs</label>
             <div class="custom-extra-fields">
-              <input type="number" id="customExtraCount" min="0" max="19" step="1" value="0" aria-label="Number of extra shared chat usage packs">
+              <input type="number" id="customExtraCount" min="0" max="19" step="1" placeholder="0" aria-label="Number of extra shared chat usage packs">
             </div>
             <small>Each $5 pack adds $4 of chat usage shared across every AI model in your plan.</small>
           </div>
@@ -600,8 +587,8 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
         <h4>2. Studio and Media credits</h4>
         <p class="custom-step-help">Choose separate credit balances and how long they stay available.</p>
         <div class="custom-grid">
-          <div class="custom-field"><label for="customStudioCredits">Studio AI credits (USD budget)</label><input type="number" id="customStudioCredits" min="0" max="100" step="0.01" value="0"><small>$1 budget = 100 credits.</small></div>
-          <div class="custom-field"><label for="customMediaCredits">Media credits (USD budget)</label><input type="number" id="customMediaCredits" min="0" max="100" step="0.01" value="0"><small>$1 budget = 100 credits.</small></div>
+          <div class="custom-field"><label for="customStudioCredits">Studio AI credits (USD budget)</label><input type="number" id="customStudioCredits" min="0" max="100" step="0.01" placeholder="0"><small>$1 budget = 100 credits.</small></div>
+          <div class="custom-field"><label for="customMediaCredits">Media credits (USD budget)</label><input type="number" id="customMediaCredits" min="0" max="100" step="0.01" placeholder="0"><small>$1 budget = 100 credits.</small></div>
           <div class="custom-field custom-field-wide"><label for="customExpiry">Credit expiry</label><select id="customExpiry"><option value="30d">30 days · no added expiry fee</option><option value="1y">1 year · 10% expiry fee</option><option value="never">Never expire · 20% expiry fee</option></select><small>The expiry fee is kept as margin; it is not added to AI credits. Model access and usage last 30 days.</small></div>
         </div>
         <p class="err" id="customStepError2" role="alert" hidden></p>
@@ -620,6 +607,32 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
         <div class="custom-wizard-actions"><button type="button" class="btn ghost" id="customWizardBack3">Back</button><button type="button" class="btn primary" id="customWizardPay">Continue to payment</button></div>
       </div>
     </section>
+    <section class="custom-builder" id="studioCreditsBuilder" hidden aria-labelledby="studioCreditsTitle">
+      <div class="custom-wizard-head">
+        <div><p class="section-kicker" id="studioCreditsStepLabel">STEP 1 OF 2 · CREDITS AND EXPIRY</p><h3 id="studioCreditsTitle">Add Studio credits</h3></div>
+        <button type="button" class="btn ghost" id="studioCreditsBackPlans">Back to plans</button>
+      </div>
+      <p class="builder-note">Add to your Studio AI and Media balances with a one-time payment.</p>
+      <div class="custom-wizard-panel" id="studioCreditsStep1">
+        <h4>1. Choose credits and expiry</h4>
+        <div class="custom-grid">
+          <div class="custom-field"><label for="studioCreditCount">Studio AI credits</label><input type="number" id="studioCreditCount" min="0" max="10000" step="1" placeholder="0"></div>
+          <div class="custom-field"><label for="mediaCreditCount">Media credits</label><input type="number" id="mediaCreditCount" min="0" max="10000" step="1" placeholder="0"></div>
+          <div class="custom-field custom-field-wide"><label for="studioCreditExpiry">Credit expiry</label><select id="studioCreditExpiry"><option value="30d">Monthly (30 days) · no expiry fee</option><option value="1y">Yearly (1 year) · 10% expiry fee</option><option value="never">Never expire · 20% expiry fee</option></select><small>100 credits cost $1 before fees. A $1 base fee applies. Expiry starts when payment is approved.</small></div>
+        </div>
+        <p class="err" id="studioCreditsError" role="alert" hidden></p>
+        <div class="custom-wizard-actions"><span></span><button type="button" class="btn primary" id="studioCreditsReview">Review credits</button></div>
+      </div>
+      <div class="custom-wizard-panel" id="studioCreditsStep2" hidden>
+        <h4>2. Review your credits</h4>
+        <div class="custom-receipt">
+          <div class="custom-receipt-title">Order summary</div>
+          <ul class="custom-breakdown" id="studioCreditsBreakdown"></ul>
+          <div class="custom-total"><span>Total due</span><strong id="studioCreditsTotal"></strong></div>
+        </div>
+        <div class="custom-wizard-actions"><button type="button" class="btn ghost" id="studioCreditsEdit">Back</button><button type="button" class="btn primary" id="studioCreditsPay">Continue to payment</button></div>
+      </div>
+    </section>
     <section class="comparison" id="planComparison" aria-labelledby="comparisonTitle" hidden>
       <h3 id="comparisonTitle">Compare plan features</h3>
       <div class="comparison-scroll" role="region" aria-label="Plan comparison table" tabindex="0"><table id="comparisonTable"></table></div>
@@ -633,39 +646,6 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
       <div class="stack-preview" id="stackPreview"></div>
     </div>
     <p class="footnote">Offers match <a href="/terms">Terms §3</a>. Separate allowances — no borrowing between modes. List prices only.</p>
-    <details class="credit-section">
-      <summary><span><span class="section-kicker">EXTRA CAPACITY</span><strong>Need a little more usage?</strong><span>Explore credit top-ups for your current plan.</span></span><span class="expand-indicator" aria-hidden="true">+</span></summary>
-          <div class="panel credit-topup"><h3>Add usage credits</h3><p class="lead">Top-up credits never expire. Studio AI and Media balances remain separate. Top-ups do not unlock premium models.</p><fieldset class="payment-picker">
-      <legend>Payment method</legend>
-      <label class="payment-card"><input type="radio" name="credits-payment" value="omt" checked><span class="payment-logo"><img src="https://ir-omt-s3-media.s3.eu-west-1.amazonaws.com/informative/services/9BCnyOLP6mO5eviJjGAGTxh02.jpg" alt=""></span><span class="payment-copy"><strong>OMT Pay</strong><small>Wallet-to-wallet transfer</small></span><span class="payment-indicator" aria-hidden="true"></span></label>
-      <label class="payment-card payment-unavailable"><input type="radio" name="credits-payment" value="whish" disabled><span class="payment-logo"><img src="https://upload.wikimedia.org/wikipedia/commons/e/e1/Logo_Whish_Money_%28Lebanon%29.png" alt=""></span><span class="payment-copy"><strong>Whish Money</strong><small data-whish-caption>Manual transfer unavailable</small></span><span class="payment-indicator" aria-hidden="true"></span></label>
-    </fieldset>
-    <div id="creditPaymentDetails">
-      <div class="credit-fields">
-        <div><label class="field" for="creditAmount">Amount (USD, $2–$200)</label><input id="creditAmount" type="number" min="2" max="200" step="0.01" value="2"></div>
-        <div class="credit-allocation">Top-ups are split equally across Chat, Studio AI, Media, and Documents.</div>
-        <div><label class="field" for="creditPhone">Sender wallet number</label><input id="creditPhone" type="tel" inputmode="numeric" autocomplete="tel"></div>
-        <div><label class="field" for="creditPhoneConfirm">Confirm sender wallet number</label><input id="creditPhoneConfirm" type="tel" inputmode="numeric"></div>
-      </div>
-      <button type="button" class="btn ghost" id="creditMethodContinue">Review transfer</button>
-      <div class="pay-box" id="creditReview" hidden>
-        <div class="pay-row"><span class="k">Wallet app</span><span class="v" id="creditWallet"></span></div>
-        <div class="pay-row"><span class="k">Exact amount</span><span class="v amt" id="creditTotal"></span></div>
-        <div class="pay-row"><span class="k">Send to</span><span class="recipient-value"><bdi class="v" id="creditRecipient"></bdi><button class="copy-recipient" type="button" data-copy-recipient="creditRecipient">Copy number</button></span></div>
-        <div class="pay-row"><span class="k">Sender wallet</span><bdi class="v" id="creditSender"></bdi></div>
-        <ol class="pay-steps">
-          <li>In the wallet app, choose a wallet-to-wallet transfer and check the recipient number.</li>
-          <li>Send the exact USD amount from the sender number shown above.</li>
-          <li>Wait for a successful transfer, then submit it here for review.</li>
-        </ol>
-        <details class="transfer-help"><summary>What if the transfer is pending or incorrect?</summary><p>Save the receipt and check your wallet history before trying again. If the amount or recipient is wrong, <a href="/contact">contact support</a> before sending another payment.</p></details>
-        <label class="check"><input type="checkbox" id="creditTransferConfirmed"><span>I checked the recipient, sender and USD amount, and my wallet shows a successful transfer.</span></label>
-        <button class="btn primary" type="button" id="creditRequest" disabled>Submit top-up for review</button>
-      </div>
-      <p class="err" id="creditErr" role="alert" hidden></p><p class="status" id="creditStatus" role="status" hidden></p>
-    </div></div>
-
-    </details>
     <div class="plan-help"><span>Questions about your subscription?</span><a href="/my-plan">View your plan &amp; payment history →</a></div>
 
   </section>
@@ -673,7 +653,7 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
   <section class="step" id="step3">
     <div class="panel">
       <h2>Review and accept</h2>
-      <p class="err" id="pendingPaymentError" role="alert" hidden>This plan already has a payment waiting for review. Check <a href="/my-plan">My Plan</a> before sending another transfer.</p>
+      <p class="err" id="pendingPaymentError" role="alert" hidden>This purchase already has a payment waiting for review. Check <a href="/my-plan">My Plan</a> before sending another transfer.</p>
       <p class="err" id="paymentLookupError" role="alert" hidden>We could not check for an existing payment. Try again before sending money.</p>
       <p class="lead">Confirm both before sending your transfer.</p>
       <p class="guardian-note">Note: If you are under 18, please have a parent or legal guardian review and complete your OMT or Whish payment.</p>
@@ -914,6 +894,7 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
   function updateWhatsAppPayment() {
     const link = document.getElementById('whatsappPayment');
     if (!link || !selected) return;
+    link.style.display = selected.id === 'credits' ? 'none' : '';
     const period = billingPeriod === 'yearly' ? 'Yearly' : 'Monthly';
     const message = 'Hello, please help me purchase my GoldenoAI subscription.\n\n' +
       'GoldenoAI account email: ' + (whatsappAccountEmail || '[enter your email]') +
@@ -1055,7 +1036,58 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
     showStep(5);
   });
 
-  function priceFor(plan) { return plan.id === 'custom' ? plan.price : (billingPeriod === 'yearly' ? plan.annualPrice : plan.price); }
+  const creditExpiryLabels = { '30d':'30 days', '1y':'1 year', never:'Never expires' };
+  function studioCreditOrder() {
+    const studio = Number(document.getElementById('studioCreditCount').value);
+    const media = Number(document.getElementById('mediaCreditCount').value);
+    const expiry = document.getElementById('studioCreditExpiry').value;
+    const margin = Math.round((studio + media) * CUSTOM_EXPIRY[expiry]);
+    const price = (100 + studio + media + margin) / 100;
+    if (![studio, media].every(value => Number.isInteger(value) && value >= 0 && value <= 10000) || studio + media === 0) {
+      return { error:'Enter up to 10,000 whole credits per balance and choose at least one credit.' };
+    }
+    if (!Object.hasOwn(CUSTOM_EXPIRY, expiry) || price < 2 || price > 200) {
+      return { error:'Your total must be between $2 and $200.' };
+    }
+    return { id:'credits', label:'Studio credits', studioCredits:{studio, media, expiry}, price, margin };
+  }
+  function showStudioCreditsWizard(step) {
+    showCustomWizard(Boolean(step));
+    document.getElementById('customBuilder').hidden = true;
+    document.getElementById('studioCreditsBuilder').hidden = !step;
+    document.getElementById('studioCreditsStep1').hidden = step !== 1;
+    document.getElementById('studioCreditsStep2').hidden = step !== 2;
+    document.getElementById('studioCreditsStepLabel').textContent = step === 2 ? 'STEP 2 OF 2 · REVIEW' : 'STEP 1 OF 2 · CREDITS AND EXPIRY';
+  }
+  function reviewStudioCredits() {
+    const order = studioCreditOrder();
+    const error = document.getElementById('studioCreditsError');
+    error.textContent = order.error || '';
+    error.hidden = !order.error;
+    if (order.error) return false;
+    selected = order;
+    const {studio, media, expiry} = order.studioCredits;
+    const rows = [
+      'Base fee <b>$1.00</b>',
+      studio ? 'Studio AI: ' + studio + ' credits <b>$' + (studio / 100).toFixed(2) + '</b>' : '',
+      media ? 'Media: ' + media + ' credits <b>$' + (media / 100).toFixed(2) + '</b>' : '',
+      'Expiry: ' + creditExpiryLabels[expiry] + ' <b>$' + (order.margin / 100).toFixed(2) + '</b>'
+    ];
+    document.getElementById('studioCreditsBreakdown').innerHTML = rows.filter(Boolean).map(row => '<li>' + row + '</li>').join('');
+    document.getElementById('studioCreditsTotal').textContent = '$' + order.price.toFixed(2);
+    showStudioCreditsWizard(2);
+    return true;
+  }
+  document.getElementById('studioCreditsBackPlans').onclick = () => { selected = null; showStudioCreditsWizard(0); renderPlans(); };
+  document.getElementById('studioCreditsReview').onclick = reviewStudioCredits;
+  document.getElementById('studioCreditsEdit').onclick = () => showStudioCreditsWizard(1);
+  document.getElementById('studioCreditsPay').onclick = async () => {
+    if (!reviewStudioCredits()) return;
+    if (!(await ensureLoggedIn({ redirect: false }))) { redirectToLogin(true); return; }
+    showStep(5);
+  };
+
+  function priceFor(plan) { return ['custom','credits'].includes(plan.id) ? plan.price : (billingPeriod === 'yearly' ? plan.annualPrice : plan.price); }
 
   function renderPlans() {
     renderComparison();
@@ -1069,9 +1101,16 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
         '<div class="price"><span class="amt">$' + priceFor(p) + '</span><span class="per">USD</span></div>' +
         '<div class="billing">' + (billingPeriod === 'yearly' ? 'per year · 12 months of access · monthly allowances renew' : 'per 30 days') + ' · no auto-renew</div>' +
         '<div class="mode-row">' + modes + '</div><ul>' + lis + '</ul></button>';
-    }).join('') + '<button type="button" class="plan-card" id="customPlanCard" data-id="custom"><div class="head"><h3>Custom</h3><span class="select-mark">Selected</span></div><div class="price"><span class="amt">From $2</span><span class="per">USD</span></div><div class="billing">One-time · $2–$200 · no auto-renew</div><div class="mode-row"><span class="mode-pill">Choose AI models</span><span class="mode-pill">Chat usage</span><span class="mode-pill">Studio + Media</span></div><ul><li>Shape a plan around what you use</li><li>Review the full total before checkout</li></ul></button>';
+    }).join('') + '<button type="button" class="plan-card" id="customPlanCard" data-id="custom"><div class="head"><h3>Custom</h3><span class="select-mark">Selected</span></div><div class="price"><span class="amt">From $2</span><span class="per">USD</span></div><div class="billing">One-time · $2–$200 · no auto-renew</div><div class="mode-row"><span class="mode-pill">Choose AI models</span><span class="mode-pill">Chat usage</span><span class="mode-pill">Studio + Media</span></div><ul><li>Shape a plan around what you use</li><li>Review the full total before checkout</li></ul></button>' +
+      '<button type="button" class="plan-card" data-id="credits"><div class="head"><h3>Add Studio credits</h3></div><div class="price"><span class="amt">From $2</span><span class="per">USD</span></div><div class="billing">One-time credit purchase</div><div class="mode-row"><span class="mode-pill">Studio AI</span><span class="mode-pill">Media</span></div><ul><li>Choose how many credits to add</li><li>30 days, 1 year, or no expiry</li></ul></button>';
     root.querySelectorAll('.plan-card').forEach(btn => {
       btn.addEventListener('click', () => {
+        if (btn.dataset.id === 'credits') {
+          selected = null;
+          showStudioCreditsWizard(1);
+          document.getElementById('studioCreditsBuilder').scrollIntoView({block:'start'});
+          return;
+        }
         const isCustom = btn.dataset.id === 'custom';
         if (isCustom) {
           selected = { id:'custom', label:'Custom plan', price:customChoice().total, annualPrice:customChoice().total, customPlan:customChoice() };
@@ -1200,7 +1239,7 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
     document.getElementById('toStep3').disabled = true;
     document.getElementById('payAmount').textContent = '$' + priceFor(selected).toFixed(2) + ' USD';
     document.getElementById('fromPhone').textContent = a;
-    document.getElementById('payPlan').textContent = selected.label + ' · $' + priceFor(selected).toFixed(2) + (selected.id === 'custom' ? ' one-time · model access and usage: 30 days · credits: ' + ({'30d':'30 days','1y':'1 year',never:'never'}[selected.customPlan.expiry]) : (billingPeriod === 'yearly' ? ' / year (12 months)' : ' / 30 days'));
+    document.getElementById('payPlan').textContent = selected.label + ' · $' + priceFor(selected).toFixed(2) + (selected.id === 'custom' ? ' one-time · model access and usage: 30 days · credits: ' + ({'30d':'30 days','1y':'1 year',never:'never'}[selected.customPlan.expiry]) : selected.id === 'credits' ? ' one-time · ' + creditExpiryLabels[selected.studioCredits.expiry] : (billingPeriod === 'yearly' ? ' / year (12 months)' : ' / 30 days'));
     showStep(3);
   });
 
@@ -1228,7 +1267,8 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
           paymentMethod: checkoutMethod,
           acceptedPolicies: document.getElementById('acceptPolicies').checked,
           ageConsent: document.getElementById('acceptAgeConsent').checked,
-          customPlan: selected.id === 'custom' ? selected.customPlan : null
+          customPlan: selected.id === 'custom' ? selected.customPlan : null,
+          studioCredits: selected.id === 'credits' ? selected.studioCredits : undefined
         })
       });
       const data = await res.json();
@@ -1251,94 +1291,11 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
     }
   });
 
-  const creditAmount = document.getElementById('creditAmount');
-  const creditReview = document.getElementById('creditReview');
-  const creditConfirmed = document.getElementById('creditTransferConfirmed');
-  const creditSubmit = document.getElementById('creditRequest');
-  const creditError = document.getElementById('creditErr');
-  let creditTransfer = null;
-  function resetCreditReview() {
-    creditTransfer = null;
-    creditReview.hidden = true;
-    creditConfirmed.checked = false;
-    creditSubmit.disabled = true;
-    creditError.hidden = true;
-  }
-  document.querySelectorAll('[name="credits-payment"], #creditAmount, #creditPhone, #creditPhoneConfirm').forEach(input => {
-    input.addEventListener('input', resetCreditReview);
-  });
-  creditConfirmed.onchange = () => { creditSubmit.disabled = !creditConfirmed.checked; };
-  document.getElementById('creditMethodContinue').onclick = async () => {
-    resetCreditReview();
-    const paymentMethod = selectedMethod('credits');
-    const method = manualMethods[paymentMethod];
-    const amount = Number(creditAmount.value);
-    const phone = digits(document.getElementById('creditPhone').value);
-    const confirmPhone = digits(document.getElementById('creditPhoneConfirm').value);
-    let error = '';
-    if (!method) error = 'Payment details could not load. Refresh before sending money.';
-    else if (!creditAmount.validity.valid || amount < 2 || amount > 200) error = 'Enter an amount from $2 to $200.';
-    else if (phone.length < 7 || phone.length > 15 || phone !== confirmPhone) error = 'Enter and confirm the same valid sender wallet number.';
-    if (error) {
-      creditError.textContent = error;
-      creditError.hidden = false;
-      return;
-    }
-    if (!(await ensureLoggedIn({ redirect: false }))) { redirectToLogin(false); return; }
-    if (paymentMethod !== selectedMethod('credits') || amount !== Number(creditAmount.value) ||
-        phone !== digits(document.getElementById('creditPhone').value) ||
-        confirmPhone !== digits(document.getElementById('creditPhoneConfirm').value)) return;
-    try {
-      if (await hasPendingPayment('credits')) {
-        throw new Error('A top-up is already waiting for review. Check My Plan before sending another transfer.');
-      }
-    } catch (error) {
-      creditError.textContent = error.message;
-      creditError.hidden = false;
-      return;
-    }
-    if (paymentMethod !== selectedMethod('credits') || amount !== Number(creditAmount.value) ||
-        phone !== digits(document.getElementById('creditPhone').value) ||
-        confirmPhone !== digits(document.getElementById('creditPhoneConfirm').value)) return;
-    creditTransfer = { paymentMethod, amount, phone };
-    document.getElementById('creditWallet').textContent = method.label;
-    document.getElementById('creditTotal').textContent = '$' + amount.toFixed(2) + ' USD';
-    document.getElementById('creditRecipient').textContent = method.destination;
-    document.getElementById('creditSender').textContent = phone;
-    document.getElementById('creditStatus').hidden = true;
-    creditReview.hidden = false;
-    creditConfirmed.focus();
-  };
-  creditSubmit.onclick = async () => {
-    if (!creditTransfer || !creditConfirmed.checked) return;
-    creditSubmit.disabled = true;
-    const transfer = creditTransfer;
-    const creditInputs = document.querySelectorAll('[name="credits-payment"]:enabled, #creditAmount, #creditPhone, #creditPhoneConfirm, #creditMethodContinue, #creditTransferConfirmed');
-    creditInputs.forEach(input => { input.disabled = true; });
-    creditError.hidden = true;
-    try {
-      const res = await fetch('/api/credits/request', {
-        method: 'POST', credentials: 'include',
-        headers: { 'Content-Type': 'application/json', 'X-Client-Id': ensureClientId() },
-        body: JSON.stringify(transfer)
-      });
-      const data = await res.json();
-      if (!res.ok || !data.ok) throw new Error(data.error || 'Could not submit your transfer for review.');
-      resetCreditReview();
-      const status = document.getElementById('creditStatus');
-      status.textContent = 'Top-up submitted. Review takes 1–24 hours. Track it on My Plan.';
-      status.hidden = false;
-    } catch (error) {
-      creditError.textContent = error.message;
-      creditError.hidden = false;
-      creditSubmit.disabled = false;
-    } finally {
-      creditInputs.forEach(input => { input.disabled = false; });
-    }
-  };
-
   function redirectToLogin(continuePurchase) {
     let destination = '/upgrade';
+    if (continuePurchase && selected?.id === 'credits') {
+      try { sessionStorage.setItem('gsa_studio_credit_order', JSON.stringify(selected.studioCredits)); } catch (_) {}
+    }
     if (continuePurchase && selected) destination += '?plan=' + encodeURIComponent(selected.id) + '&billing=' + encodeURIComponent(billingPeriod) + '&continue=1';
     try { sessionStorage.setItem('gsa_post_login', destination); } catch (e) {}
     window.location.replace('/login?next=' + encodeURIComponent(destination));
@@ -1410,7 +1367,19 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
   renderPlans();
   ensureLoggedIn({ redirect: false }).then(function(ok) {
     if (ok) loadStatus();
-    if (ok && upgradeParams.get('continue') === '1') showStep(5);
+    if (planFromReturn === 'credits') {
+      try {
+        const stored = JSON.parse(sessionStorage.getItem('gsa_studio_credit_order') || 'null');
+        sessionStorage.removeItem('gsa_studio_credit_order');
+        if (stored) {
+          document.getElementById('studioCreditCount').value = stored.studio || '';
+          document.getElementById('mediaCreditCount').value = stored.media || '';
+          document.getElementById('studioCreditExpiry').value = stored.expiry;
+        }
+      } catch (_) {}
+      showStudioCreditsWizard(1);
+      if (ok && upgradeParams.get('continue') === '1' && reviewStudioCredits()) showStep(5);
+    } else if (ok && upgradeParams.get('continue') === '1') showStep(5);
   });
 })();
 </script>

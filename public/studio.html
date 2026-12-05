@@ -531,7 +531,13 @@ function offerGamePublishing(){
  currentArtifact=cloneArtifact(game);renderArtifact(currentArtifact);
  add('assistant',arabic?'اضغط **نشر اللعبة** أدناه لمراجعة لعبتك ونشرها والحصول على رابط عام.':'Click **Publish game** below to review your game and publish it with a public link.',[],currentArtifact);
 }
+let cancelStudioVideoSetup=null, sendAfterVideoSetup=false;
 async function sendMessage(){
+ if(cancelStudioVideoSetup&&($('input').value.trim()||studioAttachments.length)){
+  sendAfterVideoSetup=busy;
+  cancelStudioVideoSetup();
+  if(busy)return;
+ }
  if(!busy)window.consumeStudioCommand?.();
  const text=$('input').value.trim();if((!text&&!studioAttachments.length)||busy)return;const outgoing=studioAttachments.splice(0,3);studioActiveAttachments=outgoing;renderStudioAttachments();const sentMode=selectedTool;studioRequestDeadline=Date.now()+120000;studioLastSources=[];$('input').value='';autoSize();add('user',text||'Please review the attached files.',[],null,sentMode);messages[messages.length-1].attachments=outgoing.map(a=>({kind:a.kind,name:a.name}));renderMessages();busy=true;$('send').disabled=true;
  try{
@@ -545,7 +551,10 @@ async function sendMessage(){
    else await generalChat(text)
   }
  }catch(e){add('assistant',e.message||'Something went wrong. Please try again.')}
- finally{studioActiveAttachments=[];busy=false;$('send').disabled=false;thinking(false);loadStudioAccount()}
+ finally{
+  studioActiveAttachments=[];busy=false;$('send').disabled=false;thinking(false);loadStudioAccount();
+  if(sendAfterVideoSetup){sendAfterVideoSetup=false;queueMicrotask(sendMessage)}
+ }
 }
 async function beginTask(tool,topic){
  studioResearchTopic=topic;
@@ -749,49 +758,71 @@ async function searchImages(topic){
 async function createVideo(topic,details){
  const prompt=[topic,details].filter(Boolean).join('. ');
  add('assistant','Choose your video settings.');const videoMessage=messages[messages.length-1];const videoPanel=()=>$('messages').children[messages.indexOf(videoMessage)]?.querySelector('.message-body');const videoCard=document.createElement('div');const setVideoStatus=value=>{videoMessage.text=value;const label=videoPanel()?.querySelector('.message-copy');if(label)label.textContent=value;save()};videoCard.className='video-inline-card';videoPanel().appendChild(videoCard);
- videoCard.innerHTML='<section class="video-config"><h2>Bring your idea to life</h2><p class="video-subtitle">A short cinematic clip with generated sound and dialogue.</p><div class="video-options"><label>Quality<select id="videoQuality"><option value="480p">480p · Standard</option><option value="720p">720p · HD</option></select></label><label>Duration<select id="videoDuration"><option value="5">5 seconds</option><option value="8">8 seconds</option></select></label><label>Format<select id="videoFormat"><option value="16:9">Landscape · 16:9</option><option value="9:16">Reel · 9:16</option></select></label></div><div class="video-cost"><span>Media credits for this clip</span><strong id="videoCost">10 credits</strong></div><p id="videoBalance">Checking balance…</p><button id="videoConfirm" class="video-confirm" type="button" disabled>Confirm &amp; generate</button> <button id="videoCancel" type="button">Cancel</button></section>';
+ videoCard.innerHTML='<section class="video-config"><h2>Video settings</h2><p class="video-subtitle">A short cinematic clip with generated sound and dialogue.</p><div class="video-options"><label>Quality<select id="videoQuality"><option value="480p">480p · Standard</option><option value="720p">720p · HD</option></select></label><label>Duration<select id="videoDuration"><option value="5">5 seconds</option><option value="8">8 seconds</option></select></label><label>Format<select id="videoFormat"><option value="16:9">Landscape · 16:9</option><option value="9:16">Reel · 9:16</option></select></label></div><div class="video-cost"><span>Media credits for this clip</span><strong id="videoCost">10 credits</strong></div><p id="videoBalance" role="status">Checking balance…</p><button id="videoConfirm" class="video-confirm" type="button" disabled>Confirm &amp; generate</button> <button id="videoCancel" type="button">Cancel</button></section>';
  const costs={'480p:5':10,'480p:8':16,'720p:5':15,'720p:8':24};
+ const qualityInput=videoCard.querySelector('#videoQuality');
+ const durationInput=videoCard.querySelector('#videoDuration');
+ const formatInput=videoCard.querySelector('#videoFormat');
+ const costLabel=videoCard.querySelector('#videoCost');
+ const balanceLabel=videoCard.querySelector('#videoBalance');
  const confirm=videoCard.querySelector('#videoConfirm');
  const cancel=videoCard.querySelector('#videoCancel');
- const cancelVideo=message=>{setVideoStatus(message);videoCard.remove()};
- let balance;
+ const settings=videoCard.firstElementChild;
+ let balance, awaitingConfirmation=false, closed=false;
+ const update=()=>{
+  const cost=costs[qualityInput.value+':'+durationInput.value];
+  costLabel.textContent=cost+' credits';
+  confirm.disabled=closed||!Number.isFinite(balance)||balance<cost;
+  if(awaitingConfirmation&&busy)$('send').disabled=!confirm.disabled;
+  balanceLabel.textContent=Number.isFinite(balance)
+   ? balance+' Media credits available'+(balance<cost?' · '+(cost-balance)+' more needed for this clip.':'')
+   : 'Media credit balance is temporarily unavailable.';
+ };
+ for(const input of [qualityInput,durationInput,formatInput])input.onchange=update;
+ const closeSettings=()=>videoCard.remove();
+ const showUnavailable=()=>{
+  closed=true;
+  setVideoStatus('Video generation unavailable.');
+  if(!videoCard.contains(settings))videoCard.replaceChildren(settings);
+  confirm.onclick=null;
+  cancel.textContent='Close';
+  cancel.onclick=closeSettings;
+  update();
+ };
  try{
   const response=await fetch('/api/studio/credits',{headers:studioHeaders(),credentials:'same-origin',signal:AbortSignal.timeout(10000)});
   if(!response.ok)throw new Error('Balance unavailable');
   const credits=await response.json();
   balance=Number(credits.available?.media??0);
-  if(!Number.isFinite(balance))throw new Error('Invalid balance');
- }catch(e){
-  cancelVideo('Video request canceled because I couldn’t check your Media credits. You can keep chatting.');
+ }catch(e){}
+ if(!Number.isFinite(balance)||balance<Math.min(...Object.values(costs))){
+  showUnavailable();
   return;
  }
- const minimum=Math.min(...Object.values(costs));
- if(balance<minimum){
-  cancelVideo('Video request canceled. The lowest-cost video requires '+minimum+' Media credits and you have '+balance+'. You can keep chatting.');
-  return;
- }
- const update=()=>{
-  const cost=costs[$('videoQuality').value+':'+$('videoDuration').value];
-  $('videoCost').textContent=cost+' credits';
-  confirm.disabled=balance<cost;
-  $('videoBalance').textContent=balance+' Media credits available'+(confirm.disabled?' · Choose a lower-cost option or cancel.':'');
- };
- for(const id of ['videoQuality','videoDuration','videoFormat'])$(id).onchange=update;
- update();
  const approved=await new Promise(resolve=>{
-  confirm.onclick=()=>{if(!confirm.disabled)resolve(true)};
-  cancel.onclick=()=>resolve(false);
+  awaitingConfirmation=true;
+  const finish=approved=>{
+   awaitingConfirmation=false;
+   cancelStudioVideoSetup=null;
+   resolve(approved);
+  };
+  confirm.onclick=()=>{if(!confirm.disabled)finish(true)};
+  cancel.onclick=()=>finish(false);
+  cancelStudioVideoSetup=()=>finish(false);
+  update();
  });
  if(!approved){
-  cancelVideo('Video request canceled. You can keep chatting.');
+  setVideoStatus('Video setup closed.');
+  closeSettings();
   return;
  }
- const quality=$('videoQuality').value,duration=Number($('videoDuration').value),format=$('videoFormat').value,cost=costs[quality+':'+duration];
- $('videoConfirm').disabled=true;setVideoStatus('Creating video · '+cost+' Media credits');videoCard.innerHTML='<div class="video-generation" role="status" aria-live="polite"><h2>Creating video</h2><p>Rendering your clip with audio.</p><div class="image-progress"><i></i></div><span class="image-progress-pill" id="videoElapsed">Starting…</span></div>';
+ const quality=qualityInput.value,duration=Number(durationInput.value),format=formatInput.value,cost=costs[quality+':'+duration];
+ confirm.disabled=true;setVideoStatus('Creating video · '+cost+' Media credits');videoCard.innerHTML='<div class="video-generation" role="status" aria-live="polite"><h2>Creating video</h2><p>Rendering your clip with audio.</p><div class="image-progress"><i></i></div><span class="image-progress-pill" id="videoElapsed">Starting…</span></div>';
  try{
   const r=await fetch('/api/studio/generate-video',{method:'POST',headers:studioHeaders(),body:JSON.stringify({prompt,quality,duration,format})}),d=await r.json();
   if(r.status===402){
-   cancelVideo('Video request canceled because there aren’t enough Media credits. You can keep chatting.');
+   balance=Number(d.remainingCredits);
+   showUnavailable();
    return;
   }
   if(!r.ok)throw new Error(d.error||'Could not start video generation');

@@ -242,12 +242,16 @@ function createPublicationsStore({ getPool, getSecret, review, charge, ensureUse
         return rows[0] || null;
     }
 
-    async function browse(page) {
+    async function browse(page, query = '') {
         const pool = await ready();
         const { rows } = await pool.query(`SELECT p.slug,p.creator_name,d.title,d.description
             FROM studio_game_links p JOIN studio_publications d ON d.id=p.game_id
-            WHERE p.expires_at>clock_timestamp() ORDER BY p.published_at DESC,p.slug
-            LIMIT $1 OFFSET $2`, [GALLERY_PAGE_SIZE + 1, (page - 1) * GALLERY_PAGE_SIZE]);
+            WHERE p.expires_at>clock_timestamp()
+                AND ($3 = '' OR strpos(lower(d.title), lower($3)) > 0
+                    OR strpos(lower(d.description), lower($3)) > 0
+                    OR strpos(lower(p.creator_name), lower($3)) > 0)
+            ORDER BY p.published_at DESC,p.slug
+            LIMIT $1 OFFSET $2`, [GALLERY_PAGE_SIZE + 1, (page - 1) * GALLERY_PAGE_SIZE, query]);
         return rows;
     }
 
@@ -326,6 +330,125 @@ function publicPage(res, title, body, status = 200) {
         </style>
         <header><a href="/">GoldenoAI</a><a href="/studio/chat?create=game">Create a game</a></header>
         <main>${body}</main></html>`);
+}
+
+
+const galleryStyles = `
+    :root{color-scheme:dark;--bg:#101216;--surface:#191c22;--line:#2b3039;--text:#f5f4ee;--muted:#b7bdc8;--gold:#f9d679}
+    *{box-sizing:border-box}
+    body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 system-ui,sans-serif}
+    a{color:inherit;text-decoration:none}
+    a:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-offset:4px}
+    .shell{max-width:1320px;padding-inline:clamp(18px,4vw,56px);margin-inline:auto}
+    .top{background:#15171b;border-bottom:1px solid var(--line)}
+    .top .shell{min-height:72px;display:flex;align-items:center;gap:30px}
+    .brand{display:flex;gap:11px;align-items:center;font-weight:760;letter-spacing:-.02em}
+    .mark{display:grid;place-items:center;width:33px;height:33px;border-radius:10px;background:var(--gold);color:#23190c}
+    .current{align-self:stretch;display:grid;place-items:center;border-bottom:3px solid var(--gold);color:var(--gold);font-weight:650}
+    .studio{margin-inline-start:auto;color:var(--muted);font-size:14px;font-weight:650;white-space:nowrap}
+    .studio:hover,.clear:hover,.pager a:hover{color:var(--gold)}
+    main{padding-block:30px 54px}
+    .hero{position:relative;overflow:hidden;isolation:isolate;display:grid;align-items:center;min-height:335px;padding:clamp(24px,5vw,62px);border:1px solid #493d2e;border-radius:28px;background:radial-gradient(ellipse at 91% 7%,#856148 0,transparent 49%),linear-gradient(120deg,#211b29,#352435 68%,#563625)}
+    .hero-copy{position:relative;z-index:1;max-width:560px}
+    .eyebrow{color:#ffdc94;font-size:.75rem;font-weight:750;letter-spacing:.12em;text-transform:uppercase}
+    h1{font-size:clamp(2.4rem,6vw,4.8rem);line-height:1.02;letter-spacing:-.064em;margin:.15em 0 .22em;overflow-wrap:anywhere}
+    .hero p{font-size:clamp(1rem,2vw,1.13rem);color:#e2d9df;max-width:44ch;margin:0 0 25px;overflow-wrap:anywhere}
+    .button{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:9px 18px;border-radius:12px;border:1px solid transparent;font:inherit;font-weight:700;cursor:pointer}
+    .primary{background:var(--gold);color:#23190c}.primary:hover{background:#ffe5a1}
+    .art{position:absolute;width:clamp(240px,31vw,425px);aspect-ratio:1;right:6%;top:50%;transform:translateY(-50%);pointer-events:none}
+    .art::before,.art::after{content:"";position:absolute;inset:12%;border-radius:22%;transform:rotate(-18deg);border:1px solid #f6d08e63;background:linear-gradient(135deg,#f8b66c55,#733c8d4d);box-shadow:0 24px 80px #1b0b2970}
+    .art::after{inset:24%;transform:rotate(17deg);background:linear-gradient(140deg,#ffda84,#9e5796);box-shadow:0 18px 55px #2b123485}
+    .art span{position:absolute;inset:0;z-index:1;display:grid;place-items:center;font-size:clamp(68px,9vw,126px);color:#22182e;text-shadow:0 3px #fff2}
+    .catalog{margin-top:36px;scroll-margin-top:20px}
+    .toolbar{display:flex;align-items:center;justify-content:space-between;gap:20px;margin-bottom:22px}
+    h2{font-size:clamp(1.5rem,3vw,2rem);letter-spacing:-.035em;margin:0;line-height:1.2}
+    .toolbar p,.empty p,.byline{margin:5px 0 0;color:var(--muted)}
+    .search{display:flex;gap:8px;width:min(100%,430px)}
+    .search input{min-width:0;flex:1;border:1px solid #3a404b;background:var(--surface);color:var(--text);border-radius:12px;padding:10px 14px;font:inherit}
+    .search input::placeholder{color:var(--muted)}
+    .search button,.pager a{background:var(--surface);border-color:#3a404b;color:var(--text)}
+    .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(255px,100%),1fr));gap:16px}
+    .card{min-width:0;display:flex;flex-direction:column;overflow:hidden;background:var(--surface);border:1px solid var(--line);border-radius:18px}
+    .card:hover{border-color:#7c7051}
+    .cover{display:grid;place-items:center;min-height:138px;background:radial-gradient(circle at 75% 15%,var(--accent),transparent 65%),linear-gradient(130deg,var(--base),#191d29)}
+    .cover span{display:grid;place-items:center;width:68px;aspect-ratio:1;border:1px solid #ffffff3b;border-radius:20px;background:#10131c54;color:#fffadc;font-size:2rem;font-weight:750}
+    .card-copy{display:flex;flex-direction:column;flex:1;gap:10px;padding:17px}
+    h3{margin:0;line-height:1.25;font-size:1.16rem;overflow-wrap:anywhere}
+    .byline{font-size:.87rem;margin:0}
+    .description{margin:0;color:var(--muted);overflow-wrap:anywhere}
+    .play{align-self:flex-start;margin-top:auto;color:var(--gold);background:#2c271c;border-color:#493c24}
+    .play:hover{background:#3c321f}
+    .empty{padding:32px 24px;border:1px dashed #454c59;border-radius:18px;background:var(--surface)}
+    .empty h3{font-size:1.28rem}.empty a{margin-top:16px}
+    .pager{display:flex;gap:12px;margin-top:24px}
+    .skip{position:absolute;left:12px;top:-100px;z-index:2}.skip:focus{top:12px}
+    @media(max-width:740px){.art{right:-10%;opacity:.36}.hero-copy{max-width:420px}.hero{min-height:300px}.toolbar{align-items:stretch;flex-direction:column;gap:14px}}
+    @media(max-width:440px){.top .shell{gap:16px;min-height:64px}.hero{border-radius:20px}.grid{grid-template-columns:1fr}.card{flex-direction:row}.cover{width:82px;min-height:0;flex-shrink:0}.cover span{width:47px;border-radius:14px;font-size:1.5rem}}
+`;
+
+const galleryPalettes = [
+    ['#7b4278', '#3a284c'], ['#346e7e', '#243b59'], ['#916039', '#49322a'],
+    ['#3e735e', '#253f3b'], ['#5b57a2', '#342e53']
+];
+
+function galleryHref(page = 1, query = '') {
+    const params = new URLSearchParams();
+    if (query) params.set('q', query);
+    if (page > 1) params.set('page', page);
+    const search = params.toString();
+    return search ? '/games?' + search : '/games';
+}
+
+function galleryCard(game) {
+    const [accent, base] = galleryPalettes[parseInt(game.slug.slice(0, 2), 16) % galleryPalettes.length] || galleryPalettes[0];
+    const initial = Array.from(game.title.trim())[0] || '◆';
+    return `<article class="card">
+        <div class="cover" style="--accent:${accent};--base:${base}" aria-hidden="true"><span>${escape(initial.toUpperCase())}</span></div>
+        <div class="card-copy">
+            <div><h3>${escape(game.title)}</h3><p class="byline">By ${escape(game.creator_name)}</p></div>
+            <p class="description">${escape(game.description)}</p>
+            <a class="button play" href="/play/${escape(game.slug)}" aria-label="Play ${escape(game.title)}">Play now <span aria-hidden="true">&nbsp;↗</span></a>
+        </div></article>`;
+}
+
+function gamesPage(res, { page, query, rows, unavailable = false }) {
+    const games = rows.slice(0, GALLERY_PAGE_SIZE);
+    const featured = !query && page === 1 ? games[0] : null;
+    const hero = featured ? `<section class="hero" aria-labelledby="hero-title">
+        <div class="hero-copy"><span class="eyebrow">New in the gallery</span>
+        <h1 id="hero-title">${escape(featured.title)}</h1><p>${escape(featured.description)}<br>By ${escape(featured.creator_name)}</p>
+        <a class="button primary" href="/play/${escape(featured.slug)}">Play featured game ↗</a></div>
+        <div class="art" aria-hidden="true"><span>✦</span></div></section>` :
+        `<section class="hero" aria-labelledby="hero-title"><div class="hero-copy">
+        <span class="eyebrow">Made in GoldenoAI Studio</span><h1 id="hero-title">GoldenoAI Games</h1>
+        <p>Discover games made by the community and play right in your browser.</p>
+        <a class="button primary" href="${unavailable || (!query && !games.length) ? '/studio/chat?create=game' : '#catalog'}">
+        ${unavailable || (!query && !games.length) ? 'Create a game ↗' : 'Browse games ↓'}</a></div>
+        <div class="art" aria-hidden="true"><span>✦</span></div></section>`;
+    const empty = unavailable ? '<h3>Games are temporarily unavailable</h3><p>Please try again shortly.</p>' :
+        query ? '<h3>No games match your search</h3><p>Try a different title, description, or creator name.</p><a class="button play" href="/games">Clear search</a>' :
+        page > 1 ? '<h3>No games on this page</h3><a class="button play" href="/games">Back to the gallery</a>' :
+        '<h3>Be the first to publish a game</h3><p>Published games will appear here as soon as they go live.</p><a class="button play" href="/studio/chat?create=game">Open Studio ↗</a>';
+    const previous = !unavailable && page > 1;
+    const next = !unavailable && page < 1000 && rows.length > GALLERY_PAGE_SIZE;
+    res.set('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
+    return res.status(unavailable ? 503 : 200).type('html').send(`<!doctype html>
+        <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+        <meta name="description" content="Discover and play games made in GoldenoAI Studio.">
+        <title>GoldenoAI Games</title><link rel="icon" href="/favicon.ico"><style>${galleryStyles}</style></head>
+        <body><a class="button primary skip" href="#catalog">Skip to games</a>
+        <header class="top"><div class="shell"><a class="brand" href="/"><span class="mark" aria-hidden="true">G</span>GoldenoAI</a>
+        <a class="current" href="/games" aria-current="page">Games</a><a class="studio" href="/studio/chat?create=game">Create a game ↗</a></div></header>
+        <main class="shell">${hero}<section class="catalog" id="catalog" aria-labelledby="catalog-title">
+        <div class="toolbar"><div><h2 id="catalog-title">${query ? 'Search results' : 'Latest games'}</h2>
+        <p>${query ? 'Results for “' + escape(query) + '” · <a class="clear" href="/games">Clear search</a>' : 'Explore games from Studio creators.'}</p></div>
+        <form class="search" action="/games" method="get" role="search"><input name="q" type="search" aria-label="Search games" placeholder="Search games or creators" maxlength="100" value="${escape(query)}">
+        <button class="button" type="submit">Search</button></form></div>
+        ${games.length ? '<div class="grid">' + games.map(galleryCard).join('') + '</div>' : '<div class="empty">' + empty + '</div>'}
+        ${previous || next ? `<nav class="pager" aria-label="Gallery pages">
+        ${previous ? `<a class="button" href="${escape(galleryHref(page - 1, query))}">← Previous</a>` : ''}
+        ${next ? `<a class="button" href="${escape(galleryHref(page + 1, query))}">Next →</a>` : ''}</nav>` : ''}
+        </section></main></body></html>`);
 }
 
 function mountPublications(app, options) {
@@ -410,20 +533,13 @@ function mountPublications(app, options) {
     app.get(['/games', '/game'], async (req, res) => {
         headers(res);
         const page = Number(req.query.page || 1);
-        if (!Number.isSafeInteger(page) || page < 1 || page > 1000) return res.redirect('/games');
+        const query = typeof req.query.q === 'string' ? req.query.q.replace(/\0/g, '').trim().slice(0, 100) : '';
+        if (!Number.isSafeInteger(page) || page < 1 || page > 1000) return res.redirect(galleryHref(1, query));
         try {
-            const rows = await store.browse(page);
-            const games = rows.slice(0, GALLERY_PAGE_SIZE).map(game => `<article>
-                <h2>${escape(game.title)}</h2><span>By ${escape(game.creator_name)}</span>
-                <p>${escape(game.description)}</p><a href="/play/${escape(game.slug)}">Play game ↗</a></article>`).join('');
-            return publicPage(res, 'Games', `<h1>GoldenoAI Games</h1><p>Play games made by creators in GoldenoAI Studio.</p>
-                ${games ? '<div class="grid">' + games + '</div>' : '<p>No games on this page yet.</p>'}
-                <nav class="pages" aria-label="Gallery pages">
-                ${page > 1 ? `<a href="/games?page=${page - 1}">Previous</a>` : ''}
-                ${page < 1000 && rows.length > GALLERY_PAGE_SIZE ? `<a href="/games?page=${page + 1}">Next</a>` : ''}</nav>`);
+            return gamesPage(res, { page, query, rows: await store.browse(page, query) });
         } catch (error) {
             console.error('Games gallery:', error.message);
-            return publicPage(res, 'Games unavailable', '<h1>Games are temporarily unavailable</h1><p>Please try again shortly.</p>', 503);
+            return gamesPage(res, { page, query, rows: [], unavailable: true });
         }
     });
 

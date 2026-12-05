@@ -40,6 +40,8 @@ function renderBrandedEmail(options) {
         neutral: { bg: '#eef2f6', fg: '#354052', label: 'Status' }
     };
     const colors = tones[tone] || tones.neutral;
+    const urgent = tone === 'danger' && o.attention === true;
+    const actionColor = urgent ? '#9f1239' : '#142239';
     const preview = escapeEmailHtml(o.preheader || '');
     const title = escapeEmailHtml(o.title || 'GoldenoAI update');
     const paragraphs = (Array.isArray(o.paragraphs) ? o.paragraphs : []).map(function(p) {
@@ -74,8 +76,8 @@ function renderBrandedEmail(options) {
           '</td></tr></table>'
         : '';
     const action = o.action && o.action.url && o.action.label
-        ? '<table role="presentation" cellpadding="0" cellspacing="0" style="margin:24px 0 8px;"><tr><td bgcolor="#142239" style="border-radius:9px;">' +
-          '<a href="' + safeEmailHref(o.action.url) + '" style="display:inline-block;padding:13px 20px;border:1px solid #142239;border-radius:9px;' +
+        ? '<table role="presentation" cellpadding="0" cellspacing="0" style="margin:24px 0 8px;"><tr><td bgcolor="' + actionColor + '" style="border-radius:9px;">' +
+          '<a href="' + safeEmailHref(o.action.url) + '" style="display:inline-block;padding:13px 20px;border:1px solid ' + actionColor + ';border-radius:9px;' +
           'font-family:Arial,Helvetica,sans-serif;font-size:14px;font-weight:700;color:#ffffff;text-decoration:none;">' +
           escapeEmailHtml(o.action.label) + '</a></td></tr></table>'
         : '';
@@ -96,10 +98,12 @@ function renderBrandedEmail(options) {
         '<td style="padding-left:10px;font-family:Arial,Helvetica,sans-serif;font-size:16px;font-weight:700;letter-spacing:.01em;color:#142239;">GoldenoAI</td></tr></table>' +
         '</td></tr>' +
         '<tr><td bgcolor="#ffffff" style="padding:0;background:#ffffff;border:1px solid #e4e7ec;border-radius:16px;overflow:hidden;">' +
-        '<div style="height:4px;background:#d4af37;font-size:1px;line-height:4px;">&nbsp;</div>' +
+        (urgent
+            ? '<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td bgcolor="#9f1239" style="padding:16px 24px;background:#9f1239;color:#fff;font:700 14px/1.35 Arial,Helvetica,sans-serif;letter-spacing:.06em;text-transform:uppercase;">Account alert · Payment restriction</td></tr></table>'
+            : '<div style="height:4px;background:#d4af37;font-size:1px;line-height:4px;">&nbsp;</div>') +
         '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td style="padding:30px 32px 32px;">' +
         (status ? '<div style="margin:0 0 16px;">' + status + '</div>' : '') +
-        '<h1 style="margin:0 0 14px;font-family:Arial,Helvetica,sans-serif;font-size:25px;line-height:1.25;letter-spacing:-.02em;color:#142239;">' + title + '</h1>' +
+        '<h1 style="margin:0 0 14px;font-family:Arial,Helvetica,sans-serif;font-size:25px;line-height:1.25;letter-spacing:-.02em;color:' + (urgent ? '#881337' : '#142239') + ';">' + title + '</h1>' +
         paragraphs + detailCard + notice + action +
         '</td></tr></table></td></tr>' +
         '<tr><td style="padding:18px 10px 0;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.65;color:#667085;">' +

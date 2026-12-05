@@ -343,11 +343,12 @@ function notifyPaymentRestriction(entry, restored = false) {
     const paragraphs = restored ? [impact, nextStep] : [reason, impact, nextStep];
     const text = [subject, ...paragraphs, 'GoldenoAI support: ' + supportUrl].join('\n\n');
     const html = renderBrandedEmail({
-        title: restored ? 'Purchasing access restored' : 'Purchases paused',
+        title: restored ? 'Purchasing access restored' : 'Purchasing access restricted',
+        attention: !restored,
         preheader: restored ? 'The payment review restriction has been lifted.' : 'GoldenoAI has restricted new checkout activity on your account.',
         status: { tone: restored ? 'success' : 'danger', label: restored ? 'Access restored' : 'Account review required' },
         paragraphs: restored ? [impact] : [reason],
-        notice: restored ? null : { title: 'What this restriction means', body: impact },
+        notice: restored ? null : { title: 'Purchases and credit requests blocked', body: impact },
         action: { label: restored ? 'Contact support' : 'Request a review', url: supportUrl },
         footer: nextStep
     });

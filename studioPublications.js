@@ -262,11 +262,63 @@ function createPublicationsStore({ getPool, getSecret, review, charge, ensureUse
 
     return { list, save, unpublish, read, browse, purgeExpired };
 }
-function wrapper(row){
- const nonce=crypto.randomBytes(18).toString('base64'),title=escape(row.title),src='/play/'+row.slug+'/content?v='+Number(row.revision);
- const creator=escape(row.creator_name),description=escape(row.description);
- const html=`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="color-scheme" content="dark"><title>${title} · GoldenoAI</title><meta property="og:type" content="website"><meta property="og:title" content="${title} · GoldenoAI"><meta property="og:description" content="${description}"><meta property="og:url" content="https://goldenoai.com/play/${row.slug}"><meta name="twitter:card" content="summary"><style nonce="${nonce}">*{box-sizing:border-box}html,body{height:100%;margin:0}body{background:#0b0e14;color:#f7f5ee;font:14px/1.5 system-ui,-apple-system,sans-serif;display:flex;flex-direction:column}header{min-height:66px;display:flex;align-items:center;justify-content:space-between;gap:18px;padding:12px 22px;border-bottom:1px solid #ffffff16;background:#11151d}.identity{min-width:0}.identity strong{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:65vw;font-size:15px}.identity a{font-size:11px;color:#c5a653;text-decoration:none}nav{display:flex;gap:8px}button{font:inherit;cursor:pointer;color:inherit;border:1px solid #ffffff24;background:#1c222d;padding:8px 12px;border-radius:10px}button:hover{border-color:#d4af37}main{flex:1;min-height:0}iframe{width:100%;height:100%;display:block;border:0;background:#090c12}footer{display:flex;align-items:center;justify-content:space-between;gap:14px;color:#f7f5ee;padding:12px 22px;border-top:1px solid #ffffff16;background:#11151d}footer strong{display:block;font-size:13px}footer small{display:block;font-size:10px;color:#939ba8;margin-top:2px}.build-cta{flex-shrink:0;display:inline-flex;align-items:center;justify-content:center;min-height:42px;text-decoration:none;color:#211806;background:#e0bd50;font-size:13px;font-weight:750;border-radius:10px;padding:10px 16px}.build-cta:hover{background:#f1ce60}@media(max-width:600px){header{padding:10px 12px;gap:8px}.identity strong{max-width:49vw}button{font-size:12px;padding:8px}footer{padding:10px 12px;gap:8px}footer strong{font-size:11px}footer small{font-size:9px}.build-cta{font-size:11px;padding:9px 11px}}@media(max-width:600px){body{height:100dvh}header,footer{flex-wrap:wrap}header{padding-top:max(10px,env(safe-area-inset-top))}footer{padding-bottom:max(10px,env(safe-area-inset-bottom))}header .identity{flex:1 1 125px}.identity strong{max-width:100%}nav button,.build-cta{min-height:44px}}</style></head><body><header><div class="identity"><strong>${title}</strong><a href="/games" id="made">By ${creator} · GoldenoAI Studio</a></div><nav><button id="restart">Restart</button><button id="fullscreen">Full screen</button></nav></header><main id="stage"><iframe id="game" title="${title}" sandbox="allow-scripts" credentialless referrerpolicy="no-referrer" src="${src}"></iframe></main><footer><div><strong id="builtBy">This game was built with GoldenoAI</strong><small id="caption">${description}</small></div><a class="build-cta" id="buildYours" href="/studio/chat?create=game" target="_blank" rel="noopener">Build yours now ↗</a></footer><script nonce="${nonce}">(()=>{const game=document.getElementById('game'),stage=document.getElementById('stage');document.getElementById('restart').onclick=()=>{game.src=game.getAttribute('src')};document.getElementById('fullscreen').onclick=()=>{if(stage.requestFullscreen)stage.requestFullscreen().catch(()=>{});else if(stage.webkitRequestFullscreen)stage.webkitRequestFullscreen()};try{if(localStorage.getItem('goldenspaceai_language')==='ar'){document.documentElement.lang='ar';document.documentElement.dir='rtl';document.getElementById('made').textContent='أُنشئت باستخدام استوديو جولدن سبيس';document.getElementById('restart').textContent='إعادة التشغيل';document.getElementById('fullscreen').textContent='ملء الشاشة';document.getElementById('builtBy').textContent='صُمّمت هذه اللعبة باستخدام جولدن سبيس';document.getElementById('buildYours').textContent='أنشئ لعبتك الآن ↗'}}catch(_){}})();</script></body></html>`;
- return {html,nonce};
+function wrapper(row) {
+    const nonce = crypto.randomBytes(18).toString('base64');
+    const title = escape(row.title), creator = escape(row.creator_name), description = escape(row.description);
+    const src = '/play/' + row.slug + '/content?v=' + Number(row.revision);
+    const html = `<!doctype html><html lang="en"><head>
+        <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+        <meta name="color-scheme" content="dark"><title>${title} · GoldenoAI</title>
+        <meta property="og:type" content="website"><meta property="og:title" content="${title} · GoldenoAI">
+        <meta property="og:description" content="${description}"><meta property="og:url" content="https://goldenoai.com/play/${row.slug}">
+        <meta name="twitter:card" content="summary"><style nonce="${nonce}">
+        *{box-sizing:border-box}body{margin:0;background:#101216;color:#f5f4ee;font:15px/1.5 system-ui,sans-serif}
+        .shell{width:min(1440px,100%);margin-inline:auto;padding-inline:clamp(12px,3vw,36px)}
+        header{background:#16181d;border-bottom:1px solid #2b3039}
+        header .shell,footer{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding-block:10px}
+        a{color:#f9d679;text-decoration:none}a:hover{text-decoration:underline}
+        main{padding-block:clamp(14px,3vw,30px)}
+        .game-bar{display:flex;align-items:end;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+        .identity{min-width:0}h1{font-size:clamp(1.42rem,4vw,2.4rem);line-height:1.14;letter-spacing:-.035em;margin:0;overflow-wrap:anywhere}
+        .byline,footer,details p{color:#b7bdc8}.byline{margin:4px 0 0}
+        .controls{display:flex;gap:8px;flex-wrap:wrap}
+        button,summary{cursor:pointer;color:inherit;font:inherit}button{min-height:42px;border:1px solid #3a404b;background:#191c22;padding:8px 13px;border-radius:10px}
+        button:hover{border-color:#f9d679}a:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid #f9d679;outline-offset:3px}
+        #stage{height:clamp(380px,75dvh,1000px);border:1px solid #343844;border-radius:16px;overflow:hidden;background:#090c12;box-shadow:0 12px 38px #0004}
+        #stage:fullscreen{width:100%;height:100%;border:0;border-radius:0}
+        iframe{width:100%;height:100%;display:block;border:0;background:#090c12}
+        details{margin-top:14px;padding:10px 14px;border:1px solid #313640;border-radius:12px;background:#191c22}
+        details p{margin:8px 0 4px;overflow-wrap:anywhere;white-space:pre-wrap}
+        details[open] .show-label,details:not([open]) .hide-label{display:none}
+        footer{font-size:.88rem;border-top:1px solid #2b3039}
+        @media(max-width:540px){#stage{height:max(340px,66dvh);border-radius:12px}.controls button{min-height:44px}}
+        </style></head><body>
+        <header><div class="shell"><a href="/games" id="back">← Browse games</a><a href="/">GoldenoAI</a></div></header>
+        <main class="shell"><div class="game-bar">
+            <div class="identity"><h1>${title}</h1><p class="byline"><span id="by">By</span> ${creator}</p></div>
+            <div class="controls"><button type="button" id="restart">Restart</button><button type="button" id="fullscreen">Full screen</button></div>
+        </div>
+        <div id="stage"><iframe id="game" title="${title}" sandbox="allow-scripts" credentialless referrerpolicy="no-referrer" src="${src}"></iframe></div>
+        ${description ? '<details><summary><span class="show-label">Show description</span><span class="hide-label">Hide description</span></summary><p>' + description + '</p></details>' : ''}
+        </main>
+        <footer class="shell"><span id="builtBy">Made with GoldenoAI Studio</span><a id="buildYours" href="/studio/chat?create=game" target="_blank" rel="noopener">Build yours now ↗</a></footer>
+        <script nonce="${nonce}">
+        const game=document.getElementById('game'),stage=document.getElementById('stage');
+        document.getElementById('restart').onclick=()=>{game.src=game.getAttribute('src')};
+        const fullscreen=document.getElementById('fullscreen');
+        fullscreen.hidden=!(stage.requestFullscreen||stage.webkitRequestFullscreen);
+        fullscreen.onclick=()=>{if(stage.requestFullscreen)stage.requestFullscreen().catch(()=>{});else stage.webkitRequestFullscreen?.()};
+        try{
+            if(localStorage.getItem('goldenspaceai_language')==='ar'){
+                document.documentElement.lang='ar';document.documentElement.dir='rtl';
+                const labels={back:'تصفّح الألعاب',by:'المنشئ:',restart:'إعادة التشغيل',fullscreen:'ملء الشاشة',builtBy:'صُنعت باستخدام استوديو جولدن سبيس',buildYours:'أنشئ لعبتك الآن ↗'};
+                for(const [id,label] of Object.entries(labels))document.getElementById(id).textContent=label;
+                const show=document.querySelector('.show-label'),hide=document.querySelector('.hide-label');
+                if(show)show.textContent='إظهار الوصف';if(hide)hide.textContent='إخفاء الوصف';
+            }
+        }catch(_){}
+        </script></body></html>`;
+    return {html, nonce};
 }
 
 function headers(res) {
@@ -375,7 +427,11 @@ const galleryStyles = `
     .card-copy{display:flex;flex-direction:column;flex:1;gap:10px;padding:17px}
     h3{margin:0;line-height:1.25;font-size:1.16rem;overflow-wrap:anywhere}
     .byline{font-size:.87rem;margin:0}
-    .description{margin:0;color:var(--muted);overflow-wrap:anywhere}
+    .description{margin:6px 0 0;color:var(--muted);overflow-wrap:anywhere}
+    .game-details summary{cursor:pointer;color:var(--gold);font-size:.9rem}
+    .game-details summary:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+    .game-details[open] .show-label,.game-details:not([open]) .hide-label{display:none}
+    .hero .game-details{margin-bottom:16px}
     .play{align-self:flex-start;margin-top:auto;color:var(--gold);background:#2c271c;border-color:#493c24}
     .play:hover{background:#3c321f}
     .empty{padding:32px 24px;border:1px dashed #454c59;border-radius:18px;background:var(--surface)}
@@ -399,6 +455,11 @@ function galleryHref(page = 1, query = '') {
     return search ? '/games?' + search : '/games';
 }
 
+function galleryDescription(description) {
+    if (!description) return '';
+    return `<details class="game-details"><summary><span class="show-label">Show description</span><span class="hide-label">Hide description</span></summary><p class="description">${escape(description)}</p></details>`;
+}
+
 function galleryCard(game) {
     const [accent, base] = galleryPalettes[parseInt(game.slug.slice(0, 2), 16) % galleryPalettes.length] || galleryPalettes[0];
     const initial = Array.from(game.title.trim())[0] || '◆';
@@ -406,7 +467,7 @@ function galleryCard(game) {
         <div class="cover" style="--accent:${accent};--base:${base}" aria-hidden="true"><span>${escape(initial.toUpperCase())}</span></div>
         <div class="card-copy">
             <div><h3>${escape(game.title)}</h3><p class="byline">By ${escape(game.creator_name)}</p></div>
-            <p class="description">${escape(game.description)}</p>
+            ${galleryDescription(game.description)}
             <a class="button play" href="/play/${escape(game.slug)}" aria-label="Play ${escape(game.title)}">Play now <span aria-hidden="true">&nbsp;↗</span></a>
         </div></article>`;
 }
@@ -416,7 +477,8 @@ function gamesPage(res, { page, query, rows, unavailable = false }) {
     const featured = !query && page === 1 ? games[0] : null;
     const hero = featured ? `<section class="hero" aria-labelledby="hero-title">
         <div class="hero-copy"><span class="eyebrow">New in the gallery</span>
-        <h1 id="hero-title">${escape(featured.title)}</h1><p>${escape(featured.description)}<br>By ${escape(featured.creator_name)}</p>
+        <h1 id="hero-title">${escape(featured.title)}</h1><p>By ${escape(featured.creator_name)}</p>
+        ${galleryDescription(featured.description)}
         <a class="button primary" href="/play/${escape(featured.slug)}">Play featured game ↗</a></div>
         <div class="art" aria-hidden="true"><span>✦</span></div></section>` :
         `<section class="hero" aria-labelledby="hero-title"><div class="hero-copy">

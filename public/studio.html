@@ -749,16 +749,51 @@ async function searchImages(topic){
 async function createVideo(topic,details){
  const prompt=[topic,details].filter(Boolean).join('. ');
  add('assistant','Choose your video settings.');const videoMessage=messages[messages.length-1];const videoPanel=()=>$('messages').children[messages.indexOf(videoMessage)]?.querySelector('.message-body');const videoCard=document.createElement('div');const setVideoStatus=value=>{videoMessage.text=value;const label=videoPanel()?.querySelector('.message-copy');if(label)label.textContent=value;save()};videoCard.className='video-inline-card';videoPanel().appendChild(videoCard);
- videoCard.innerHTML='<section class="video-config"><h2>Bring your idea to life</h2><p class="video-subtitle">A short cinematic clip with generated sound and dialogue.</p><div class="video-options"><label>Quality<select id="videoQuality"><option value="480p">480p · Standard</option><option value="720p">720p · HD</option></select></label><label>Duration<select id="videoDuration"><option value="5">5 seconds</option><option value="8">8 seconds</option></select></label><label>Format<select id="videoFormat"><option value="16:9">Landscape · 16:9</option><option value="9:16">Reel · 9:16</option></select></label></div><div class="video-cost"><span>Media credits for this clip</span><strong id="videoCost">10 credits</strong></div><p id="videoBalance">Checking balance…</p><button id="videoConfirm" class="video-confirm" type="button">Confirm &amp; generate</button><p id="videoError" role="alert"></p></section>';
+ videoCard.innerHTML='<section class="video-config"><h2>Bring your idea to life</h2><p class="video-subtitle">A short cinematic clip with generated sound and dialogue.</p><div class="video-options"><label>Quality<select id="videoQuality"><option value="480p">480p · Standard</option><option value="720p">720p · HD</option></select></label><label>Duration<select id="videoDuration"><option value="5">5 seconds</option><option value="8">8 seconds</option></select></label><label>Format<select id="videoFormat"><option value="16:9">Landscape · 16:9</option><option value="9:16">Reel · 9:16</option></select></label></div><div class="video-cost"><span>Media credits for this clip</span><strong id="videoCost">10 credits</strong></div><p id="videoBalance">Checking balance…</p><button id="videoConfirm" class="video-confirm" type="button" disabled>Confirm &amp; generate</button> <button id="videoCancel" type="button">Cancel</button></section>';
  const costs={'480p:5':10,'480p:8':16,'720p:5':15,'720p:8':24};
- const update=()=>{const cost=costs[$('videoQuality').value+':'+$('videoDuration').value];$('videoCost').textContent=cost+' credits';$('videoConfirm').disabled=Number($('videoConfirm').dataset.balance||0)<cost;};
+ const confirm=videoCard.querySelector('#videoConfirm');
+ const cancel=videoCard.querySelector('#videoCancel');
+ const cancelVideo=message=>{setVideoStatus(message);videoCard.remove()};
+ let balance;
+ try{
+  const response=await fetch('/api/studio/credits',{headers:studioHeaders(),credentials:'same-origin',signal:AbortSignal.timeout(10000)});
+  if(!response.ok)throw new Error('Balance unavailable');
+  const credits=await response.json();
+  balance=Number(credits.available?.media??0);
+  if(!Number.isFinite(balance))throw new Error('Invalid balance');
+ }catch(e){
+  cancelVideo('Video request canceled because I couldn’t check your Media credits. You can keep chatting.');
+  return;
+ }
+ const minimum=Math.min(...Object.values(costs));
+ if(balance<minimum){
+  cancelVideo('Video request canceled. The lowest-cost video requires '+minimum+' Media credits and you have '+balance+'. You can keep chatting.');
+  return;
+ }
+ const update=()=>{
+  const cost=costs[$('videoQuality').value+':'+$('videoDuration').value];
+  $('videoCost').textContent=cost+' credits';
+  confirm.disabled=balance<cost;
+  $('videoBalance').textContent=balance+' Media credits available'+(confirm.disabled?' · Choose a lower-cost option or cancel.':'');
+ };
  for(const id of ['videoQuality','videoDuration','videoFormat'])$(id).onchange=update;
- try{const r=await fetch('/api/studio/credits',{headers:studioHeaders(),credentials:'same-origin'}),c=await r.json();const balance=Number(c.available?.media||0);$('videoConfirm').dataset.balance=balance;$('videoBalance').textContent=balance+' Media credits available · 1 credit = $0.01';update()}catch(e){$('videoBalance').textContent='Balance unavailable. Please retry.';$('videoConfirm').disabled=true}
- await new Promise(resolve=>{$('videoConfirm').onclick=resolve});
+ update();
+ const approved=await new Promise(resolve=>{
+  confirm.onclick=()=>{if(!confirm.disabled)resolve(true)};
+  cancel.onclick=()=>resolve(false);
+ });
+ if(!approved){
+  cancelVideo('Video request canceled. You can keep chatting.');
+  return;
+ }
  const quality=$('videoQuality').value,duration=Number($('videoDuration').value),format=$('videoFormat').value,cost=costs[quality+':'+duration];
  $('videoConfirm').disabled=true;setVideoStatus('Creating video · '+cost+' Media credits');videoCard.innerHTML='<div class="video-generation" role="status" aria-live="polite"><h2>Creating video</h2><p>Rendering your clip with audio.</p><div class="image-progress"><i></i></div><span class="image-progress-pill" id="videoElapsed">Starting…</span></div>';
  try{
   const r=await fetch('/api/studio/generate-video',{method:'POST',headers:studioHeaders(),body:JSON.stringify({prompt,quality,duration,format})}),d=await r.json();
+  if(r.status===402){
+   cancelVideo('Video request canceled because there aren’t enough Media credits. You can keep chatting.');
+   return;
+  }
   if(!r.ok)throw new Error(d.error||'Could not start video generation');
   let out;for(let n=0;n<65;n++){await new Promise(x=>setTimeout(x,4000));const q=await fetch('/api/studio/video-status/'+encodeURIComponent(d.jobId),{headers:studioHeaders()}),j=await q.json();if(j.status==='completed'){out=j;break}if(j.status==='failed')throw new Error(j.error||'Video generation failed');const elapsed=$('videoElapsed');if(elapsed)elapsed.textContent='Rendering · '+Math.round((j.elapsedMs||0)/1000)+' seconds elapsed'}
   if(!out)throw new Error('Video generation timed out');

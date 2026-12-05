@@ -97,8 +97,9 @@ button,input,textarea{font:inherit}.app{height:100dvh;display:grid;grid-template
  body.gsa-studio .message.assistant .message-body {max-width:min(94%,740px);padding:14px 16px;border-radius:18px;background:var(--panel);box-shadow:0 8px 22px rgba(15,28,40,.10),0 2px 5px rgba(15,28,40,.05)}
  body.gsa-studio .message.assistant .message-head {margin-bottom:7px;font-weight:750}
  body.gsa-studio .message.assistant .message-copy {line-height:1.65}
- body.gsa-studio .md-table-wrap {max-width:100%;overflow-x:auto;margin:12px 0;border:1px solid var(--line);border-radius:11px}
- body.gsa-studio .md-table {width:100%;min-width:300px;border-collapse:collapse;font-size:.92em}
+ body.gsa-studio .md-table-wrap {display:block;max-width:100%;width:100%;overflow-x:auto;overflow-y:hidden;margin:12px 0;border:1px solid var(--line);border-radius:11px;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}
+ body.gsa-studio .md-table {width:max-content;min-width:100%;max-width:none;border-collapse:collapse;font-size:.92em}
+ body.gsa-studio .md-table th,body.gsa-studio .md-table td {min-width:8rem;max-width:16rem;overflow-wrap:anywhere;white-space:normal}
  body.gsa-studio .md-table th,body.gsa-studio .md-table td {padding:8px 12px;text-align:start;vertical-align:top;border-bottom:1px solid var(--line)}
  body.gsa-studio .md-table th {background:var(--panel2);font-weight:750}
  body.gsa-studio .md-table tbody tr:last-child td {border-bottom:0}
@@ -425,7 +426,7 @@ function renderStudioTable(lines,index){
  }
  if(!rows.length)return null;
  const cellContent=cell=>inlineRich(esc(cell||''));
- const html='<div class="md-table-wrap" role="region" aria-label="Table" tabindex="0"><table class="md-table"><thead><tr>'+
+ const html='<div class="md-table-wrap" role="region" aria-label="Scrollable table" tabindex="0"><table class="md-table"><thead><tr>'+
   header.map(cell=>'<th scope="col">'+cellContent(cell)+'</th>').join('')+'</tr></thead><tbody>'+
   rows.map(row=>'<tr>'+header.map((_,col)=>'<td>'+cellContent(row[col])+'</td>').join('')+'</tr>').join('')+
   '</tbody></table></div>';

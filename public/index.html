@@ -4478,7 +4478,7 @@ html.light .live-transcript{border-color:rgba(0,0,0,.1);background:rgba(255,255,
 .message.ai .message-bubble{width:100%;max-width:100%!important;background:transparent!important;border-color:transparent!important;box-shadow:none!important;padding:8px 0!important}
 .message.user .message-bubble{max-width:85%!important;border-radius:20px 20px 6px 20px!important;padding:13px 18px!important}
 .message-actions{gap:10px!important;margin-top:16px!important;padding-top:10px!important}
-.message-bubble table{display:block;max-width:100%;overflow-x:auto}.message-bubble pre{max-width:100%;overflow:auto}
+.message-bubble table:not(.md-table){display:block;max-width:100%;overflow-x:auto}.message-bubble pre{max-width:100%;overflow:auto}
 .composer-shell{width:calc(100% - 32px)!important;max-width:860px!important;min-width:0;margin-inline:auto!important;padding-bottom:max(12px,env(safe-area-inset-bottom))!important}
 .input-container{border-radius:22px!important;padding:10px!important;box-shadow:0 6px 28px #5743170c!important;min-width:0}
 .message-input{min-width:0!important;flex:1!important;line-height:1.55!important}
@@ -4505,6 +4505,11 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--gold);outline-offse
 .ai-content .md-list{margin:.45em 0 1.05em!important;padding-inline-start:1.55em!important}.ai-content .md-list li{padding-inline-start:.18em;margin:.48em 0!important;line-height:1.68!important}.ai-content .md-list li::marker{color:var(--gold-dark)}
 .ai-content blockquote{margin:1em 0;padding:.75em 1em;border-inline-start:3px solid var(--gold);border-radius:0 12px 12px 0;background:var(--surface-2,rgba(180,150,70,.07));color:var(--text-muted);line-height:1.7}
 .ai-content .md-table-wrap{margin:1.1em 0!important;border-radius:13px;overflow:auto}.ai-content .md-table{font-size:.92em;line-height:1.55}.ai-content .md-table th{font-weight:750}
+.ai-content .md-table-wrap > .md-table{display:table;overflow:visible}
+@media(max-width:720px){
+ .ai-content .md-table-wrap{inline-size:100%;overflow-x:auto;overflow-y:hidden}
+ .ai-content .md-table th,.ai-content .md-table td{min-width:8rem;max-width:16rem}
+}
 .ai-content .md-pre{font-size:13px;line-height:1.6;padding:14px 16px;border-radius:13px}.ai-content hr{border:0;border-top:1px solid var(--border);margin:1.4em 0}.ai-content strong{font-weight:750}
 .message.ai .message-bubble{max-width:min(100%,900px)}.study-widget{margin-block:18px;padding:20px;border-radius:18px}.study-widget h2,.study-widget h3{line-height:1.35}
 @media(max-width:640px){.messages-container{--reply-size:15px}.ai-content{line-height:1.72!important}.ai-content h1{font-size:1.4em}.ai-content h2{font-size:1.23em}.ai-content .md-list{padding-inline-start:1.3em!important}.study-widget{padding:16px}}
@@ -11413,6 +11418,9 @@ html[data-reply-appearance="reader"] .message.ai :is(pre,code) { font-family:mon
                 if (table.closest('.md-table-wrap')) continue;
                 const wrap = document.createElement('div');
                 wrap.className = 'md-table-wrap';
+                wrap.tabIndex = 0;
+                wrap.setAttribute('role', 'region');
+                wrap.setAttribute('aria-label', 'Scrollable table');
                 if (table.parentNode) {
                     table.parentNode.insertBefore(wrap, table);
                     wrap.appendChild(table);
@@ -11552,7 +11560,7 @@ html[data-reply-appearance="reader"] .message.ai :is(pre,code) { font-family:mon
                         i++;
                     }
                     i--; // outer loop will ++
-                    let table = '<div class="md-table-wrap"><table class="md-table"><thead><tr>';
+                    let table = '<div class="md-table-wrap" role="region" aria-label="Scrollable table" tabindex="0"><table class="md-table"><thead><tr>';
                     for (let c = 0; c < header.length; c++) {
                         const a = aligns[c] || 'left';
                         table += '<th style="text-align:' + a + '">' + inlineFormat(header[c]) + '</th>';

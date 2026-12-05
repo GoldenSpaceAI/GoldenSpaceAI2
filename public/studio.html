@@ -239,7 +239,7 @@ document.body.classList.add(studioPhone?'studio-lite':'studio-full');
  <a class="logo" href="/"><div class="logo-mark">G</div><span><strong>GoldenoAI</strong><small style="display:block;color:var(--muted)">Studio</small></span></a>
  <button class="new-chat" id="newChat">＋ <span>New Studio chat</span></button>
  <div><div class="side-label">WORKSPACE</div><nav class="side-nav"><a class="studio-rail-home" href="/studio" aria-label="Studio projects" title="Studio projects">▦ <span>Projects</span></a></nav></div>
- <section class="studio-project-chats" id="studioProjectChats" hidden><div class="side-label">PROJECT CHATS <span id="studioChatCount"></span></div><div id="studioChatList"></div><button class="new-chat project-new-chat" id="newProjectChat" type="button">＋ New project chat</button><button class="new-chat project-new-chat" id="projectMemoryBtn" type="button">✦ Project memory</button></section>
+ <section class="studio-project-chats" id="studioProjectChats" hidden><div class="side-label">PROJECT CHATS <span id="studioChatCount"></span></div><div id="studioChatList"></div><button class="new-chat project-new-chat" id="newProjectChat" type="button">＋ New project chat</button><button class="new-chat project-new-chat" id="projectMemoryBtn" type="button">✦ Project instructions</button></section>
  <section class="account-card" id="accountCard">
   <div class="account-top"><strong id="accountPlan">Loading…</strong><span id="accountBadge">—</span></div>
   <div class="account-usage" id="accountUsage">Studio AI · — credits</div>
@@ -708,7 +708,7 @@ async function editCurrentArtifact(request,redesign=false){
   const {mediaQuotes}=await loadStudioMediaQuotes();
   const quote=mediaQuotes?.imageEdit;
   if(!quote?.affordable)throw new Error('You need '+(quote?.credits??3)+' Media credits to edit this image.');
-  if(!window.confirm('Edit this image for '+quote.credits+' Media credits?')){
+  if(!(await openStudioDialog({title:'Edit image?',description:'This edit uses '+quote.credits+' Media credits.',action:'Edit image',cancel:true}))){
    add('assistant','Image edit canceled.');
    return;
   }
@@ -815,7 +815,7 @@ async function createImage(topic,details){
  const {mediaQuotes}=await loadStudioMediaQuotes();
  const quote=mediaQuotes?.image;
  if(!quote?.affordable)throw new Error('You need '+(quote?.credits??2)+' Media credits to create this image.');
- if(quote.credits!==2&&!window.confirm('Create this image for '+quote.credits+' Media credits?')){
+ if(quote.credits!==2&&!(await openStudioDialog({title:'Create image?',description:'This image uses '+quote.credits+' Media credits.',action:'Create image',cancel:true}))){
   add('assistant','Image generation canceled.');
   return;
  }
@@ -1028,7 +1028,7 @@ async function downloadArtifact(trigger){
   }
   if(a.kind==='code'){downloadBlob(new Blob([a.data],{type:'text/html'}),(a.title||'GoldenoAI-code').replace(/[^a-z0-9]+/gi,'-')+'.html');return}
   if(a.kind==='search'){openPreview();throw new Error('Choose one image first, then press Download.')}
- }catch(e){alert(e.message||'Download failed. Please try again.')}
+ }catch(e){studioNotice('Download failed',e.message||'Please try again.')}
  finally{if(button){button.disabled=false;button.textContent=original||'Download'}}
 }
 function downloadBlob(blob,name){const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;a.style.display='none';document.body.appendChild(a);a.click();setTimeout(()=>{a.remove();URL.revokeObjectURL(u)},1500)}
@@ -1094,7 +1094,7 @@ async function handleMessageAction(action,index,button){
  if(action==='like'){
   button.disabled=true;
   try{await saveStudioRating(msg,index,action);highlightStudioRating(button,action)}
-  catch(error){alert(error.message||'Feedback could not be saved.')}
+  catch(error){studioNotice('Feedback could not be saved',error.message||'Please try again.')}
   finally{button.disabled=false}
   return;
  }
@@ -1102,7 +1102,7 @@ async function handleMessageAction(action,index,button){
   try{await navigator.clipboard.writeText(studioChatText(msg.text));button.textContent='Copied';setTimeout(()=>button.textContent='Copy',1200)}catch(e){const area=document.createElement('textarea');area.value=msg.text;document.body.appendChild(area);area.select();document.execCommand('copy');area.remove()}
  }
  if(action==='speak'){
-  if(!('speechSynthesis' in window))return alert('Speak aloud is not supported on this device.');
+  if(!('speechSynthesis' in window))return studioNotice('Read aloud unavailable','This browser does not support reading replies aloud.');
   speechSynthesis.cancel();const utterance=new SpeechSynthesisUtterance(msg.text.replace(/[*#`]/g,''));utterance.rate=1.05;speechSynthesis.speak(utterance);button.textContent='Speaking';utterance.onend=()=>button.textContent='Listen'
  }
  if(action==='retry'){
@@ -1120,7 +1120,7 @@ async function handleMessageAction(action,index,button){
 let recognition=null;
 function startDictation(){
  const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;
- if(!SpeechRecognition)return alert('Voice dictation is not available in this browser.');
+ if(!SpeechRecognition)return studioNotice('Dictation unavailable','This browser does not support voice dictation.');
  if(recognition){recognition.stop();return}
  recognition=new SpeechRecognition();recognition.lang=document.documentElement.lang==='ar'?'ar-LB':'en-US';recognition.interimResults=true;recognition.continuous=false;
  const base=$('input').value.trim();$('micBtn').classList.add('listening');$('micBtn').textContent='■';
@@ -1138,12 +1138,74 @@ function toggleStudioNav(open){
 navButton.onclick=()=>toggleStudioNav(true);
 document.querySelector('.lite-close').onclick=()=>toggleStudioNav(false);
 document.addEventListener('keydown',event=>{if(event.key==='Escape'&&document.body.classList.contains('studio-nav-open'))toggleStudioNav(false)});
+function openStudioDialog({title, description, action='OK', cancel=false, danger=false, field, onSubmit}){
+ const dialog=document.createElement('dialog');
+ dialog.className='studio-feedback-dialog studio-action-dialog';
+ dialog.setAttribute('aria-labelledby','studioActionTitle');
+ dialog.setAttribute('aria-describedby','studioActionDescription');
+ dialog.innerHTML='<form><h2 id="studioActionTitle"></h2><p id="studioActionDescription"></p><p class="studio-action-error" role="alert" hidden></p><div class="studio-feedback-actions"><button type="button" class="icon-btn" data-cancel>Cancel</button><button type="submit" class="icon-btn" data-action></button></div></form>';
+ const form=dialog.querySelector('form'), dismiss=dialog.querySelector('[data-cancel]'), submit=dialog.querySelector('[data-action]');
+ const errorNode=dialog.querySelector('[role="alert"]'), previousFocus=document.activeElement;
+ dialog.querySelector('h2').textContent=title;
+ dialog.querySelector('#studioActionDescription').textContent=description;
+ submit.textContent=action;
+ submit.classList.add(danger?'studio-action-danger':'studio-action-primary');
+ dismiss.hidden=!cancel;
+ let input;
+ if(field){
+  const label=document.createElement('label');
+  label.textContent=field.label;
+  input=document.createElement('textarea');
+  input.value=field.value;
+  input.rows=7;
+  input.maxLength=8000;
+  label.appendChild(input);
+  errorNode.before(label);
+ }
+ return new Promise(resolve=>{
+  let accepted=false, saving=false;
+  dismiss.onclick=()=>dialog.close();
+  dialog.addEventListener('cancel',event=>{if(saving)event.preventDefault()});
+  dialog.addEventListener('close',()=>{
+   dialog.remove();
+   if(previousFocus?.isConnected)previousFocus.focus({preventScroll:true});
+   resolve(accepted);
+  },{once:true});
+  form.onsubmit=async event=>{
+   event.preventDefault();
+   if(saving)return;
+   errorNode.hidden=true;
+   if(onSubmit){
+    saving=true;submit.disabled=true;dismiss.disabled=true;
+    if(input)input.readOnly=true;
+    submit.textContent='Saving…';
+    try{await onSubmit(input?.value)}
+    catch(error){
+     errorNode.textContent=error.message||'Could not save changes. Try again.';
+     errorNode.hidden=false;return;
+    }finally{
+     saving=false;submit.disabled=false;dismiss.disabled=false;
+     if(input)input.readOnly=false;
+     submit.textContent=action;
+    }
+   }
+   accepted=true;dialog.close();
+  };
+  document.body.appendChild(dialog);
+  dialog.showModal();
+  (input||(cancel?dismiss:submit)).focus();
+ });
+}
+function studioNotice(title, description){
+ return openStudioDialog({title,description});
+}
+
 function studioModal(){
  let selected='#d4af37';
  const colors=['#d4af37','#f97362','#ec4899','#a78bfa','#6688ff','#22b8a5','#f0a340','#8b9a7a'];
  const modal=document.createElement('div');modal.className='studio-project-modal';
  modal.innerHTML='<section class="studio-project-dialog"><h2>New Studio project</h2><label>Project name<input id="studioProjectName" maxlength="100" placeholder="e.g. History presentation"></label><label>Project category<select id="studioProjectCategory"><option value="studying">Studying</option><option value="building-game">Building a game</option><option value="other">Other</option></select></label><label>Instructions for GoldenoAI<textarea id="studioProjectInstructions" maxlength="8000" placeholder="Describe the audience, tone, files, or rules for this project"></textarea></label><label>Color<div class="studio-project-colors">'+colors.map((x,i)=>'<button type="button" class="studio-project-color'+(i===0?' selected':'')+'" data-color="'+x+'" style="background:'+x+'"></button>').join('')+'</div></label><div class="studio-project-dialog-actions"><button id="studioProjectCancel">Cancel</button><button class="primary" id="studioProjectCreate">Create project</button></div></section>';
- document.body.appendChild(modal);modal.querySelectorAll('[data-color]').forEach(b=>b.onclick=()=>{selected=b.dataset.color;modal.querySelectorAll('[data-color]').forEach(x=>x.classList.toggle('selected',x===b))});modal.querySelector('#studioProjectCancel').onclick=()=>modal.remove();modal.querySelector('#studioProjectCreate').onclick=async()=>{const name=modal.querySelector('#studioProjectName').value.trim(),category=modal.querySelector('#studioProjectCategory').value,instructions=modal.querySelector('#studioProjectInstructions').value.trim();if(!name)return alert('Add a project name.');const projectInstructions='Project category: '+category+'. '+instructions;const res=await fetch('/api/studio/projects',{method:'POST',headers:studioHeaders(),credentials:'same-origin',body:JSON.stringify({name,instructions:projectInstructions,color:selected})});const data=await res.json().catch(()=>({}));if(!res.ok){alert(data.error||'Could not create project.');return}modal.remove();location.href='/studio/chat?project='+encodeURIComponent(data.project.id)};
+ document.body.appendChild(modal);modal.querySelectorAll('[data-color]').forEach(b=>b.onclick=()=>{selected=b.dataset.color;modal.querySelectorAll('[data-color]').forEach(x=>x.classList.toggle('selected',x===b))});modal.querySelector('#studioProjectCancel').onclick=()=>modal.remove();modal.querySelector('#studioProjectCreate').onclick=async()=>{const name=modal.querySelector('#studioProjectName').value.trim(),category=modal.querySelector('#studioProjectCategory').value,instructions=modal.querySelector('#studioProjectInstructions').value.trim();if(!name)return studioNotice('Project name required','Enter a name to create your project.');const projectInstructions='Project category: '+category+'. '+instructions;const res=await fetch('/api/studio/projects',{method:'POST',headers:studioHeaders(),credentials:'same-origin',body:JSON.stringify({name,instructions:projectInstructions,color:selected})});const data=await res.json().catch(()=>({}));if(!res.ok){studioNotice('Could not create project',data.error||'Please try again.');return}modal.remove();location.href='/studio/chat?project='+encodeURIComponent(data.project.id)};
 }
 async function loadStudioProject(){
  if(!studioProjectId)return;
@@ -1152,12 +1214,26 @@ async function loadStudioProject(){
 
 async function editProjectMemory(){
  if(!studioProjectRecord)return;
- const current=studioProjectRecord.instructions||'';
- const next=prompt('Project memory: facts and instructions shared across every chat in this project. Edit them below:',current);
- if(next===null||next.trim()===current)return;
- const res=await fetch('/api/studio/projects/'+encodeURIComponent(studioProjectId),{method:'PUT',headers:studioHeaders(),credentials:'same-origin',body:JSON.stringify({name:studioProjectRecord.name,instructions:next.trim(),color:studioProjectRecord.color,icon:studioProjectRecord.icon})});
- const data=await res.json().catch(()=>({}));if(!res.ok){alert(data.error||'Could not save project memory.');return}
- studioProjectRecord=data.project||{...studioProjectRecord,instructions:next.trim()};studioProjectInstructions=studioProjectRecord.instructions||'';
+ const project=studioProjectRecord;
+ const current=project.instructions||'';
+ await openStudioDialog({
+  title:'Project instructions',
+  description:'GoldenoAI uses these instructions in every chat in this project.',
+  field:{label:'Instructions for GoldenoAI',value:current},
+  action:'Save instructions',cancel:true,
+  async onSubmit(value){
+   const instructions=value.trim();
+   if(instructions===current)return;
+   const res=await fetch('/api/studio/projects/'+encodeURIComponent(studioProjectId),{
+    method:'PUT',headers:studioHeaders(),credentials:'same-origin',
+    body:JSON.stringify({name:project.name,instructions,color:project.color,icon:project.icon})
+   });
+   const data=await res.json().catch(()=>({}));
+   if(!res.ok)throw new Error(data.error||'Could not save project instructions. Try again.');
+   studioProjectRecord=data.project||{...project,instructions};
+   studioProjectInstructions=studioProjectRecord.instructions||'';
+  }
+ });
 }
 async function loadStudioChatList(){
  if(!studioProjectId)return;
@@ -1178,7 +1254,7 @@ async function loadStudioChatList(){
 async function createStudioChat(){
  if(!studioProjectId)return;
  const res=await fetch('/api/studio/projects/'+encodeURIComponent(studioProjectId)+'/chats',{method:'POST',headers:studioHeaders(),credentials:'same-origin',body:JSON.stringify({title:'New Studio chat'})});
- const data=await res.json().catch(()=>({})); if(!res.ok||!data.chat){alert(data.error||'Could not create a project chat.');return}
+ const data=await res.json().catch(()=>({})); if(!res.ok||!data.chat){studioNotice('Could not create a project chat',data.error||'Please try again.');return}
  location.href='/studio/chat?project='+encodeURIComponent(studioProjectId)+'&chat='+encodeURIComponent(data.chat.id);
 }
 async function showStudioHome(){
@@ -1259,7 +1335,22 @@ async function sendPresentationRedesign(){
  finally{busy=false;thinking(false);loadStudioAccount()}
 }
 $('remixDesign').onclick=()=>{if(currentArtifact?.kind==='presentation')sendPresentationRedesign()};
-$('newChat').onclick=()=>{if(studioProjectId){createStudioChat();return}if(confirm('Start a new Studio chat?')){messages=[];pending=null;currentArtifact=null;localStorage.removeItem(studioStorageKey());closePreview();renderMessages()}};if($('newProjectChat'))$('newProjectChat').onclick=createStudioChat;if($('projectMemoryBtn'))$('projectMemoryBtn').onclick=editProjectMemory;
+$('newChat').onclick=async()=>{
+ if(studioProjectId){createStudioChat();return}
+ if(messages.length||pending||currentArtifact){
+  const clear=await openStudioDialog({
+   title:'Start a new Studio chat?',
+   description:'This will clear the messages and previews from your current Studio chat.',
+   action:'Clear and start new',cancel:true,danger:true
+  });
+  if(!clear)return;
+ }
+ messages=[];pending=null;currentArtifact=null;
+ try{localStorage.removeItem(studioStorageKey())}catch(_){}
+ closePreview();renderMessages();
+};
+if($('newProjectChat'))$('newProjectChat').onclick=createStudioChat;
+if($('projectMemoryBtn'))$('projectMemoryBtn').onclick=editProjectMemory;
 $('themeBtn').onclick=()=>{document.documentElement.classList.toggle('light');const light=document.documentElement.classList.contains('light');$('themeBtn').textContent=light?'Dark':'Light';try{localStorage.setItem('goldenspaceai2_theme',light?'light':'dark');localStorage.setItem('gsa_theme',light?'light':'dark')}catch(error){}};
 try{const theme=localStorage.getItem('goldenspaceai2_theme')||localStorage.getItem('gsa_theme');if(theme==='light'||(!theme&&matchMedia('(prefers-color-scheme: light)').matches)){document.documentElement.classList.add('light');$('themeBtn').textContent='Dark'}}catch(error){}
 if(location.pathname==='/studio'&&!location.search)showStudioHome();
@@ -1282,6 +1373,17 @@ body.gsa-studio .studio-feedback-dialog::backdrop{background:#07152280}
 .studio-feedback-dialog textarea{width:100%;min-height:104px;resize:vertical;padding:10px;border:1px solid var(--line);border-radius:9px;background:var(--panel2);color:var(--text);font:inherit}
 .studio-feedback-actions{display:flex;justify-content:flex-end;gap:8px}
 .studio-feedback-dialog .feedback-error{color:var(--text);font-size:.9rem}
+body.gsa-studio .studio-action-dialog{width:min(490px,calc(100% - 32px));max-height:calc(100dvh - 40px);overflow:auto;padding:24px}
+.studio-action-dialog h2{font-size:1.2rem;line-height:1.35}
+.studio-action-dialog #studioActionDescription{color:var(--muted);line-height:1.5}
+.studio-action-dialog label{display:grid;gap:7px;font-size:.88rem;font-weight:650}
+.studio-action-dialog .studio-feedback-actions{flex-wrap:wrap;margin-top:5px}
+.studio-action-dialog .icon-btn{min-height:42px;padding:8px 14px}
+.studio-action-dialog [hidden]{display:none}
+.studio-action-dialog .studio-action-primary{background:var(--green,#0b665c);color:#fff;border-color:transparent}
+.studio-action-dialog .studio-action-danger{background:#a62b40;color:#fff;border-color:transparent}
+.studio-action-dialog .studio-action-error{color:var(--text);font-size:.88rem;border-inline-start:3px solid #d44a61;padding-inline-start:10px}
+.studio-action-dialog button:focus-visible,.studio-action-dialog textarea:focus-visible{outline:2px solid var(--text);outline-offset:2px}
 </style>
 <dialog class="studio-feedback-dialog" id="studioFeedbackDialog" aria-labelledby="studioFeedbackTitle">
  <form id="studioFeedbackForm">

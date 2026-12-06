@@ -766,7 +766,25 @@ function notifyAccountQuota(req, title, message, dedupeKey, category) {
     }).catch(error => console.error('usage notification:', error.message));
 }
 
-function enforceChatCaps(req, res, { sse = false, sendSse = null } = {}) {
+const GUEST_CHAT_MESSAGE_LIMIT = 10;
+
+async function reserveGuestChatMessage(req) {
+    const device = getClientId(req);
+    if (!device || device.startsWith('u_')) {
+        return { status: 400, code: 'missing_client', reply: 'Refresh the page to start your guest session.' };
+    }
+    const pool = await guestNotificationPool();
+    const result = await pool.query(
+        `INSERT INTO guest_chat_limits (device_id, messages) VALUES ($1, 1)
+         ON CONFLICT (device_id) DO UPDATE SET messages = guest_chat_limits.messages + 1
+         WHERE guest_chat_limits.messages < $2 RETURNING messages`,
+        [device, GUEST_CHAT_MESSAGE_LIMIT]
+    );
+    if (result.rowCount) return null;
+    return { status: 429, code: 'guest_chat_limit', reply: 'You’ve used your 10 guest messages. Sign in to keep chatting.', upgradeUrl: '/login' };
+}
+
+async function enforceChatCaps(req, res, { sse = false, sendSse = null } = {}) {
     const deviceId = resolvePlanOwnerKey(req) || getClientId(req);
     const mode = req.body?.mode;
     const agents = req.body?.agents;
@@ -798,6 +816,19 @@ function enforceChatCaps(req, res, { sse = false, sendSse = null } = {}) {
         }
     }
     if (check.ok) {
+        if (surface === 'chat' && !auth?.readUserFromReq(req)?.id && !isAutoTitleRequest(req.body)) {
+            let error;
+            try { error = await reserveGuestChatMessage(req); }
+            catch (cause) {
+                console.error('Guest chat quota:', cause.code || cause.name);
+                error = { status: 503, code: 'guest_chat_unavailable', reply: 'Guest chat is temporarily unavailable. Try again shortly.' };
+            }
+            if (error) {
+                if (sse) sendPlanLimitSse(res, sendSse, error);
+                else sendPlanLimitJson(res, error);
+                return { ok: false };
+            }
+        }
         return { ok: true, deviceId, kind: check.kind, plan: check.plan, hasImage, surface, studioCreditHold, guestFeatures: guestGate.info && guestGate.info.guest ? guestGate.info.features : [] };
     }
     notifyAccountQuota(req, 'Plan usage limit reached', check.error && (check.error.reply || check.error.message) || 'A plan usage limit was reached. Review your usage in Settings.', 'usage-limit:' + String(check.error && check.error.code || mode || 'plan') + ':' + (plansStore.utcDayKey ? plansStore.utcDayKey() : new Date().toISOString().slice(0, 10)), 'usage_limit');
@@ -2010,7 +2041,7 @@ app.post('/api/chat', async (req, res) => {
     let keepUsage = false;
     try {
         const { mode, webSearch } = req.body;
-        const capGate = enforceChatCaps(req, res, { sse: false });
+        const capGate = await enforceChatCaps(req, res, { sse: false });
         if (!capGate.ok) return;
         if (capGate.surface === 'chat') countGuestChatMessage(req);
         const usageKind = capGate.kind;
@@ -2244,7 +2275,7 @@ app.post('/api/chat/stream', async (req, res) => {
 
     try {
         const { mode, webSearch } = req.body;
-        const capGate = enforceChatCaps(req, res, { sse: true, sendSse });
+        const capGate = await enforceChatCaps(req, res, { sse: true, sendSse });
         if (!capGate.ok) return;
         if (capGate.surface === 'chat') countGuestChatMessage(req);
         const usageKind = capGate.kind;
@@ -3961,7 +3992,10 @@ async function guestNotificationPool() {
             title text NOT NULL, message text NOT NULL, created_at timestamptz NOT NULL DEFAULT now(),
             read_at timestamptz
         ); CREATE INDEX IF NOT EXISTS guest_site_notifications_device_idx
-            ON guest_site_notifications(device_id, created_at DESC)`).catch(error => {
+            ON guest_site_notifications(device_id, created_at DESC);
+        CREATE TABLE IF NOT EXISTS guest_chat_limits (
+            device_id text PRIMARY KEY, messages integer NOT NULL
+        )`).catch(error => {
             guestNotificationSchema = null;
             throw error;
         });

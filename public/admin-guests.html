@@ -89,9 +89,9 @@
     <p class="muted">Usage for browsers that aren’t linked to registered accounts.</p>
     <details class="card" id="messaging">
       <summary>Send an in-site message</summary>
-      <p class="muted">Only selected registered accounts receive this message in their GoldenoAI notifications.</p>
+      <p class="muted">Only selected guest browsers receive this message in their GoldenoAI notifications.</p>
       <form id="notify-form">
-        <label for="recipient-search">Find recipients by name or email</label>
+        <label for="recipient-search">Find guests by browser ID</label>
         <input type="search" id="recipient-search" maxlength="120" autocomplete="off">
         <div id="recipient-list" style="max-height:16rem;overflow:auto"></div>
         <p id="recipient-count" role="status"></p>
@@ -172,7 +172,7 @@
     const search = get('recipient-search').value.trim().toLowerCase();
     get('recipient-list').replaceChildren();
     for (const user of recipients) {
-      const label = [user.name, user.email].filter(Boolean).join(' · ') || user.id;
+      const label = user.id;
       if (!selected.has(user.id) && !label.toLowerCase().includes(search)) continue;
       const row = document.createElement('label');
       const checkbox = document.createElement('input');
@@ -199,7 +199,7 @@
   get('messaging').addEventListener('toggle', async () => {
     if (!get('messaging').open || get('directory').hidden) return;
     const loadId = ++recipientLoad;
-    get('notify-status').textContent = 'Loading accounts…';
+    get('notify-status').textContent = 'Loading guest browsers…';
     try {
       const res = await fetch('/api/admin/notifications/recipients', {cache:'no-store'});
       if (loadId !== recipientLoad) return;
@@ -211,8 +211,8 @@
       const available = new Set(recipients.map(user => user.id));
       for (const id of selected) if (!available.has(id)) selected.delete(id);
       renderRecipients();
-      get('notify-status').textContent = recipients.length ? '' : 'No registered accounts.';
-    } catch { if (loadId === recipientLoad) get('notify-status').textContent = 'Could not load accounts. Close and reopen this section.'; }
+      get('notify-status').textContent = recipients.length ? '' : 'No guest browsers with recorded usage.';
+    } catch { if (loadId === recipientLoad) get('notify-status').textContent = 'Could not load guest browsers. Close and reopen this section.'; }
   });
   get('notify-form').onsubmit = async event => {
     event.preventDefault();
@@ -231,7 +231,7 @@
       if (!res.ok) throw new Error(data.error || 'Could not send the notification.');
       event.target.reset();
       selected.clear();
-      get('notify-status').textContent = 'Notification sent to ' + data.sent + ' account(s).';
+      get('notify-status').textContent = 'Notification sent to ' + data.sent + ' guest browser(s).';
     } catch (error) { get('notify-status').textContent = error.message; }
     finally { recipientPending = false; renderRecipients(); }
   };

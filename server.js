@@ -3850,15 +3850,17 @@ app.post('/api/credits/request', async (req, res) => {
 
 app.get('/api/notifications', async (req, res) => {
     const user = auth && auth.readUserFromReq(req);
-    if (!user || !user.id) return res.json({ ok: true, notifications: [], unread: 0, requiresLogin: true });
-    try { return res.json(await auth.listNotifications(user.id, 30)); }
+    try {
+        if (!user?.id) return await guestNotifications(req, res);
+        return res.json(await auth.listNotifications(user.id, 30));
+    }
     catch (error) { console.error('notifications list:', error.message); return res.status(500).json({ ok: false, error: 'Could not load notifications.' }); }
 });
 
 app.post('/api/notifications/read', async (req, res) => {
     const user = auth && auth.readUserFromReq(req);
-    if (!user || !user.id) return res.status(401).json({ ok: false, error: 'Sign in to manage notifications.' });
     try {
+        if (!user?.id) return await guestNotifications(req, res, true);
         const ids = Array.isArray(req.body && req.body.ids) ? req.body.ids : [];
         return res.json(await auth.markNotificationsRead(user.id, ids));
     } catch (error) { console.error('notifications read:', error.message); return res.status(500).json({ ok: false, error: 'Could not update notifications.' }); }
@@ -3950,41 +3952,90 @@ app.use('/api/admin', async (req, res, next) => {
     }
 });
 
+async function guestNotificationPool() {
+    const pool = auth.getPool();
+    if (!pool || !(await auth.ensureSchema())) throw new Error('Guest notifications unavailable');
+    if (!guestNotificationSchema) {
+        guestNotificationSchema = pool.query(`CREATE TABLE IF NOT EXISTS guest_site_notifications (
+            id uuid PRIMARY KEY DEFAULT gen_random_uuid(), device_id text NOT NULL,
+            title text NOT NULL, message text NOT NULL, created_at timestamptz NOT NULL DEFAULT now(),
+            read_at timestamptz
+        ); CREATE INDEX IF NOT EXISTS guest_site_notifications_device_idx
+            ON guest_site_notifications(device_id, created_at DESC)`).catch(error => {
+            guestNotificationSchema = null;
+            throw error;
+        });
+    }
+    await guestNotificationSchema;
+    return pool;
+}
+let guestNotificationSchema;
+
+async function guestNotifications(req, res, markRead = false) {
+    const device = getClientId(req);
+    const empty = { ok: true, notifications: [], unread: 0, requiresLogin: false };
+    res.set('Cache-Control', 'private, no-store');
+    if (!device || device.startsWith('u_')) return res.json(empty);
+    const pool = await guestNotificationPool();
+    const eligible = 'device_id = $1 AND NOT EXISTS (SELECT 1 FROM device_links WHERE device_id = $1)';
+    if (markRead) {
+        const ids = req.body?.ids ?? [];
+        if (!Array.isArray(ids) || ids.length > 100 || ids.some(id => typeof id !== 'string' || !guestNoticeUuid.test(id))) {
+            return res.status(400).json({ error: 'Invalid notification IDs.' });
+        }
+        await pool.query('UPDATE guest_site_notifications SET read_at = now() WHERE ' + eligible +
+            ' AND read_at IS NULL AND (cardinality($2::uuid[]) = 0 OR id = ANY($2::uuid[]))', [device, ids]);
+        return res.json({ ok: true });
+    }
+    const { rows } = await pool.query('SELECT id, title, message, created_at AS "createdAt", read_at AS "readAt" FROM guest_site_notifications WHERE ' +
+        eligible + ' ORDER BY created_at DESC LIMIT 30', [device]);
+    return res.json({ ...empty, notifications: rows, unread: rows.filter(row => !row.readAt).length });
+}
+const guestNoticeUuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+async function guestMessageRecipients() {
+    const linkedDevices = await auth.listLinkedDeviceIds();
+    return plansStore.listGuestUsageAdmin({ linkedDevices, query: '', page: 1, pageSize: Number.MAX_SAFE_INTEGER }).devices;
+}
+
 app.get('/api/admin/notifications/recipients', async (req, res) => {
     if (!requireAdmin(req, res)) return;
     try {
-        const { rows } = await auth.getPool().query('SELECT id, name, email FROM users ORDER BY lower(email), id');
-        return res.json({ users: rows });
+        const devices = await guestMessageRecipients();
+        return res.json({ users: devices.map(device => ({ id: device.deviceId })) });
     } catch (error) {
-        console.error('Notification recipients:', error.code || error.name);
-        return res.status(503).json({ error: 'Could not load notification recipients.' });
+        return res.status(503).json({ error: 'Could not load guest browsers.' });
     }
 });
 
 app.post('/api/admin/notifications/send', async (req, res) => {
     if (!requireAdmin(req, res)) return;
     const { userIds, title, message } = req.body || {};
-    const validId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
     if (!Array.isArray(userIds) || !userIds.length || userIds.length > 100 ||
-        userIds.some(id => typeof id !== 'string' || !validId.test(id)) ||
+        userIds.some(id => typeof id !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(id)) ||
         typeof title !== 'string' || !title.trim() || title.length > 120 ||
         typeof message !== 'string' || !message.trim() || message.length > 4000) {
-        return res.status(400).json({ error: 'Select 1 to 100 accounts and enter a valid title and message.' });
+        return res.status(400).json({ error: 'Select 1 to 100 guest browsers and enter a valid title and message.' });
     }
-    const ids = [...new Set(userIds.map(id => id.toLowerCase()))];
+    const ids = [...new Set(userIds)];
     try {
-        const result = await auth.getPool().query(
-            `WITH recipients AS (SELECT id FROM users WHERE id = ANY($1::uuid[]))
-             INSERT INTO user_notifications (user_id, title, message, category)
-             SELECT id, $2, $3, 'admin_announcement' FROM recipients
-             WHERE (SELECT count(*) FROM recipients) = cardinality($1::uuid[])`,
+        const eligible = new Set((await guestMessageRecipients()).map(device => device.deviceId));
+        if (ids.some(id => !eligible.has(id))) return res.status(409).json({ error: 'A selected browser is no longer a guest. Reload the recipient list.' });
+        const result = await (await guestNotificationPool()).query(
+            `WITH recipients AS (
+                SELECT id FROM unnest($1::text[]) AS guest(id)
+                WHERE NOT EXISTS (SELECT 1 FROM device_links WHERE device_id = guest.id)
+             )
+             INSERT INTO guest_site_notifications (device_id, title, message)
+             SELECT id, $2, $3 FROM recipients
+             WHERE (SELECT count(*) FROM recipients) = cardinality($1::text[])`,
             [ids, title.trim(), message.trim()]
         );
-        if (!result.rowCount) return res.status(409).json({ error: 'A selected account no longer exists. Reopen the recipient list and try again.' });
+        if (!result.rowCount) return res.status(409).json({ error: 'A selected browser is no longer a guest. Reload the recipient list.' });
         return res.json({ ok: true, sent: result.rowCount });
     } catch (error) {
-        console.error('Targeted notification:', error.code || error.name);
-        return res.status(503).json({ error: 'Could not send the notification.' });
+        console.error('Guest notification:', error.code || error.name);
+        return res.status(503).json({ error: 'Could not send the guest notification.' });
     }
 });
 

@@ -3950,6 +3950,44 @@ app.use('/api/admin', async (req, res, next) => {
     }
 });
 
+app.get('/api/admin/notifications/recipients', async (req, res) => {
+    if (!requireAdmin(req, res)) return;
+    try {
+        const { rows } = await auth.getPool().query('SELECT id, name, email FROM users ORDER BY lower(email), id');
+        return res.json({ users: rows });
+    } catch (error) {
+        console.error('Notification recipients:', error.code || error.name);
+        return res.status(503).json({ error: 'Could not load notification recipients.' });
+    }
+});
+
+app.post('/api/admin/notifications/send', async (req, res) => {
+    if (!requireAdmin(req, res)) return;
+    const { userIds, title, message } = req.body || {};
+    const validId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+    if (!Array.isArray(userIds) || !userIds.length || userIds.length > 100 ||
+        userIds.some(id => typeof id !== 'string' || !validId.test(id)) ||
+        typeof title !== 'string' || !title.trim() || title.length > 120 ||
+        typeof message !== 'string' || !message.trim() || message.length > 4000) {
+        return res.status(400).json({ error: 'Select 1 to 100 accounts and enter a valid title and message.' });
+    }
+    const ids = [...new Set(userIds.map(id => id.toLowerCase()))];
+    try {
+        const result = await auth.getPool().query(
+            `WITH recipients AS (SELECT id FROM users WHERE id = ANY($1::uuid[]))
+             INSERT INTO user_notifications (user_id, title, message, category)
+             SELECT id, $2, $3, 'admin_announcement' FROM recipients
+             WHERE (SELECT count(*) FROM recipients) = cardinality($1::uuid[])`,
+            [ids, title.trim(), message.trim()]
+        );
+        if (!result.rowCount) return res.status(409).json({ error: 'A selected account no longer exists. Reopen the recipient list and try again.' });
+        return res.json({ ok: true, sent: result.rowCount });
+    } catch (error) {
+        console.error('Targeted notification:', error.code || error.name);
+        return res.status(503).json({ error: 'Could not send the notification.' });
+    }
+});
+
 app.post('/api/admin/notifications/broadcast', async (req, res) => {
     if (!requireAdmin(req, res)) return;
     const title = String(req.body && req.body.title || '').trim();

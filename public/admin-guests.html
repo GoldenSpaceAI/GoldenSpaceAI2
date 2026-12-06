@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0a0a0a">
   <meta name="robots" content="noindex, nofollow">
-  <title>Guest usage | GoldenoAI Admin</title>
+  <title>GoldenoAI Admin</title>
   <link rel="icon" href="/logo.png">
   <link rel="stylesheet" href="/theme.css">
   <script src="/theme.js" defer></script>
@@ -63,15 +63,13 @@
   <nav aria-label="Admin navigation">
     <a class="brand" href="/admin-page"><img src="/logo.png" alt="">GoldenoAI Admin</a>
     <div class="actions">
-      <a href="/admin-users">Users</a>
+      <a id="users-link" href="/admin-users" hidden>Users</a>
       <button type="button" data-theme-toggle aria-label="Toggle color theme">Light</button>
       <button type="button" id="logout" hidden>Log out</button>
     </div>
   </nav>
 </header>
 <main>
-  <h1>Guest usage</h1>
-  <p class="muted">Usage recorded for browser IDs that aren’t linked to registered accounts.</p>
 
   <section class="card" id="login" aria-label="Admin sign-in" hidden>
     <h2>Admin unlock</h2>
@@ -82,11 +80,29 @@
       <input id="passkey" type="password" autocomplete="current-password" required>
       <label for="admin-pin">4-digit security PIN</label>
       <input id="admin-pin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" required>
-      <button class="primary" type="submit">Unlock guest usage</button>
+      <button class="primary" type="submit">Sign in</button>
     </form>
   </section>
 
   <section class="card" id="directory" aria-label="Guest devices" hidden>
+    <h1>Guest usage</h1>
+    <p class="muted">Usage for browsers that aren’t linked to registered accounts.</p>
+    <details class="card" id="messaging">
+      <summary>Send an in-site message</summary>
+      <p class="muted">Only selected registered accounts receive this message in their GoldenoAI notifications.</p>
+      <form id="notify-form">
+        <label for="recipient-search">Find recipients by name or email</label>
+        <input type="search" id="recipient-search" maxlength="120" autocomplete="off">
+        <div id="recipient-list" style="max-height:16rem;overflow:auto"></div>
+        <p id="recipient-count" role="status"></p>
+        <label for="notify-title">Title</label>
+        <input id="notify-title" maxlength="120" required>
+        <label for="notify-message">Message</label>
+        <textarea id="notify-message" rows="4" maxlength="4000" required style="display:block;width:100%;font:inherit;padding:.6rem;margin-bottom:.75rem"></textarea>
+        <button type="submit" class="primary" id="notify-send" disabled>Send notification</button>
+        <p id="notify-status" role="status"></p>
+      </form>
+    </details>
     <form class="actions" id="search-form">
       <div>
         <label for="query">Device ID</label>
@@ -133,7 +149,7 @@
       <button type="button" id="next">Next</button>
     </div>
   </section>
-  <p id="status" class="muted" role="status">Loading guest usage…</p>
+  <p id="status" class="muted" role="status">Checking admin session…</p>
 </main>
 <script>
 (() => {
@@ -147,7 +163,88 @@
   let page = 1;
   let loading = false;
 
+  let recipients = [];
+  let recipientLoad = 0;
+  let recipientPending = false;
+  const selected = new Set();
+
+  function renderRecipients() {
+    const search = get('recipient-search').value.trim().toLowerCase();
+    get('recipient-list').replaceChildren();
+    for (const user of recipients) {
+      const label = [user.name, user.email].filter(Boolean).join(' · ') || user.id;
+      if (!selected.has(user.id) && !label.toLowerCase().includes(search)) continue;
+      const row = document.createElement('label');
+      const checkbox = document.createElement('input');
+      checkbox.type = 'checkbox';
+      checkbox.checked = selected.has(user.id);
+      checkbox.disabled = recipientPending || (!checkbox.checked && selected.size >= 100);
+      checkbox.style.cssText = 'min-height:0;width:auto;margin-inline-end:.5rem';
+      checkbox.onchange = () => {
+        if (checkbox.checked) selected.add(user.id);
+        else selected.delete(user.id);
+        for (const item of get('recipient-list').querySelectorAll('input')) item.disabled = recipientPending || (!item.checked && selected.size >= 100);
+        updateRecipientCount();
+      };
+      row.append(checkbox, document.createTextNode(label));
+      get('recipient-list').append(row);
+    }
+    updateRecipientCount();
+  }
+  function updateRecipientCount() {
+    get('recipient-count').textContent = selected.size + ' selected (up to 100)';
+    get('notify-send').disabled = recipientPending || !selected.size;
+  }
+  get('recipient-search').oninput = renderRecipients;
+  get('messaging').addEventListener('toggle', async () => {
+    if (!get('messaging').open || get('directory').hidden) return;
+    const loadId = ++recipientLoad;
+    get('notify-status').textContent = 'Loading accounts…';
+    try {
+      const res = await fetch('/api/admin/notifications/recipients', {cache:'no-store'});
+      if (loadId !== recipientLoad) return;
+      if (res.status === 401) { showLogin(); return; }
+      if (!res.ok) throw new Error();
+      const data = await res.json();
+      if (loadId !== recipientLoad) return;
+      recipients = data.users;
+      const available = new Set(recipients.map(user => user.id));
+      for (const id of selected) if (!available.has(id)) selected.delete(id);
+      renderRecipients();
+      get('notify-status').textContent = recipients.length ? '' : 'No registered accounts.';
+    } catch { if (loadId === recipientLoad) get('notify-status').textContent = 'Could not load accounts. Close and reopen this section.'; }
+  });
+  get('notify-form').onsubmit = async event => {
+    event.preventDefault();
+    if (recipientPending || !selected.size) return;
+    const title = get('notify-title').value.trim(), message = get('notify-message').value.trim();
+    if (!title || !message) { get('notify-status').textContent = 'Enter a title and message.'; return; }
+    recipientPending = true;
+    renderRecipients();
+    try {
+      const res = await fetch('/api/admin/notifications/send', {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({title,message,userIds:[...selected]})
+      });
+      if (res.status === 401) { showLogin(); return; }
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Could not send the notification.');
+      event.target.reset();
+      selected.clear();
+      get('notify-status').textContent = 'Notification sent to ' + data.sent + ' account(s).';
+    } catch (error) { get('notify-status').textContent = error.message; }
+    finally { recipientPending = false; renderRecipients(); }
+  };
+
   function showLogin() {
+    recipientLoad++;
+    recipients = [];
+    selected.clear();
+    get('notify-form').reset();
+    get('notify-status').textContent = '';
+    get('messaging').open = false;
+    renderRecipients();
+    get('users-link').hidden = true;
     get('directory').hidden = true;
     get('logout').hidden = true;
     get('login').hidden = false;
@@ -199,19 +296,20 @@
         get('status').textContent = 'Enter your approved admin email, passkey, and security PIN.';
         return;
       }
+      if (!response.ok) throw new Error('Admin page unavailable');
+      const data = await response.json();
       get('login').hidden = true;
       get('directory').hidden = false;
       get('logout').hidden = false;
-      if (!response.ok) throw new Error('Guest usage unavailable');
-      const data = await response.json();
+      get('users-link').hidden = false;
       page = data.page;
       render(data);
     } catch {
-      get('directory').hidden = false;
+      showLogin();
       get('results').hidden = true;
       get('pager').hidden = true;
       get('rows').replaceChildren();
-      get('status').textContent = 'Guest usage is unavailable. Try refreshing.';
+      get('status').textContent = 'Admin is unavailable. Try refreshing.';
     } finally {
       loading = false;
     }

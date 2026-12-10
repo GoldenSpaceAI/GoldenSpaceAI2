@@ -4839,6 +4839,19 @@ html[data-reply-appearance="reader"] .message.ai :is(pre,code) { font-family:mon
     .chat-area:has(.guest-first-chat) #sendBtn .mobile-send-label { display: inline; font-size: .875rem; }
 }
 </style>
+<style>
+.workspace-welcome{width:min(100%,740px);box-sizing:border-box;margin:auto;padding:clamp(24px,6vh,72px) 20px;text-align:center;color:var(--text)}
+.workspace-welcome>img{border-radius:16px}
+.workspace-welcome h1{font:inherit;font-weight:700;font-size:clamp(30px,4vw,52px);line-height:1.08;letter-spacing:-.045em;margin:22px 0 36px}
+.workspace-actions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.workspace-action{font:inherit;text-align:start;color:var(--text);background:var(--surface-1);border:1px solid var(--gold-line);border-radius:16px;padding:18px 14px;display:grid;align-content:start;gap:18px;cursor:pointer;min-width:0}
+.workspace-action:hover,.workspace-action:focus-visible{border-color:var(--gold)}
+.workspace-icon{color:var(--gold);font-size:24px;line-height:1}
+.workspace-action strong,.workspace-action small{display:block;overflow-wrap:anywhere}
+.workspace-action small{margin-top:5px;color:var(--text-muted);line-height:1.4}
+@media(max-width:900px){.workspace-actions{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.workspace-welcome{padding:18px 8px}.workspace-welcome h1{margin:14px 0 22px}.workspace-action{padding:13px 10px;gap:9px}.workspace-welcome>img{width:44px;height:44px}}
+</style>
 </head>
 <body class="gsa-polished gsa-chat">
     <script>
@@ -4928,7 +4941,7 @@ html[data-reply-appearance="reader"] .message.ai :is(pre,code) { font-family:mon
                     <input class="chat-search" id="chatSearch" type="search" placeholder="Search chats..." oninput="renderChatsList()" aria-label="Search chats">
                 </div>
                 <div class="chats-scroll-content">
-                <a class="imagine-nav-link" href="/studio" aria-label="Open Studio"><span aria-hidden="true">✦</span><span>Studio</span><span class="imagine-nav-badge">CREATE</span></a>
+                <a class="imagine-nav-link" href="/studio" aria-label="Open Work"><span aria-hidden="true">✦</span><span>Work</span><span class="imagine-nav-badge">CREATE</span></a>
                 <a class="imagine-nav-link" href="/games"><span aria-hidden="true">◇</span><span>Games</span></a>
                 <div class="projects-section">
                     <div class="projects-section-head"><span>Projects</span><button type="button" onclick="openProjectEditor()" aria-label="Create project" title="Create project">+</button></div>
@@ -7018,35 +7031,19 @@ html[data-reply-appearance="reader"] .message.ai :is(pre,code) { font-family:mon
             }
         }
         function renderEmptyStateHtml() {
-            const chat = currentChatId && chats[currentChatId];
-            const hint = emptyPlanHintHtml(cachedPlan);
-            if (chat && chat.mode === 'study') {
-                return '<div class="empty-state">' +
-                    '<div class="empty-hero"><img class="empty-logo" src="/icon-192.png" width="84" height="84" alt="" /><div class="empty-hero-copy"><span class="empty-eyebrow">GOLDENOAI · STUDY CHAT</span><div class="empty-title">What would you like to study?</div><div class="empty-value">Choose a study tool below or ask a question.</div></div></div>' +
-                    '<div class="chat-feature-grid" role="list">' +
-                    '<button type="button" class="chat-feature-card" data-prompt="Create flashcards for this topic." onclick="studyTool(\'flashcards\')"><span class="chat-feature-icon">✦</span><span><strong>Flashcards</strong><small>Review key ideas and definitions</small></span></button>' +
-                    '<button type="button" class="chat-feature-card" data-prompt="Pin the most important facts as sticky notes for: " onclick="studyTool(\'notes\')"><span class="chat-feature-icon">▣</span><span><strong>Sticky notes</strong><small>Keep useful facts close</small></span></button>' +
-                    '<button type="button" class="chat-feature-card" data-prompt="Build an interactive graph for this topic." onclick="studyTool(\'graph\')"><span class="chat-feature-icon">⌁</span><span><strong>Interactive graph</strong><small>See concepts visually</small></span></button>' +
-                    '<button type="button" class="chat-feature-card" data-prompt="Create a timed interactive exam for this topic." onclick="studyTool(\'exam\')"><span class="chat-feature-icon">✓</span><span><strong>Interactive exam</strong><small>Practice with a timed test</small></span></button>' +
-                    '</div><div class="empty-footer-row"><button type="button" class="empty-start" onclick="focusComposerFromEmpty()">Ask a study question</button><span class="empty-models">Study tools</span></div></div>';
-            }
-            const hintText = hint;
-            const showGuestSamples = !isLoggedIn();
-            return '<div class="empty-state">' +
-                '<div class="empty-hero"><img class="empty-logo" src="/icon-192.png" width="84" height="84" alt="" /><div class="empty-hero-copy"><span class="empty-eyebrow">GOLDENOAI</span><div class="empty-title">What would you like to do?</div><div class="empty-value">Learn, explore, write, research, or create. GoldenoAI brings focused learning together with tools for everyday work.</div></div></div>' +
-                '<div class="study-entry" style="width:min(520px,92vw);display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 16px;border:1px solid rgba(212,175,55,.28);border-radius:16px;background:rgba(212,175,55,.06);text-align:left"><div><strong style="display:block;color:var(--text);font-size:14px">Study mode</strong><span style="display:block;color:var(--text-muted);font-size:12px;margin-top:3px">Use Study tools for your next message.</span></div><button type="button" onclick="selectStudyForNextMessage()" style="border:0;border-radius:10px;padding:9px 14px;background:var(--gold);color:#1b160b;font-weight:800;cursor:pointer;white-space:nowrap">Study</button></div>' +
-                '<div class="chat-feature-grid" role="list">' +
-                  (showGuestSamples ? '<button type="button" class="chat-feature-card" data-prompt="Create an interactive quiz with 3 multiple-choice questions about photosynthesis. Explain each answer." onclick="sendGuestSample(this)"><span class="chat-feature-icon">◎</span><span><strong>Try a sample quiz</strong><small>Take a short quiz on photosynthesis</small></span></button>' : '<button type="button" class="chat-feature-card" data-prompt="Explain this topic clearly, then quiz me with five interactive questions on: " onclick="useEmptyStarter(this)"><span class="chat-feature-icon">◎</span><span><strong>Learn & quiz</strong><small>Clear explanations and interactive practice</small></span></button>') +
-                  (showGuestSamples ? '<button type="button" class="chat-feature-card" data-prompt="Explain why Venus is hotter than Mercury in three short bullet points." onclick="sendGuestSample(this)"><span class="chat-feature-icon">⌕</span><span><strong>Try a research question</strong><small>Find out why Venus is hotter than Mercury</small></span></button>' : '<button type="button" class="chat-feature-card" data-prompt="Help me research this topic. Compare reliable sources and summarize the key findings." onclick="useEmptyStarter(this)"><span class="chat-feature-icon">⌕</span><span><strong>Research</strong><small>Search, compare, and organize information</small></span></button>') +
-                  (showGuestSamples ? '<button type="button" class="chat-feature-card" data-prompt="Write a short, friendly email asking a teacher for one extra day to finish a project." onclick="sendGuestSample(this)"><span class="chat-feature-icon">✎</span><span><strong>Try a writing example</strong><small>Draft a friendly email to a teacher</small></span></button>' : '<button type="button" class="chat-feature-card" data-prompt="Help me write and improve this. Ask for the text or file you need." onclick="useEmptyStarter(this)"><span class="chat-feature-icon">✎</span><span><strong>Write & improve</strong><small>Draft, rewrite, translate, and analyze files</small></span></button>') +
-                  '<a class="chat-feature-card studio-card" href="/studio"><span class="chat-feature-icon">✦</span><span><strong>Open Studio</strong><small>Presentations, PDFs, images, video, and games</small></span><b>Open</b></a>' +
-                '</div>' +
-                '<div class="empty-chips-label">Try a prompt</div><div class="empty-chips" role="list">' +
-                '<button type="button" class="empty-chip" data-prompt="Build an interactive physics wave simulator with controls for frequency, amplitude, and wavelength." onclick="useEmptyStarter(this)">Build a physics wave simulator</button>' +
-                '<button type="button" class="empty-chip" data-prompt="Quiz me with five interactive questions and explain each answer. Topic: " onclick="useEmptyStarter(this)">Quiz me on a school topic</button>' +
-                '<button type="button" class="empty-chip" data-prompt="Create a playable mini-game in Studio with controls, scoring, and a polished design." onclick="useEmptyStarter(this)">Create a playable mini-game in Studio</button>' +
-                '<button type="button" class="empty-chip" data-prompt="Generate a presentation outline and PDF about a topic I choose." onclick="useEmptyStarter(this)">Presentation outline & PDF</button></div>' +
-                '<div class="empty-footer-row"><button type="button" class="empty-start" onclick="focusComposerFromEmpty()">Write your own message</button><span class="empty-models">Fast · Thinking · Expert</span></div><p class="empty-plan-hint" id="emptyPlanHint" data-nosnippet>' + hintText + '</p></div>';
+            const guest = !isLoggedIn();
+            const starters = [
+                ['Study a topic', 'Practice with a quiz', '◎', guest ? 'Quiz me on photosynthesis with three multiple-choice questions.' : 'Quiz me about '],
+                ['Research a question', 'Explore a topic in depth', '⌕', guest ? 'Explain why Venus is hotter than Mercury.' : 'Help me research '],
+                ['Write a draft', 'Start with an idea', '✎', guest ? 'Draft a friendly email asking for a project extension.' : 'Help me write '],
+                ['Build a game', 'Create a playable project', '◇', 'Build a playable game about ']
+            ];
+            const cards = starters.map(([title, detail, icon, prompt]) =>
+                '<button type="button" class="workspace-action" data-prompt="' + prompt + '" onclick="useEmptyStarter(this)">' +
+                '<span class="workspace-icon" aria-hidden="true">' + icon + '</span><span><strong>' + title +
+                '</strong><small>' + detail + '</small></span></button>').join('');
+            return '<section class="workspace-welcome" aria-labelledby="workspace-title"><img src="/icon-192.png" width="56" height="56" alt=""><h1 id="workspace-title">What can I help you with?</h1><div class="workspace-actions">' +
+                cards + '</div><p class="empty-plan-hint" id="emptyPlanHint" data-nosnippet>' + emptyPlanHintHtml(cachedPlan) + '</p></section>';
         }
         function syncStudyUi(){const study=!!(currentChatId&&chats[currentChatId]&&chats[currentChatId].mode==='study');document.body.classList.toggle('study-active',study);document.querySelectorAll('[data-study-only]').forEach(function(el){el.hidden=!study;});const sub=document.getElementById('topBarSub');if(sub){const cfg=MODELS[currentModel]||MODELS.normal;sub.textContent=cfg.label+(cfg.desc&&cfg.desc!==cfg.label?' · '+cfg.desc.replace(/^Expert - /,''):'');}}
         function studyTool(tool){const prompts={flashcards:'Create flashcards for: ',notes:'Pin the most important facts as sticky notes for: ',graph:'Build an interactive graph for: ',exam:'Create a timed interactive exam with mixed questions on: '};const input=document.getElementById('messageInput');if(input){document.getElementById('requestTool').value='study';input.value=prompts[tool]||'';autoGrow(input);input.focus();}const menu=document.getElementById('plusMenu');if(menu)menu.classList.remove('show');}

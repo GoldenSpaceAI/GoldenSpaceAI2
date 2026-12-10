@@ -5,6 +5,7 @@ const path = require('path');
 const https = require('https');
 const fs = require('fs');
 const crypto = require('crypto');
+const { importStudioHistory } = require('./workHistory');
 const {
     createPlansStore,
     getProductPricingContext,
@@ -3058,7 +3059,7 @@ async function migrateJsonChatsToPostgres(ownerKey) {
     const from = store[ownerKey] || {};
     const ids = Object.keys(from);
     if (!ids.length) return { migrated: 0 };
-    let migrated = 0;
+    const migrated = new Map();
     for (const id of ids) {
         const chat = from[id];
         if (!chat) continue;
@@ -3076,21 +3077,28 @@ async function migrateJsonChatsToPostgres(ownerKey) {
                 projectId: chat.projectId || null,
                 mode: chat.mode === 'study' ? 'study' : 'normal',
                 studyState: chat.studyState && typeof chat.studyState === 'object' ? chat.studyState : {}
-            });
-            if (ok) migrated += 1;
+            }, { onlyIfNewer: true });
+            if (ok) migrated.set(id, JSON.stringify(chat));
         } catch (e) {
             console.error('migrate json→pg:', e.message);
         }
     }
-    if (migrated > 0) {
+    if (migrated.size) {
         try {
-            delete store[ownerKey];
-            writeStore(store);
+            const latestStore = readStore();
+            const latest = latestStore[ownerKey];
+            if (latest) {
+                for (const [id, copied] of migrated) {
+                    if (JSON.stringify(latest[id]) === copied) delete latest[id];
+                }
+                if (!Object.keys(latest).length) delete latestStore[ownerKey];
+                writeStore(latestStore);
+            }
         } catch (e) {
             console.error('clear json after migrate:', e.message);
         }
     }
-    return { migrated };
+    return { migrated: migrated.size };
 }
 
 mountPublications(app, {
@@ -3255,6 +3263,14 @@ app.get('/api/chats', async (req, res) => {
     // Lift any JSON-only account chats into Postgres when available (Oregon split-brain fix).
     try { await migrateJsonChatsToPostgres(ownerKey); } catch (e) {
         console.error('list migrate json:', e.message);
+    }
+    if (process.env.GOLDENO_WORK_HISTORY_IMPORT === 'true' && user?.id) {
+        try {
+            const pool = auth.getPool();
+            if (pool && await auth.ensureSchema()) await importStudioHistory(pool, ownerKey);
+        } catch (error) {
+            console.error('Work history import:', error.code || error.name);
+        }
     }
     let pgList = null;
     try {

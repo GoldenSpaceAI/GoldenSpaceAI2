@@ -273,6 +273,14 @@ function createAuth(options = {}) {
                     );
                     CREATE INDEX IF NOT EXISTS studio_project_threads_updated_idx
                         ON studio_project_threads(owner_key, project_id, updated_at DESC);
+                    CREATE TABLE IF NOT EXISTS work_history_imports (
+                        owner_key TEXT NOT NULL,
+                        source_project_id TEXT NOT NULL,
+                        source_thread_id TEXT NOT NULL,
+                        target_chat_id TEXT NOT NULL,
+                        imported_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                        PRIMARY KEY (owner_key, source_project_id, source_thread_id)
+                    );
                     CREATE TABLE IF NOT EXISTS user_memory (
                         user_id UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
                         facts JSONB NOT NULL DEFAULT '{}'::jsonb,
@@ -820,12 +828,12 @@ function createAuth(options = {}) {
         };
     }
 
-    async function upsertChat(ownerKey, chatId, chat) {
+    async function upsertChat(ownerKey, chatId, chat, { onlyIfNewer = false } = {}) {
         const p = getPool();
         if (!p || !(await ensureSchema())) return false;
         const rollingSummary = chat.rollingSummary != null ? String(chat.rollingSummary) : '';
         const summaryMessageCount = Math.max(0, Number(chat.summaryMessageCount) || 0);
-        await p.query(
+        const result = await p.query(
             `INSERT INTO chats (owner_key, chat_id, name, messages, created_at, updated_at, named, custom_instructions, system_prompt, rolling_summary, summary_message_count, project_id, mode, study_state)
              VALUES ($1,$2,$3,$4::jsonb,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14::jsonb)
              ON CONFLICT (owner_key, chat_id) DO UPDATE SET
@@ -840,7 +848,9 @@ function createAuth(options = {}) {
                project_id = EXCLUDED.project_id,
                mode = EXCLUDED.mode,
                study_state = EXCLUDED.study_state,
-               created_at = COALESCE(chats.created_at, EXCLUDED.created_at)`,
+               created_at = COALESCE(chats.created_at, EXCLUDED.created_at)
+             WHERE NOT $15::boolean OR COALESCE(chats.updated_at, chats.created_at, '-infinity'::timestamptz)
+                 < EXCLUDED.updated_at`,
             [
                 ownerKey,
                 chatId,
@@ -855,10 +865,11 @@ function createAuth(options = {}) {
                 summaryMessageCount,
                 chat.projectId || null,
                 chat.mode === 'study' ? 'study' : 'normal',
-                JSON.stringify(chat.studyState && typeof chat.studyState === 'object' ? chat.studyState : {})
+                JSON.stringify(chat.studyState && typeof chat.studyState === 'object' ? chat.studyState : {}),
+                onlyIfNewer
             ]
         );
-        return true;
+        return !onlyIfNewer || result.rowCount === 1;
     }
 
     async function deleteChat(ownerKey, chatId) {

@@ -4415,6 +4415,10 @@ html:not(.light) .quiz-card{color:#f4f0e7}html.light .quiz-card{color:#201b12;ba
 @media(prefers-reduced-motion:reduce){.chat-item-actions,.composer-live-link,.send-btn{transition:none}}
 </style>
   <link rel="stylesheet" href="/polish.css?v=1">
+  <link rel="stylesheet" href="/chat-work.css">
+  <link rel="stylesheet" href="/studio-publishing.css?v=2">
+  <script defer src="/studio-publishing.js?v=3"></script>
+  <script defer src="/chat-work.js"></script>
   <link rel="stylesheet" href="/product.css?v=20261123-2">
 <style id="live-professional-polish">
 .live-page{background:radial-gradient(900px 520px at 50% 8%,rgba(212,175,55,.09),transparent 62%),var(--bg,#0a0a0a)}
@@ -5046,11 +5050,19 @@ html[data-reply-appearance="reader"] .message.ai :is(pre,code) { font-family:mon
                                 <button type="button" class="plus-menu-item" onclick="openPhotos()"><span class="attach-menu-icon">▧</span><span><strong>Photos</strong><small>Choose images from your device</small></span></button>
                                 <button type="button" class="plus-menu-item" onclick="openCamera()"><span class="attach-menu-icon">◉</span><span><strong>Camera</strong><small>Take a photo now</small></span></button>
                                 <button type="button" class="plus-menu-item" onclick="openFileAttach()"><span class="attach-menu-icon">▤</span><span><strong>Documents</strong><small>PDF, Word, slides, or text</small></span></button>
-                                <div data-study-only class="study-menu-divider">Study tools</div>
-                                <button type="button" class="plus-menu-item" data-study-only onclick="studyTool('flashcards')"><span class="attach-menu-icon">✦</span><span><strong>Flashcards</strong><small>Review key ideas</small></span></button>
-                                <button type="button" class="plus-menu-item" data-study-only onclick="studyTool('notes')"><span class="attach-menu-icon">▣</span><span><strong>Sticky notes</strong><small>Pin important facts</small></span></button>
-                                <button type="button" class="plus-menu-item" data-study-only onclick="studyTool('graph')"><span class="attach-menu-icon">⌁</span><span><strong>Graph</strong><small>Explore a visual model</small></span></button>
-                                <button type="button" class="plus-menu-item" data-study-only onclick="studyTool('exam')"><span class="attach-menu-icon">✓</span><span><strong>Interactive exam</strong><small>Practice with a timed test</small></span></button>
+                                <label class="plus-menu-item" for="requestTool">Tool for next message
+                                    <select id="requestTool">
+                                        <option value="auto">Auto</option>
+                                        <option value="chat">Chat</option>
+                                        <option value="study">Study</option>
+                                        <option value="work">Work</option>
+                                    </select>
+                                </label>
+                                <div class="study-menu-divider">Study tools</div>
+                                <button type="button" class="plus-menu-item" onclick="studyTool('flashcards')"><span class="attach-menu-icon">✦</span><span><strong>Flashcards</strong><small>Review key ideas</small></span></button>
+                                <button type="button" class="plus-menu-item" onclick="studyTool('notes')"><span class="attach-menu-icon">▣</span><span><strong>Sticky notes</strong><small>Pin important facts</small></span></button>
+                                <button type="button" class="plus-menu-item" onclick="studyTool('graph')"><span class="attach-menu-icon">⌁</span><span><strong>Graph</strong><small>Explore a visual model</small></span></button>
+                                <button type="button" class="plus-menu-item" onclick="studyTool('exam')"><span class="attach-menu-icon">✓</span><span><strong>Interactive exam</strong><small>Practice with a timed test</small></span></button>
                             </div>
 
                             <button class="input-btn mic-dictate" id="micBtn" type="button" onclick="toggleVoiceInput()" aria-label="Dictate" title="Dictate" aria-pressed="false"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="11" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><path d="M12 17v4M8 21h8"/></svg><span class="mic-dictate-label">Dictate</span></button>
@@ -5259,9 +5271,17 @@ html[data-reply-appearance="reader"] .message.ai :is(pre,code) { font-family:mon
         </div>
     </div>
 
-    <div id="studyConfirm" hidden style="position:fixed;inset:0;z-index:90;display:none;align-items:center;justify-content:center;padding:20px;background:rgba(10,8,3,.52);backdrop-filter:blur(5px)" role="dialog" aria-modal="true" aria-labelledby="studyConfirmTitle">
-        <div style="width:min(430px,100%);border:1px solid rgba(212,175,55,.35);border-radius:20px;padding:24px;background:var(--surface-1);box-shadow:0 24px 80px rgba(0,0,0,.28)"><h2 id="studyConfirmTitle" style="margin:0 0 8px;color:var(--text)">Turn this chat into Study?</h2><p style="margin:0;color:var(--text-muted);line-height:1.55">Study mode adds focused learning tools, flashcards, graphs, notes, and interactive exams. This empty chat will stay in Study mode.</p><div style="display:flex;justify-content:flex-end;gap:10px;margin-top:22px"><button type="button" onclick="closeStudyConfirm()" style="border:1px solid var(--border);border-radius:10px;padding:10px 15px;background:transparent;color:var(--text);cursor:pointer;font-weight:700">Cancel</button><button type="button" onclick="confirmStudyMode()" style="border:0;border-radius:10px;padding:10px 15px;background:var(--gold);color:#1b160b;cursor:pointer;font-weight:800">Continue</button></div></div>
-    </div>
+    <dialog class="chat-work-preview" id="chatWorkPreview" aria-labelledby="chatWorkTitle">
+        <header>
+            <button id="chatWorkClose" type="button" onclick="closeChatWorkPreview()">Back to chat</button>
+            <h2 id="chatWorkTitle"></h2>
+            <button type="button" class="chat-work-expand" aria-pressed="false" onclick="expandChatWorkPreview(this)">Expand</button>
+            <button type="button" id="chatWorkEdit" onclick="editChatWorkSource()">Edit code</button>
+            <button type="button" id="chatWorkSave" hidden onclick="saveChatWorkVersion()">Save version</button>
+        </header>
+        <div class="chat-work-preview-body" id="chatWorkBody"></div>
+        <span id="chatWorkStatus" role="status" hidden></span>
+    </dialog>
     <dialog class="chat-writing" id="chatWriting" aria-labelledby="writingTitle">
     <div class="writing-layout">
         <header class="writing-header">
@@ -6904,6 +6924,7 @@ html[data-reply-appearance="reader"] .message.ai :is(pre,code) { font-family:mon
         }
 
         function switchChat(id) {
+            if (document.getElementById('chatWorkPreview').open) closeChatWorkPreview();
             currentChatId = id;
             loadChat();
             renderChatsList();
@@ -7001,19 +7022,19 @@ html[data-reply-appearance="reader"] .message.ai :is(pre,code) { font-family:mon
             const hint = emptyPlanHintHtml(cachedPlan);
             if (chat && chat.mode === 'study') {
                 return '<div class="empty-state">' +
-                    '<div class="empty-hero"><img class="empty-logo" src="/icon-192.png" width="84" height="84" alt="" /><div class="empty-hero-copy"><span class="empty-eyebrow">GOLDENOAI · STUDY CHAT</span><div class="empty-title">What would you like to study?</div><div class="empty-value">This chat is locked to Study mode. Choose a tool below or ask a question to begin.</div></div></div>' +
+                    '<div class="empty-hero"><img class="empty-logo" src="/icon-192.png" width="84" height="84" alt="" /><div class="empty-hero-copy"><span class="empty-eyebrow">GOLDENOAI · STUDY CHAT</span><div class="empty-title">What would you like to study?</div><div class="empty-value">Choose a study tool below or ask a question.</div></div></div>' +
                     '<div class="chat-feature-grid" role="list">' +
                     '<button type="button" class="chat-feature-card" data-prompt="Create flashcards for this topic." onclick="studyTool(\'flashcards\')"><span class="chat-feature-icon">✦</span><span><strong>Flashcards</strong><small>Review key ideas and definitions</small></span></button>' +
                     '<button type="button" class="chat-feature-card" data-prompt="Pin the most important facts as sticky notes for: " onclick="studyTool(\'notes\')"><span class="chat-feature-icon">▣</span><span><strong>Sticky notes</strong><small>Keep useful facts close</small></span></button>' +
                     '<button type="button" class="chat-feature-card" data-prompt="Build an interactive graph for this topic." onclick="studyTool(\'graph\')"><span class="chat-feature-icon">⌁</span><span><strong>Interactive graph</strong><small>See concepts visually</small></span></button>' +
                     '<button type="button" class="chat-feature-card" data-prompt="Create a timed interactive exam for this topic." onclick="studyTool(\'exam\')"><span class="chat-feature-icon">✓</span><span><strong>Interactive exam</strong><small>Practice with a timed test</small></span></button>' +
-                    '</div><div class="empty-footer-row"><button type="button" class="empty-start" onclick="focusComposerFromEmpty()">Ask a study question</button><span class="empty-models">Study mode · locked</span></div></div>';
+                    '</div><div class="empty-footer-row"><button type="button" class="empty-start" onclick="focusComposerFromEmpty()">Ask a study question</button><span class="empty-models">Study tools</span></div></div>';
             }
             const hintText = hint;
             const showGuestSamples = !isLoggedIn();
             return '<div class="empty-state">' +
                 '<div class="empty-hero"><img class="empty-logo" src="/icon-192.png" width="84" height="84" alt="" /><div class="empty-hero-copy"><span class="empty-eyebrow">GOLDENOAI</span><div class="empty-title">What would you like to do?</div><div class="empty-value">Learn, explore, write, research, or create. GoldenoAI brings focused learning together with tools for everyday work.</div></div></div>' +
-                '<div class="study-entry" style="width:min(520px,92vw);display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 16px;border:1px solid rgba(212,175,55,.28);border-radius:16px;background:rgba(212,175,55,.06);text-align:left"><div><strong style="display:block;color:var(--text);font-size:14px">Study mode</strong><span style="display:block;color:var(--text-muted);font-size:12px;margin-top:3px">Turn this empty chat into a focused learning workspace.</span></div><button type="button" onclick="openStudyConfirm()" style="border:0;border-radius:10px;padding:9px 14px;background:var(--gold);color:#1b160b;font-weight:800;cursor:pointer;white-space:nowrap">Study</button></div>' +
+                '<div class="study-entry" style="width:min(520px,92vw);display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 16px;border:1px solid rgba(212,175,55,.28);border-radius:16px;background:rgba(212,175,55,.06);text-align:left"><div><strong style="display:block;color:var(--text);font-size:14px">Study mode</strong><span style="display:block;color:var(--text-muted);font-size:12px;margin-top:3px">Use Study tools for your next message.</span></div><button type="button" onclick="selectStudyForNextMessage()" style="border:0;border-radius:10px;padding:9px 14px;background:var(--gold);color:#1b160b;font-weight:800;cursor:pointer;white-space:nowrap">Study</button></div>' +
                 '<div class="chat-feature-grid" role="list">' +
                   (showGuestSamples ? '<button type="button" class="chat-feature-card" data-prompt="Create an interactive quiz with 3 multiple-choice questions about photosynthesis. Explain each answer." onclick="sendGuestSample(this)"><span class="chat-feature-icon">◎</span><span><strong>Try a sample quiz</strong><small>Take a short quiz on photosynthesis</small></span></button>' : '<button type="button" class="chat-feature-card" data-prompt="Explain this topic clearly, then quiz me with five interactive questions on: " onclick="useEmptyStarter(this)"><span class="chat-feature-icon">◎</span><span><strong>Learn & quiz</strong><small>Clear explanations and interactive practice</small></span></button>') +
                   (showGuestSamples ? '<button type="button" class="chat-feature-card" data-prompt="Explain why Venus is hotter than Mercury in three short bullet points." onclick="sendGuestSample(this)"><span class="chat-feature-icon">⌕</span><span><strong>Try a research question</strong><small>Find out why Venus is hotter than Mercury</small></span></button>' : '<button type="button" class="chat-feature-card" data-prompt="Help me research this topic. Compare reliable sources and summarize the key findings." onclick="useEmptyStarter(this)"><span class="chat-feature-icon">⌕</span><span><strong>Research</strong><small>Search, compare, and organize information</small></span></button>') +
@@ -7027,8 +7048,8 @@ html[data-reply-appearance="reader"] .message.ai :is(pre,code) { font-family:mon
                 '<button type="button" class="empty-chip" data-prompt="Generate a presentation outline and PDF about a topic I choose." onclick="useEmptyStarter(this)">Presentation outline & PDF</button></div>' +
                 '<div class="empty-footer-row"><button type="button" class="empty-start" onclick="focusComposerFromEmpty()">Write your own message</button><span class="empty-models">Fast · Thinking · Expert</span></div><p class="empty-plan-hint" id="emptyPlanHint" data-nosnippet>' + hintText + '</p></div>';
         }
-        function syncStudyUi(){const study=!!(currentChatId&&chats[currentChatId]&&chats[currentChatId].mode==='study');document.body.classList.toggle('study-active',study);document.querySelectorAll('[data-study-only]').forEach(function(el){el.hidden=!study;});const sub=document.getElementById('topBarSub');if(sub){const cfg=MODELS[currentModel]||MODELS.normal;sub.textContent=(study?'Study chat · ':'')+cfg.label+(cfg.desc&&cfg.desc!==cfg.label?' · '+cfg.desc.replace(/^Expert - /,''):'');}}
-        function studyTool(tool){const prompts={flashcards:'Create flashcards for: ',notes:'Pin the most important facts as sticky notes for: ',graph:'Build an interactive graph for: ',exam:'Create a timed interactive exam with mixed questions on: '};const input=document.getElementById('messageInput');if(input){input.value=prompts[tool]||'';autoGrow(input);input.focus();}const menu=document.getElementById('plusMenu');if(menu)menu.classList.remove('show');}
+        function syncStudyUi(){const study=!!(currentChatId&&chats[currentChatId]&&chats[currentChatId].mode==='study');document.body.classList.toggle('study-active',study);document.querySelectorAll('[data-study-only]').forEach(function(el){el.hidden=!study;});const sub=document.getElementById('topBarSub');if(sub){const cfg=MODELS[currentModel]||MODELS.normal;sub.textContent=cfg.label+(cfg.desc&&cfg.desc!==cfg.label?' · '+cfg.desc.replace(/^Expert - /,''):'');}}
+        function studyTool(tool){const prompts={flashcards:'Create flashcards for: ',notes:'Pin the most important facts as sticky notes for: ',graph:'Build an interactive graph for: ',exam:'Create a timed interactive exam with mixed questions on: '};const input=document.getElementById('messageInput');if(input){document.getElementById('requestTool').value='study';input.value=prompts[tool]||'';autoGrow(input);input.focus();}const menu=document.getElementById('plusMenu');if(menu)menu.classList.remove('show');}
         function splitArtifactResponse(text) {
             const source = String(text || '');
             const fenced = /^ {0,3}\x60{3}(?:study(?:[- ]?-?json)?|-json)[ \t]*(?:\r?\n|$)/im.exec(source);
@@ -7050,6 +7071,7 @@ html[data-reply-appearance="reader"] .message.ai :is(pre,code) { font-family:mon
             const index = messages.findLastIndex(message => message?.role === 'user');
             if (index < 0) return false;
             const prompt = String(messages[index].content || '').trim();
+            if (/^(?:please\s+)?(?:quiz|test)\s+me\b/i.test(prompt)) return true;
             const request = /(?:^|[.!]\s+|\b(?:and|then)\s+)(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+|(?:i\s+(?:want|need|would\s+like)\s+(?:you\s+)?to\s+))?(?:(?:create|make|generate|regenerate|give|build|set\s+up|start|prepare)\s+(?:(?:me|us)\s+)?|(?:take|try|do)\s+|let['’]s\s+(?:take|try|do)\s+)(?:(?:a|an|the|another|one\s+more|my)\s+)?(?:(?!(?:for|about|of|my|your|on|with|without)\b)[\w-]+\s+){0,5}(?:exams?|(?:practice|timed|mock|interactive)\s+tests?)\b/i;
             if (request.test(prompt) || /^(?:(?:please|i (?:want|need|would like))\s+)?(?:an?|another|one more)\s+(?:(?:\w+-?\w*|[0-9]+)\s+){0,5}(?:exams?|(?:practice|timed|mock|interactive)\s+tests?)\b/i.test(prompt)) return true;
             if (!/^(?:yes(?:,?\s+please)?|sure|okay|ok|go ahead|let['’]s do it|do it|sounds good)[.!]*$/i.test(prompt)) return false;
@@ -7328,9 +7350,27 @@ html[data-reply-appearance="reader"] .message.ai :is(pre,code) { font-family:mon
             examUpdates.onmessage = () => refreshStudyExamGrades();
         }
         setInterval(refreshStudyExamGrades, 12000);
-        function openStudyConfirm(){const el=document.getElementById('studyConfirm');if(el){el.hidden=false;el.style.display='flex';}}
-        function closeStudyConfirm(){const el=document.getElementById('studyConfirm');if(el){el.hidden=true;el.style.display='none';}}
-        async function confirmStudyMode(){closeStudyConfirm();if(!currentChatId||!chats[currentChatId]||chats[currentChatId].messages.length)return;try{const res=await apiFetch(CHATS_API+'/'+encodeURIComponent(currentChatId)+'/study-mode',{method:'PUT',body:'{}'});const data=await res.json();if(!res.ok)throw new Error(data.error||'Could not enable Study mode.');chats[currentChatId].mode='study';chats[currentChatId].studyState=data.chat.studyState||{};saveChats();loadChat();showToast('Study mode is locked for this chat.','ok');}catch(e){showToast(e.message||'Could not enable Study mode.','err');}}
+        function selectStudyForNextMessage() {
+            document.getElementById('requestTool').value = 'study';
+            focusComposerFromEmpty();
+        }
+
+        function requestedWorkKind(text) {
+            const prompt = String(text || '').trim();
+            const command = /^(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:build|create|make|generate|develop|design|code)\s+(?:me\s+)?(?!\b(?:the|this|our|my|that)\b)(?:(?:a|an|another)\s+)?((?:(?!\b(?:for|about|of|using|to|description|review|summary|guide|story|instructions)\b)[\w-]+\s+){0,5})(games?|web\s+(?:sites?|apps?)|websites?|webpages?|landing\s+pages?)\b(?!\s+(?:description|review|guide|summary|instructions)\b)/i.exec(prompt);
+            if (!command) return null;
+            return /^games?$/i.test(command[2]) ? 'game' : 'website';
+        }
+
+        function requestUsesStudy(messages, selectedTool, autoStudyAvailable) {
+            if (selectedTool === 'chat' || selectedTool === 'work') return false;
+            if (selectedTool === 'study') return true;
+            if (!autoStudyAvailable) return false;
+            const prompt = String(messages.findLast(message => message?.role === 'user')?.content || '').trim();
+            if (studyExamRequested(messages)) return true;
+            return /^(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:create|make|generate|build|prepare|pin|draw|plot)\s+(?:(?:me|us|some|an?|the|\d+)\s+)?(?:(?:interactive|practice)\s+)?(?:flashcards?|sticky\s+notes?|graphs?)\b/i.test(prompt);
+        }
+
         let guestSaveChatShown = false;
         function showGuestSaveChat() {
             if (!authState.ready || isLoggedIn() || guestSaveChatShown) return;
@@ -7933,20 +7973,24 @@ html[data-reply-appearance="reader"] .message.ai :is(pre,code) { font-family:mon
             const body = {
                 messages: (extra && extra.messages) ? extra.messages : c.messages.slice(-HISTORY_WINDOW),
                 chatId: currentChatId,
-                chatMode: c.mode === 'study' ? 'study' : 'normal',
+                chatMode: extra?.studyTurn ? 'study' : 'normal',
+                surface: extra?.workKind ? 'studio' : undefined,
+                feature: extra?.workKind === 'game' ? 'game' : extra?.workKind ? 'code' : undefined,
+                studioOutput: extra?.workKind ? 'html' : undefined,
+                workEditVersion: extra?.workEditVersion || undefined,
                 rollingSummary: c.rollingSummary || '',
                 summaryMessageCount: Number(c.summaryMessageCount) || 0,
                 customInstructions: liveAwareInstructions() + (liveModeActive ? '' : window.WritingDrafts?.instruction || '') + (function() {
                     const messages = (extra && extra.messages) ? extra.messages : c.messages;
                     const latestUser = messages.slice().reverse().find(function(m) { return m && m.role === 'user'; });
-                    if (!latestUser) return '';
+                    if (!latestUser || extra?.workKind) return '';
                     const command = chatCommand(latestUser.content);
                     if (command) return '\n\n' + chatCommands[command][1] + (command === 'interactive' ? '\n' + interactiveVisualizationInstruction() : '');
                     if (!liveModeActive && wantsRunnableChatPreview(latestUser.content) &&
-                        (c.mode === 'study' || (!isQuizGenerationRequest(latestUser.content) && !requestedDocumentFormats(latestUser.content)))) {
+                        (extra?.studyTurn || (!isQuizGenerationRequest(latestUser.content) && !requestedDocumentFormats(latestUser.content)))) {
                         return '\n\nBuild the requested browser preview. Return only one complete self-contained HTML document, starting with <!doctype html>, with embedded CSS and JavaScript. Use local code only, with no remote dependencies or network requests.';
                     }
-                    if (c.mode === 'study') return studyExamRequested(messages)
+                    if (extra?.studyTurn) return studyExamRequested(messages)
                         ? '\n\nThe latest turn requests or accepts an interactive exam. Create it using the study exam format.'
                         : '\n\nDo not create, repeat, or attach an exam in this reply. Respond to the latest message. Earlier exam requests and exam results are context only. If a timed exam would be useful, offer one and wait for confirmation.';
                     const quizIntent = isQuizGenerationRequest(latestUser.content);
@@ -7966,6 +8010,11 @@ html[data-reply-appearance="reader"] .message.ai :is(pre,code) { font-family:mon
                         ? requestedQuizQuestionCount(latestUser.content) : undefined;
                 })()
             };
+            body.messages = body.messages.map(turn => {
+                if (!turn?.runnablePreview) return turn;
+                const { runnablePreview, workArtifact, ...message } = turn;
+                return message;
+            });
             const latestUser = body.messages.findLastIndex(turn => turn?.role === 'user');
             if (isLoggedIn()) {
                 body.messages = body.messages.map((turn, index) => {
@@ -8134,6 +8183,24 @@ html[data-reply-appearance="reader"] .message.ai :is(pre,code) { font-family:mon
                     text: selectedFileText
                 };
             }
+            const requestTool = document.getElementById('requestTool').value;
+            if (requestTool === 'work' && !isLoggedIn()) {
+                showToast('Sign in to use Work.', 'err');
+                restoreForcedModel();
+                return;
+            }
+            const selectedWork = isLoggedIn() && ['auto', 'work'].includes(requestTool)
+                ? selectChatWorkVersion(text, currentChatId) : null;
+            if (selectedWork?.ambiguous) {
+                showToast('More than one project matches. Choose Ask AI to edit on the project you want.', 'err');
+                restoreForcedModel();
+                return;
+            }
+            if (requestTool === 'work' && !requestedWorkKind(text) && !selectedWork) {
+                showToast('Ask Work to build a game or website.', 'err');
+                restoreForcedModel();
+                return;
+            }
             if (!text && !imgToSend && !attachedFileMeta) {
                 restoreForcedModel();
                 return;
@@ -8166,6 +8233,9 @@ html[data-reply-appearance="reader"] .message.ai :is(pre,code) { font-family:mon
                     model: userMsg.model,
                     timestamp: userMsg.timestamp
                 };
+                if (requestTool !== 'auto') msgToStore.requestTool = requestTool;
+                if (selectedWork) msgToStore.workEditVersion = selectedWork.versionId;
+                pendingWorkEdit = null;
                 if (attachedFileMeta && !allFiles.length) msgToStore.attachedFile = attachedFileMeta;
                 msgToStore.images = allImages.filter(v => v.length <= 5 * 1024 * 1024);
                 msgToStore.attachedFiles = allFiles;
@@ -8199,14 +8269,23 @@ html[data-reply-appearance="reader"] .message.ai :is(pre,code) { font-family:mon
 
         async function requestAiReply(imgToSend) {
             const lastUserForQuiz = (chats[currentChatId] && chats[currentChatId].messages || []).slice().reverse().find(function(m) { return m && m.role === 'user'; });
-            const studyTurn = chats[currentChatId]?.mode === 'study';
-            const isQuizReply = !studyTurn && !!(lastUserForQuiz && isQuizGenerationRequest(lastUserForQuiz.content));
+            const toolControl = document.getElementById('requestTool');
+            const selectedTool = lastUserForQuiz?.requestTool || 'auto';
+            const workEditVersion = !liveModeActive && isLoggedIn() ? lastUserForQuiz?.workEditVersion : null;
+            const workSource = workEditVersion ? chats[currentChatId].messages.find(
+                message => message.workArtifact?.versionId === workEditVersion
+            )?.workArtifact : null;
+            const workKind = !liveModeActive && isLoggedIn() && ['auto', 'work'].includes(selectedTool)
+                ? workSource?.kind || requestedWorkKind(lastUserForQuiz?.content) : null;
+            const studyTurn = !liveModeActive && !workKind && requestUsesStudy(chats[currentChatId].messages, selectedTool, isLoggedIn());
+            if (!liveModeActive) toolControl.value = 'auto';
+            const isQuizReply = !studyTurn && !workKind && !!(lastUserForQuiz && isQuizGenerationRequest(lastUserForQuiz.content));
             const quizQuestionCount = isQuizReply ? requestedQuizQuestionCount(lastUserForQuiz.content) : 0;
-            const documentFormats = !studyTurn && lastUserForQuiz ? requestedDocumentFormats(lastUserForQuiz.content) : null;
+            const documentFormats = !studyTurn && !workKind && lastUserForQuiz ? requestedDocumentFormats(lastUserForQuiz.content) : null;
             const isDocumentReply = !isQuizReply && !!documentFormats;
-            const wantsPreview = !liveModeActive && !isDocumentReply && !isQuizReply && wantsRunnableChatPreview(lastUserForQuiz?.content);
+            const wantsPreview = !liveModeActive && !isDocumentReply && !isQuizReply && !!(workKind || wantsRunnableChatPreview(lastUserForQuiz?.content));
             const examRequested = studyTurn && studyExamRequested(chats[currentChatId].messages);
-            const requestedArtifact = examRequested ? 'exam' : artifactRequestLabel(lastUserForQuiz?.content, studyTurn, wantsPreview);
+            const requestedArtifact = workKind || (examRequested ? 'exam' : artifactRequestLabel(lastUserForQuiz?.content, studyTurn, wantsPreview));
             closeCommandMenu();
             const thinkingId = showThinkingIndicator(requestedArtifact ? 'Generating your ' + requestedArtifact : initialThinkingStatus());
             streamAbort = new AbortController();
@@ -8371,11 +8450,12 @@ html[data-reply-appearance="reader"] .message.ai :is(pre,code) { font-family:mon
 
             try {
                 setThinkingStatus(thinkingId, 'connecting');
+                if (workEditVersion) await syncChatToServer(currentChatId);
                 const res = await fetch(STREAM_URL, {
                     method: 'POST',
                     headers: clientHeaders(),
                     signal: streamAbort.signal,
-                    body: JSON.stringify(chatRequestPayload({ image: imgToSend || undefined }))
+                    body: JSON.stringify(chatRequestPayload({ image: imgToSend || undefined, studyTurn, workKind, workEditVersion }))
                 });
 
                 if (!res.ok || !res.body) {
@@ -8395,6 +8475,7 @@ html[data-reply-appearance="reader"] .message.ai :is(pre,code) { font-family:mon
                 let doneFlag = false;
                 let errMsg = null;
                 let finalFull = null;
+                let actualModel = null;
 
                 while (!doneFlag) {
                     const pack = await reader.read();
@@ -8412,6 +8493,11 @@ html[data-reply-appearance="reader"] .message.ai :is(pre,code) { font-family:mon
                         let obj;
                         try { obj = JSON.parse(payload); } catch (e) { continue; }
                         if (obj.error) errMsg = obj.error;
+                        if (obj.aborted) {
+                            const interruption = new Error('The response timed out.');
+                            interruption.name = streamedText ? 'StreamInterruptedError' : 'Error';
+                            throw interruption;
+                        }
                         if (obj.status) {
                             setThinkingStatus(thinkingId, obj.status);
                             if (studyTurn && obj.status === 'thinking') activitySnap.processed = true;
@@ -8449,6 +8535,7 @@ html[data-reply-appearance="reader"] .message.ai :is(pre,code) { font-family:mon
                         }
                         if (obj.full) finalFull = obj.full;
                         if (obj.done) {
+                            actualModel = obj.actualModel || null;
                             if (Array.isArray(obj.sites)) {
                                 for (let s = 0; s < obj.sites.length; s++) recordSite(obj.sites[s]);
                             }
@@ -8461,37 +8548,17 @@ html[data-reply-appearance="reader"] .message.ai :is(pre,code) { font-family:mon
 
                 if (errMsg && !streamedText) throw new Error(errMsg);
                 // Prefer server soft-cleaned `full` when present (KaTeX dash normalize); else stream.
-                const normalizeReply = text => isQuizReply || isDocumentReply || studyTurn ? text : softCleanLatexClient(text);
+                const normalizeReply = text => isQuizReply || isDocumentReply || studyTurn || wantsPreview ? text : softCleanLatexClient(text);
                 let finalText = normalizeReply(finalFull || streamedText || '');
                 let parsedQuiz = null;
                 let parsedArtifact = null;
                 let parsedVisualization = null;
                 let parsedStudy = null;
                 let runnablePreview = null;
-                // Only non-stream rescue when the SSE connection died without a done frame.
-                // If doneFlag is set, the server already ran empty-fallback — don't double-wait.
-                if (!String(finalText).trim() && !errMsg && !doneFlag) {
-                    setThinkingStatus(thinkingId, 'waiting');
-                    try {
-                        const fb = await fetch('/api/chat', {
-                            method: 'POST',
-                            headers: clientHeaders(),
-                            body: JSON.stringify({ ...chatRequestPayload({
-                                messages: chats[currentChatId].messages.filter(m => m.role !== 'ai' || m.content).slice(-HISTORY_WINDOW),
-                                image: imgToSend || undefined
-                            }), streamRecovery: true })
-                        });
-                        const data = await fb.json();
-                        if (data && data.reply) finalText = normalizeReply(data.reply);
-                        else if (data && data.error) throw new Error(data.error);
-                        if (data && Array.isArray(data.sites)) {
-                            for (let s = 0; s < data.sites.length; s++) recordSite(data.sites[s]);
-                        }
-                        if (data && data.reasoning) recordReasoning(data.reasoning);
-                        if (data && data.contextPack) applyContextPackToChat(currentChatId, data.contextPack);
-                    } catch (fbErr) {
-                        throw fbErr;
-                    }
+                if (!doneFlag || errMsg) {
+                    const interruption = new Error(errMsg || 'The connection ended before the response finished.');
+                    interruption.name = streamedText ? 'StreamInterruptedError' : 'Error';
+                    throw interruption;
                 }
                 if (isDocumentReply && String(finalText).trim()) {
                     parsedArtifact = parseDocumentArtifact(finalText, documentFormats);
@@ -8545,10 +8612,11 @@ html[data-reply-appearance="reader"] .message.ai :is(pre,code) { font-family:mon
                 if (wantsPreview && !parsedStudy && !parsedVisualization && String(finalText).trim()) {
                     runnablePreview = extractRunnableChatHtml(streamedText) || extractRunnableChatHtml(finalFull) || extractRunnableChatHtml(finalText);
                     if (runnablePreview) finalText = 'Your interactive preview is ready below.';
-                    else if (/<(?:!doctype|html|body|script|canvas)\b|`{3}(?:html|css|javascript|js)\b/i.test(finalText)) {
+                    else if (workKind || /<(?:!doctype|html|body|script|canvas)\b|`{3}(?:html|css|javascript|js)\b/i.test(finalText)) {
                         finalText = 'The preview came back incomplete. Retry to build a complete interactive preview.';
                     }
                 }
+                if (workKind && !runnablePreview) throw new Error('Work did not return a complete HTML preview. Retry to build it again.');
                 if (!parsedStudy && !parsedVisualization && !runnablePreview) {
                     const artifact = splitArtifactResponse(finalText);
                     if (artifact.label) finalText = artifact.visible || 'I could not finish generating that tool. Please retry.';
@@ -8579,12 +8647,31 @@ html[data-reply-appearance="reader"] .message.ai :is(pre,code) { font-family:mon
                     else {
                         chats[currentChatId].messages[chats[currentChatId].messages.length - 1].content = finalText;
                     }
-                    chats[currentChatId].messages[chats[currentChatId].messages.length - 1].content = finalText;
+                    const reply = chats[currentChatId].messages.at(-1);
+                    reply.content = finalText;
+                    reply.tool = workKind ? 'work' : studyTurn ? 'study' : webSearchEnabled ? 'search' : 'chat';
+                    reply.generationStatus = 'completed';
+                    if (actualModel) reply.actualModel = actualModel;
                     if (parsedQuiz) chats[currentChatId].messages[chats[currentChatId].messages.length - 1].quiz = parsedQuiz;
                     if (parsedArtifact) chats[currentChatId].messages[chats[currentChatId].messages.length - 1].documentArtifact = parsedArtifact;
                     if (parsedVisualization) chats[currentChatId].messages[chats[currentChatId].messages.length - 1].visualizations = parsedVisualization.visualizations;
                     if (parsedStudy) chats[currentChatId].messages[chats[currentChatId].messages.length - 1].studyArtifact = parsedStudy.artifact;
-                    if (runnablePreview) chats[currentChatId].messages[chats[currentChatId].messages.length - 1].runnablePreview = runnablePreview;
+                    if (runnablePreview) {
+                        const message = chats[currentChatId].messages.at(-1);
+                        message.runnablePreview = runnablePreview;
+                        if (workKind) {
+                            const title = (runnablePreview.match(/<title\b[^>]*>([^<]*)<\/title>/i)?.[1] || '').trim();
+                            const versionId = crypto.randomUUID();
+                            message.workArtifact = {
+                                kind: workKind,
+                                title: title.slice(0, 100) || workSource?.title || (workKind === 'game' ? 'Game' : 'Website'),
+                                projectId: workSource?.projectId || versionId,
+                                versionId,
+                                previousVersionId: workSource?.versionId,
+                                publication: workSource?.publication
+                            };
+                        }
+                    }
                     persistActivityOnLastAi();
                     chats[currentChatId].updatedAt = new Date().toISOString();
                     saveChats();
@@ -8614,11 +8701,12 @@ html[data-reply-appearance="reader"] .message.ai :is(pre,code) { font-family:mon
                 }
             } catch(err) {
                 removeThinkingIndicator(thinkingId);
-                if (err && err.name === 'AbortError') {
+                if (err && ['AbortError', 'StreamInterruptedError'].includes(err.name)) {
                     if (streamedText) {
                         const last = chats[currentChatId].messages[chats[currentChatId].messages.length - 1];
                         if (last && last.role === 'ai') {
-                            last.content = ((requestedArtifact || wantsPreview || isQuizReply || isDocumentReply) ? '' : splitArtifactResponse(streamedText).visible) + '\n\n_(stopped)_';
+                            last.content = ((requestedArtifact || wantsPreview || isQuizReply || isDocumentReply) ? '' : splitArtifactResponse(streamedText).visible) + (err.name === 'AbortError' ? '\n\n_(stopped)_' : '\n\n_(connection interrupted)_');
+                            last.generationStatus = err.name === 'AbortError' ? 'stopped' : 'interrupted';
                             persistActivityOnLastAi();
                             saveChats();
                             if (contentEl) {
@@ -9669,7 +9757,8 @@ html[data-reply-appearance="reader"] .message.ai :is(pre,code) { font-family:mon
                 if (msg.documentArtifact) inner += renderDocumentArtifactHtml(msg.documentArtifact, typeof index === 'number' ? index : -1);
                 if (msg.visualizations) inner += renderInteractiveVisualizationHtml(msg.visualizations, typeof index === 'number' ? index : -1);
                 const preview = extractRunnableChatHtml(msg.runnablePreview);
-                if (preview) inner += renderRunnableChatPreview(preview);
+                if (preview && msg.workArtifact && typeof index === 'number' && typeof renderChatWorkCard === 'function') inner += renderChatWorkCard(msg.workArtifact, index);
+                else if (preview) inner += renderRunnableChatPreview(preview);
                 if (msg.studyArtifact) inner += renderStudyArtifactHtml(msg.studyArtifact, typeof index === 'number' ? index : -1);
                 const tAi = formatMsgTime(msg.timestamp);
                 inner += (tAi ? '<div class="msg-time">' + escapeHtmlRaw(tAi) + '</div>' : '') +

@@ -26,11 +26,13 @@ test('manual payment method survives storage and appears in account and admin hi
  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gsa-manual-payment-test-'));
  const store = createPlansStore(dir);
  const account = { userId: 'wallet-user', email: 'wallet@example.com', phone: '81000000' };
- const subscription = store.createPaymentRequest({ ...account, plan: 'plus', paymentMethod: 'whish' });
+ const subscription = store.createPaymentRequest({ ...account, plan: 'plus', paymentMethod: 'whish', ageConsent: true });
  const topUp = store.createCreditRequest({ ...account, amount: 2, paymentMethod: 'whish' });
  assert.equal(subscription.ok, true);
  assert.equal(topUp.ok, true);
- assert.equal(store.createPaymentRequest({ ...account, plan: 'plus' }).ok, false);
+ const withoutConsent = store.createPaymentRequest({ ...account, plan: 'plus', paymentMethod: 'whish' });
+ assert.equal(withoutConsent.ok, false);
+ assert.match(withoutConsent.error, /parent or guardian/);
  const reloaded = createPlansStore(dir);
  assert.deepEqual(reloaded.getMyPlan('u_wallet-user', account).requests.map(payment => payment.paymentMethod), ['whish', 'whish']);
  assert.deepEqual(reloaded.listPaymentsAdmin().map(payment => payment.paymentMethod), ['whish', 'whish']);

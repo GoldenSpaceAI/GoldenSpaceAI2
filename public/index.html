@@ -4886,6 +4886,12 @@ body.gsa-chat .message.ai .ai-block{padding-inline-start:clamp(10px,1.3vw,16px);
 .mode-picker button[aria-pressed=true],.mode-picker button:hover{border-color:var(--product-accent)}
 .mode-picker strong,.mode-picker small{display:block}.mode-picker small{margin-top:6px;line-height:1.4;color:var(--text-muted)}
 @media(max-width:600px){.mode-picker{grid-template-columns:1fr}.mode-picker button{padding:11px 14px}.mode-picker small{margin-top:2px}}
+</style><style>
+#workConversation{display:block;width:100%;height:100%;min-height:0;flex:1 1 auto;border:0;color-scheme:inherit}
+#workConversation[hidden],.work-conversation-open #messagesContainer,.work-conversation-open .chat-area>.composer-shell{display:none!important}
+.work-conversation-open .main-content>.chats-panel{display:none!important}
+.work-conversation-open .main-content{grid-template-columns:minmax(0,1fr)!important}
+.work-conversation-open .top-bar .hamburger{visibility:hidden}
 </style></head>
 <body class="gsa-polished gsa-chat">
     <script>
@@ -5037,6 +5043,7 @@ body.gsa-chat .message.ai .ai-block{padding-inline-start:clamp(10px,1.3vw,16px);
             </div>
 
             <div class="chat-area">
+                <iframe id="workConversation" title="Work conversation" hidden></iframe>
                 <div class="messages-container" id="messagesContainer"></div>
 
                 <div class="composer-shell">
@@ -6903,6 +6910,7 @@ body.gsa-chat .message.ai .ai-block{padding-inline-start:clamp(10px,1.3vw,16px);
         const initialChatWrites = new Map();
 
         function createNewChat(options) {
+            if(document.body.classList.contains('work-conversation-open')&&!options?.standalone){location.assign('/');return;}
             const id = 'chat_' + Date.now();
             chats[id] = { name: 'New Chat', messages: [], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), projectId: options?.standalone ? null : activeProjectId || null, systemPrompt: '', rollingSummary: '', summaryMessageCount: 0, mode: 'normal', studyState: {} };
             currentChatId = id;
@@ -7073,7 +7081,14 @@ body.gsa-chat .message.ai .ai-block{padding-inline-start:clamp(10px,1.3vw,16px);
             Work: ['Describe what you want to create…','Build games, documents and media'],
             Study: ['What are you studying?','Practice with quizzes, notes and flashcards']
         };
-        let hubMode='Chat', workRequestId=null, openingWork=false;
+        let hubMode='Chat';
+        const workQuery=new URLSearchParams(location.search);
+        if(workQuery.get('mode')==='work'){
+            document.body.classList.add('work-conversation-open');
+            const workspace=document.getElementById('workConversation');
+            workspace.hidden=false;
+            workspace.src='/work-conversation?'+workQuery;
+        }
         function renderEmptyStateHtml() {
             const buttons=Object.entries(hubModes).map(([mode,details])=>
                 '<button type="button" data-hub-mode="'+mode+'" aria-pressed="'+(hubMode===mode)+'" onclick="selectHubMode(this.dataset.hubMode)"><strong>'+mode+'</strong><small>'+details[1]+'</small></button>').join('');
@@ -7082,16 +7097,7 @@ body.gsa-chat .message.ai .ai-block{padding-inline-start:clamp(10px,1.3vw,16px);
         async function selectHubMode(mode){
             if(!Object.hasOwn(hubModes,mode))return;
             if(mode==='Work'){
-                if(openingWork)return;
-                if(!isLoggedIn()){location.assign('/login?next='+encodeURIComponent('/?mode=work'));return}
-                openingWork=true;
-                try{
-                    workRequestId ||= crypto.randomUUID();
-                    const res=await apiFetch('/api/work/conversations',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:workRequestId})});
-                    if(!res.ok)throw Error();
-                    const saved=await res.json();
-                    location.assign('/?'+new URLSearchParams({mode:'work',project:saved.project,chat:saved.chat}));
-                }catch(_){openingWork=false;showToast('Could not open Work. Select Work to retry.','err')}
+                location.assign('/?mode=work');
                 return;
             }
             hubMode=mode;
@@ -7458,6 +7464,7 @@ body.gsa-chat .message.ai .ai-block{padding-inline-start:clamp(10px,1.3vw,16px);
         }
 
         function loadChat() {
+            if(document.body.classList.contains('work-conversation-open'))return;
             const container = document.getElementById('messagesContainer');
             container.innerHTML = '';
             loadChatSystemPromptUI();

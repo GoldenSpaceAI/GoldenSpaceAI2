@@ -338,20 +338,20 @@ function mount() {
         const button = document.createElement('button');
         button.type = 'button';
         button.className = 'published-library-button';
-        button.textContent = t('Studio profile', 'ملف الاستوديو');
-        button.onclick = () => { mountDialog(); showLibrary('Overview'); };
+        button.textContent = t('Profile', 'الملف الشخصي');
+        button.onclick = () => { location.assign('/profile'); };
         target.appendChild(button);
     }
     new MutationObserver(() => {
         refresh(window.studioPublicationContext?.get());
         document.querySelectorAll('.published-library-button').forEach(button => {
-            button.textContent = t('Studio profile', 'ملف الاستوديو');
+            button.textContent = t('Profile', 'الملف الشخصي');
         });
     }).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
 }
 
 window.StudioPublishing = { open, refresh };
-if(new URLSearchParams(location.search).get('view')==='profile')window.addEventListener('load',()=>{mountDialog();showLibrary('Overview')});
+if(new URLSearchParams(location.search).get('view')==='games')window.addEventListener('load',()=>{mountDialog();showLibrary('My Games')});
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount);
 else mount();
 })();

@@ -4878,7 +4878,7 @@ body.gsa-chat .message.ai .ai-block{padding-inline-start:clamp(10px,1.3vw,16px);
 .mode-picker button[aria-pressed=true],.mode-picker button:hover{border-color:var(--product-accent)}
 .mode-picker strong,.mode-picker small{display:block}.mode-picker small{margin-top:6px;line-height:1.4;color:var(--text-muted)}
 @media(max-width:600px){.mode-picker{grid-template-columns:1fr}.mode-picker button{padding:11px 14px}.mode-picker small{margin-top:2px}}
-</style><link rel="stylesheet" href="/native-work.css?v=1"><script src="/native-work.js?v=1" defer></script><style>
+</style><link rel="stylesheet" href="/native-work.css?v=1"><script src="/native-work.js?v=2" defer></script><style>
 body.gsa-chat .top-bar:has(.conversation-modes){position:relative;flex-wrap:wrap}
 .conversation-modes{position:absolute;inset-inline-start:50%;transform:translateX(-50%);display:flex;align-items:center;gap:3px;padding:4px;border-radius:14px;background:var(--product-rail);border:1px solid var(--product-line)}
 .conversation-modes button{border:1px solid transparent;background:transparent;color:var(--product-muted);border-radius:10px;min-height:34px;padding:5px 15px;font:600 .87rem/1.2 Inter,system-ui,sans-serif;cursor:pointer}
@@ -4901,6 +4901,21 @@ body.gsa-chat #messagesContainer:has(.workspace-welcome){display:flex;flex-direc
 .workspace-welcome .native-work-cards{margin-top:0}
 .workspace-welcome .home-suggestions{margin-top:0}
 @media(max-width:600px){.workspace-welcome{margin-bottom:14px}.workspace-welcome h1{font-size:clamp(29px,8vw,38px);margin-bottom:12px}.native-work-cards small{font-size:.75rem}}
+</style><style>
+dialog.native-media-dialog{position:fixed;inset:0;margin:auto;width:min(calc(100% - 28px),480px);max-height:calc(100dvh - 28px);overflow:auto;padding:clamp(18px,5vw,28px);border-radius:20px;box-shadow:0 24px 72px #0005}
+dialog.native-media-dialog::backdrop{background:#16120d70;backdrop-filter:blur(3px)}
+.native-media-dialog h2{margin:0 0 14px;font-size:1.35rem;letter-spacing:-.03em}
+.native-quote{padding:12px;margin:14px 0;border-radius:12px;background:var(--product-raised);font-weight:600}
+.native-preview-actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;align-items:center}
+.native-preview-actions button,.native-media-dialog button{min-height:44px;padding:8px 13px}
+dialog.native-artifact-preview{width:min(calc(100% - 28px),800px)}
+.native-artifact-preview header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
+.native-artifact-preview header h2{margin:0}
+.native-artifact-preview>img,.native-artifact-preview>video{display:block;max-width:100%;max-height:70dvh;margin:auto;border-radius:12px}
+.native-document-preview section{padding:16px;margin-top:10px;border-radius:12px;background:var(--product-raised);white-space:pre-wrap;overflow-wrap:anywhere}
+.native-document-preview section>*+*{margin-top:8px}
+.native-preview-image{display:grid;gap:6px;text-align:start;background:var(--product-surface);color:var(--product-ink);border:1px solid var(--product-line);border-radius:14px;padding:6px;cursor:pointer}
+.native-preview-image span{padding:4px 8px}
 </style></head>
 <body class="gsa-polished gsa-chat">
     <script>
@@ -9142,7 +9157,8 @@ body.gsa-chat #messagesContainer:has(.workspace-welcome){display:flex;flex-direc
             const formats = Array.isArray(artifact.formats) ? artifact.formats : ['pptx'];
             const count = Array.isArray(artifact.slides) ? artifact.slides.length : 0;
             const selectedTheme = artifact.theme || 'midnight';
-            let html = '<section class="document-artifact" aria-label="Generated document"><div class="document-artifact-mark" aria-hidden="true">✦</div><div class="document-artifact-copy"><strong>' + escapeHtmlRaw(artifact.title || 'Your presentation') + '</strong><span>' + count + ' designed slides · ' + (formats.length > 1 ? 'PowerPoint + Word' : formats[0] === 'docx' ? 'Word document' : 'PowerPoint') + '</span></div><label class="document-theme-picker"><span>Design</span><select aria-label="Choose a document design" onchange="setGeneratedArtifactTheme(this,' + messageIndex + ')">' + DOCUMENT_THEMES.map(function(theme) { return '<option value="' + theme.id + '"' + (theme.id === selectedTheme ? ' selected' : '') + '>' + theme.label + '</option>'; }).join('') + '</select></label><div class="document-artifact-actions">';
+            let html = '<section class="document-artifact" aria-label="Generated document"><div class="document-artifact-mark" aria-hidden="true">✦</div><div class="document-artifact-copy"><strong>' + escapeHtmlRaw(artifact.title || 'Your presentation') + '</strong><span>' + count + (formats[0] === 'docx' && formats.length === 1 ? ' sections · ' : ' slides · ') + (formats.length > 1 ? 'PowerPoint + Word' : formats[0] === 'docx' ? 'Word document' : 'PowerPoint') + '</span></div><label class="document-theme-picker"><span>Design</span><select aria-label="Choose a document design" onchange="setGeneratedArtifactTheme(this,' + messageIndex + ')">' + DOCUMENT_THEMES.map(function(theme) { return '<option value="' + theme.id + '"' + (theme.id === selectedTheme ? ' selected' : '') + '>' + theme.label + '</option>'; }).join('') + '</select></label><div class="document-artifact-actions">';
+            if(messageIndex>=0)html+='<button type="button" class="document-download" onclick="previewWorkDocument('+messageIndex+')">Preview</button>';
             formats.forEach(function(format) {
                 html += '<button type="button" class="document-download" onclick="downloadGeneratedArtifact(this,' + messageIndex + ',\'' + format + '\')">Download ' + (format === 'pptx' ? 'PowerPoint' : 'Word') + '</button>';
             });

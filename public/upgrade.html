@@ -509,7 +509,7 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
   }
 </style>
   <script src="/site-analytics.js" defer></script>
-</head>
+<style>.wallet-strip{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:16px 0;color:var(--text)}.wallet-strip img{object-fit:contain;border-radius:5px}.wallet-strip small{margin-inline-start:auto}</style></head>
 <body class="gsa-polished gsa-site-page gsa-upgrade">
 <header class="topnav">
   <a class="brand" href="/">
@@ -553,7 +553,7 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
 
   <section class="step active" id="step1">
     <div class="section-heading"><div><h2>Find your plan</h2><p>Choose the tools and capacity that fit your day.</p></div><span class="payment-badge">Manual payment · No auto-renewal</span></div>
-    <div class="plan-toolbar"><div class="billing-switch" role="group" aria-label="Billing period"><button type="button" class="billing-option active" data-period="monthly">Monthly</button><button type="button" class="billing-option" data-period="yearly">Yearly <span>Pay once · 12 months</span></button></div><button type="button" class="btn ghost" id="comparePlans" aria-expanded="false" aria-controls="planComparison">Compare plans &amp; details</button></div>
+    <div class="wallet-strip"><img loading="lazy" width="38" height="26" alt="" src="https://ir-omt-s3-media.s3.eu-west-1.amazonaws.com/informative/services/9BCnyOLP6mO5eviJjGAGTxh02.jpg"><img loading="lazy" width="38" height="26" alt="" src="https://upload.wikimedia.org/wikipedia/commons/e/e1/Logo_Whish_Money_%28Lebanon%29.png"><span data-wallets-available>Pay with OMT</span><small>30 credits = 30 cents</small></div><div class="plan-toolbar"><div class="billing-switch" role="group" aria-label="Billing period"><button type="button" class="billing-option active" data-period="monthly">Monthly</button><button type="button" class="billing-option" data-period="yearly">Yearly <span>Pay once · 12 months</span></button></div><button type="button" class="btn ghost" id="comparePlans" aria-expanded="false" aria-controls="planComparison">Compare plans &amp; details</button></div>
     <div class="plans" id="plans"></div>
     <section class="custom-builder" id="customBuilder" hidden aria-labelledby="customBuilderTitle">
       <div class="custom-wizard-head">
@@ -704,7 +704,7 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
 
   <section class="step" id="step4">
     <div class="panel">
-      <h2>Send payment via <span data-wallet-label>OMT Pay</span></h2>
+      <img id="walletGuideLogo" width="92" height="56" alt="" style="object-fit:contain" loading="lazy"><h2>How to pay with <span data-wallet-label>OMT Pay</span></h2>
       <p class="lead">Transfer from your wallet app, then submit it here for manual review.</p>
       <div class="pay-box">
         <div class="pay-row"><span class="k">Amount</span><span class="v amt" id="payAmount">$0</span></div>
@@ -723,7 +723,7 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
       <p class="verification-note">Manual verification typically takes <strong>5–15 minutes</strong> during working hours (<strong>3:00 PM–10:00 PM Beirut Time / EET</strong>). Orders placed outside these hours will be reviewed in the next window.</p>
       <div class="actions">
         <button class="btn ghost" type="button" onclick="showStep(3)">Back</button>
-        <button class="btn primary" id="amountSent" disabled>Submit payment for review</button>
+        <button class="btn primary" id="amountSent" disabled>I’ve paid · Submit for review</button>
       </div>
       <p class="err" id="submitErr" hidden></p>
       <div class="status" id="waitingStatus" hidden><strong>Order Pending</strong><br>Payment received! We’re verifying your transfer. Expect activation within <strong>5–15 minutes</strong> (3:00 PM–10:00 PM Beirut time / EET).<br><span>Order ID: <bdi id="pendingOrderId">—</bdi></span><br><a class="pending-whatsapp" id="pendingWhatsApp" href="https://wa.me/96176806962" target="_blank" rel="noopener noreferrer">Need urgent help? Message us on WhatsApp with your Order ID.</a><br>Track your request in <a href="/my-plan" style="color:var(--gold)">My Plan</a>.</div>
@@ -810,6 +810,7 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
       if (response.ok) manualMethods = (await response.json()).methods || {};
     } catch (_) {}
     if (manualMethods.whish) {
+      document.querySelector("[data-wallets-available]").textContent="Pay with OMT or Whish";
       document.querySelectorAll('input[value="whish"]').forEach(input => {
         input.disabled = false;
         input.closest('label').classList.remove('payment-unavailable');
@@ -1183,6 +1184,7 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
     }
     document.getElementById('methodError').hidden = true;
     document.querySelectorAll('[data-wallet-label]').forEach(el => { el.textContent = method.label; });
+    document.getElementById('walletGuideLogo').src=document.querySelector('input[name="upgrade-payment"]:checked').closest('label').querySelector('img').src;
     document.getElementById('dest').textContent = method.destination;
     showStep(2);
   };

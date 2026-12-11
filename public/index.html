@@ -4878,15 +4878,7 @@ body.gsa-chat .message.ai .ai-block{padding-inline-start:clamp(10px,1.3vw,16px);
 .mode-picker button[aria-pressed=true],.mode-picker button:hover{border-color:var(--product-accent)}
 .mode-picker strong,.mode-picker small{display:block}.mode-picker small{margin-top:6px;line-height:1.4;color:var(--text-muted)}
 @media(max-width:600px){.mode-picker{grid-template-columns:1fr}.mode-picker button{padding:11px 14px}.mode-picker small{margin-top:2px}}
-</style><link rel="stylesheet" href="/native-work.css?v=1"><script src="/native-work.js?v=2" defer></script><style>
-body.gsa-chat .top-bar:has(.conversation-modes){position:relative;flex-wrap:wrap}
-.conversation-modes{position:absolute;inset-inline-start:50%;transform:translateX(-50%);display:flex;align-items:center;gap:3px;padding:4px;border-radius:14px;background:var(--product-rail);border:1px solid var(--product-line)}
-.conversation-modes button{border:1px solid transparent;background:transparent;color:var(--product-muted);border-radius:10px;min-height:34px;padding:5px 15px;font:600 .87rem/1.2 Inter,system-ui,sans-serif;cursor:pointer}
-.conversation-modes button:hover{color:var(--product-ink);background:var(--product-raised)}
-.conversation-modes button[aria-pressed=true]{color:var(--product-accent);background:var(--product-surface);border-color:var(--product-line);box-shadow:0 1px 2px #0001}
-@media(max-width:1100px){.conversation-modes{position:static;transform:none;order:10;margin-inline:auto}.top-bar:has(.conversation-modes)::before{content:"";flex-basis:100%;order:9;height:0}.top-bar:has(.conversation-modes){row-gap:3px}}
-@media(max-width:600px){.conversation-modes button{min-height:38px;padding-inline:17px}}
-</style><style>
+</style><link rel="stylesheet" href="/native-work.css?v=2"><script src="/native-work.js?v=3" defer></script><style>
 .home-suggestions{grid-row:3;display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 0}
 .home-suggestions button{border:1px solid var(--product-line);border-radius:12px;padding:9px 13px;min-height:42px;background:var(--product-surface);color:var(--product-ink);font:500 .88rem Inter,system-ui,sans-serif;cursor:pointer}
 .home-suggestions button:hover,.home-suggestions button:focus-visible{border-color:var(--product-accent);background:var(--product-accent-wash)}
@@ -4916,6 +4908,10 @@ dialog.native-artifact-preview{width:min(calc(100% - 28px),800px)}
 .native-document-preview section>*+*{margin-top:8px}
 .native-preview-image{display:grid;gap:6px;text-align:start;background:var(--product-surface);color:var(--product-ink);border:1px solid var(--product-line);border-radius:14px;padding:6px;cursor:pointer}
 .native-preview-image span{padding:4px 8px}
+</style><style>
+.workspace-welcome .native-work-cards{grid-template-columns:repeat(4,minmax(0,1fr))}
+.workspace-welcome .native-work-cards button{min-height:104px}
+@media(max-width:760px){.workspace-welcome .native-work-cards{grid-template-columns:repeat(2,minmax(0,1fr))}.workspace-welcome .native-work-cards button{min-height:88px}}
 </style></head>
 <body class="gsa-polished gsa-chat">
     <script>
@@ -4940,11 +4936,6 @@ dialog.native-artifact-preview{width:min(calc(100% - 28px),800px)}
                 <button class="icon-btn" onclick="exportCurrentChat()" title="Export chat" aria-label="Export">Export</button><button type="button" class="icon-btn header-install" id="installAppBtn" aria-label="Install app" hidden>Install App</button>
                 <button class="icon-btn" id="themeBtn" onclick="toggleTheme()" title="Toggle theme" aria-label="Theme">Theme</button>
             </div>
-            <nav class="conversation-modes" aria-label="Conversation mode">
-                <button type="button" data-hub-mode="Chat" aria-pressed="true" onclick="selectHubMode('Chat')" title="Ask questions and explore ideas">Chat</button>
-                <button type="button" data-hub-mode="Work" aria-pressed="false" onclick="selectHubMode('Work')" title="Build games, documents and media">Work</button>
-                <button type="button" data-hub-mode="Study" aria-pressed="false" onclick="selectHubMode('Study')" title="Practice with quizzes, notes and flashcards">Study</button>
-            </nav>
         </div>
         <section class="notification-panel" id="notificationPanel" aria-label="Notifications" hidden>
             <header class="notification-panel-head">
@@ -5133,14 +5124,7 @@ dialog.native-artifact-preview{width:min(calc(100% - 28px),800px)}
                                 <button type="button" class="plus-menu-item" onclick="openPhotos()"><span class="attach-menu-icon">▧</span><span><strong>Photos</strong><small>Choose images from your device</small></span></button>
                                 <button type="button" class="plus-menu-item" onclick="openCamera()"><span class="attach-menu-icon">◉</span><span><strong>Camera</strong><small>Take a photo now</small></span></button>
                                 <button type="button" class="plus-menu-item" onclick="openFileAttach()"><span class="attach-menu-icon">▤</span><span><strong>Documents</strong><small>PDF, Word, slides, or text</small></span></button>
-                                <label class="plus-menu-item" for="requestTool">Tool for next message
-                                    <select id="requestTool">
-                                        <option value="auto">Auto</option>
-                                        <option value="chat">Chat</option>
-                                        <option value="study">Study</option>
-                                        <option value="work">Work</option>
-                                    </select>
-                                </label>
+                                <input type="hidden" id="requestTool" value="auto">
                                 <div class="study-menu-divider">Study tools</div>
                                 <button type="button" class="plus-menu-item" onclick="studyTool('flashcards')"><span class="attach-menu-icon">✦</span><span><strong>Flashcards</strong><small>Review key ideas</small></span></button>
                                 <button type="button" class="plus-menu-item" onclick="studyTool('notes')"><span class="attach-menu-icon">▣</span><span><strong>Sticky notes</strong><small>Pin important facts</small></span></button>
@@ -7106,46 +7090,15 @@ dialog.native-artifact-preview{width:min(calc(100% - 28px),800px)}
                 try { input.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (e) {}
             }
         }
-        const hubModes = {
-            Chat: ['Ask GoldenoAI anything…','Ask questions and explore ideas'],
-            Work: ['Describe what you want to create…','Build games, documents and media'],
-            Study: ['What are you studying?','Practice with quizzes, notes and flashcards']
-        };
-        let hubMode='Chat';
+        const defaultChatPlaceholder='Ask GoldenoAI anything…';
         let nativeWorkTool='';
-        function syncConversationModes() {
-            const mode=chats[currentChatId]?.mode||'normal';
-            document.querySelectorAll('[data-hub-mode]').forEach(button=>{
-                button.setAttribute('aria-pressed',String(button.dataset.hubMode.toLowerCase()===(mode==='normal'?'chat':mode)));
-            });
-        }
         function renderEmptyStateHtml() {
-            const heading=hubMode==='Work'?'What are you creating?':hubMode==='Study'?'What are you studying?':'What can I help you with?';
-            return '<section class="workspace-welcome" aria-labelledby="workspace-title"><h1 id="workspace-title">'+heading+'</h1>'+
-                (hubMode==='Work'?nativeWorkCards():welcomeActions(hubMode))+'</section>';
-        }
-        function welcomeActions(mode) {
-            const suggestions=mode==='Study'?
-                [['Quiz me','Quiz me about a topic I’m studying'],['Make flashcards','Create flashcards about '],['Practice a topic','Give me five short practice questions about ']]:
-                [['Explain a topic','Help me understand '],['Improve my writing','Help me improve this draft: '],['Plan a project','Help me break down this project: ']];
-            return '<div class="home-suggestions" aria-label="Suggested prompts">'+suggestions.map(([label,prompt])=>
-                '<button type="button" data-prompt="'+escapeAttr(prompt)+'" onclick="useEmptyStarter(this)">'+label+'</button>').join('')+'</div>';
-        }
-        async function selectHubMode(mode){
-            if(!Object.hasOwn(hubModes,mode)||isSending)return;
-            nativeWorkTool='';
-            hubMode=mode;
-            const chat=chats[currentChatId];
-            if(chat){chat.mode=mode.toLowerCase()==='chat'?'normal':mode.toLowerCase();saveChats();if(isLoggedIn())syncChatToServer(currentChatId).catch(()=>{});}
-            document.getElementById('requestTool').value=mode==='Study'?'study':mode==='Work'?'auto':'chat';
-            const input=document.getElementById('messageInput');input.placeholder=hubModes[mode][0];
-            const welcome=document.querySelector('.workspace-welcome');
-            if(welcome)welcome.outerHTML=renderEmptyStateHtml();
-            syncStudyUi();syncConversationModes();input.focus();
+            return '<section class="workspace-welcome" aria-labelledby="workspace-title"><h1 id="workspace-title">What can I help you with?</h1>'+
+                nativeWorkCards()+'</section>';
         }
         window.addEventListener('load',()=>{if(location.hash==='#account-settings')openSettingsPanel();});
         function syncStudyUi(){const study=!!(currentChatId&&chats[currentChatId]&&chats[currentChatId].mode==='study');document.body.classList.toggle('study-active',study);document.querySelectorAll('[data-study-only]').forEach(function(el){el.hidden=!study;});const sub=document.getElementById('topBarSub');if(sub){const cfg=MODELS[currentModel]||MODELS.normal;sub.textContent=cfg.label+(cfg.desc&&cfg.desc!==cfg.label?' · '+cfg.desc.replace(/^Expert - /,''):'');}}
-        function studyTool(tool){hubMode="Study";const prompts={flashcards:'Create flashcards for: ',notes:'Pin the most important facts as sticky notes for: ',graph:'Build an interactive graph for: ',exam:'Create a timed interactive exam with mixed questions on: '};const input=document.getElementById('messageInput');if(input){document.getElementById('requestTool').value='study';input.value=prompts[tool]||'';autoGrow(input);input.focus();}const menu=document.getElementById('plusMenu');if(menu)menu.classList.remove('show');}
+        function studyTool(tool){nativeWorkTool='';const prompts={flashcards:'Create flashcards for: ',notes:'Pin the most important facts as sticky notes for: ',graph:'Build an interactive graph for: ',exam:'Create a timed interactive exam with mixed questions on: '};const input=document.getElementById('messageInput');if(input){document.getElementById('requestTool').value='study';input.value=prompts[tool]||'';autoGrow(input);input.focus();}const menu=document.getElementById('plusMenu');if(menu)menu.classList.remove('show');}
         function splitArtifactResponse(text) {
             const source = String(text || '');
             const fenced = /^ {0,3}\x60{3}(?:study(?:[- ]?-?json)?|-json)[ \t]*(?:\r?\n|$)/im.exec(source);
@@ -7230,9 +7183,9 @@ dialog.native-artifact-preview{width:min(calc(100% - 28px),800px)}
                 };
             }).filter(function(q) { return q.prompt; });
         }
-        async function materializeStudyArtifact(text, command, examRequested) {
+        async function materializeStudyArtifact(text, expectedType, examRequested) {
             const parsed = studyArtifactPayload(text);
-            if (!parsed || !currentChatId || !chats[currentChatId] || (chats[currentChatId].mode !== 'study' && parsed.data.type !== ({stickynotes:'notes',flashcards:'flashcards'})[command])) return null;
+            if (!parsed || !currentChatId || !chats[currentChatId] || (expectedType && parsed.data.type !== expectedType)) return null;
             const data = parsed.data;
             const visible = parsed.visible || ({
                 flashcards: 'I made a flashcard deck for this topic.',
@@ -7253,7 +7206,7 @@ dialog.native-artifact-preview{width:min(calc(100% - 28px),800px)}
                 return { text: visible, artifact: { type: 'exam', exam: body.exam, url: body.url } };
             }
             if (data.type === 'flashcards') {
-                const cards = (Array.isArray(data.cards) ? data.cards : []).map(function(card) {
+                const cards = (Array.isArray(data.cards) ? data.cards : Array.isArray(data.flashcards) ? data.flashcards : []).filter(card=>card&&typeof card==='object').map(function(card) {
                     return { front: String(card.front || card.question || '').slice(0, 800), back: String(card.back || card.answer || '').slice(0, 1600), mastered: false };
                 }).filter(function(card) { return card.front && card.back; }).slice(0, 60);
                 if (!cards.length) throw new Error('The flashcard deck was empty. Ask me to generate it again.');
@@ -7454,17 +7407,21 @@ dialog.native-artifact-preview{width:min(calc(100% - 28px),800px)}
         function requestedWorkKind(text) {
             const prompt = String(text || '').trim();
             const command = /^(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:build|create|make|generate|develop|design|code)\s+(?:me\s+)?(?!\b(?:the|this|our|my|that)\b)(?:(?:a|an|another)\s+)?((?:(?!\b(?:for|about|of|using|to|description|review|summary|guide|story|instructions)\b)[\w-]+\s+){0,5})(games?|web\s+(?:sites?|apps?)|websites?|webpages?|landing\s+pages?)\b(?!\s+(?:description|review|guide|summary|instructions)\b)/i.exec(prompt);
-            if (!command) return null;
+            if (!command) return wantsRunnableChatPreview(prompt) ? 'website' : null;
             return /^games?$/i.test(command[2]) ? 'game' : 'website';
         }
 
-        function requestUsesStudy(messages, selectedTool, autoStudyAvailable) {
-            if (selectedTool === 'chat' || selectedTool === 'work') return false;
-            if (selectedTool === 'study') return true;
-            if (!autoStudyAvailable) return false;
-            const prompt = String(messages.findLast(message => message?.role === 'user')?.content || '').trim();
-            if (studyExamRequested(messages)) return true;
-            return /^(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:create|make|generate|build|prepare|pin|draw|plot)\s+(?:(?:me|us|some|an?|the|\d+)\s+)?(?:(?:interactive|practice)\s+)?(?:flashcards?|sticky\s+notes?|graphs?)\b/i.test(prompt);
+        function requestedStudyArtifact(messages) {
+            const prompt=String(messages.findLast(message=>message?.role==='user')?.content||'').trim();
+            const command=chatCommand(prompt);
+            if(command==='flashcards')return 'flashcards';
+            if(command==='stickynotes')return 'notes';
+            if(studyExamRequested(messages))return 'exam';
+            if(isWaveSimulationRequest(prompt)&&!/^[^?]*(?:what is|how does|explain)\b/i.test(prompt))return 'graph';
+            const request=prompt.match(/^(?:please\s+)?(?:can you\s+|could you\s+|would you\s+|i (?:need|want)\s+(?:you to\s+)?)?(?:(?:make|create|generate|build|prepare|give|pin|draw|plot)\s+|(?=(?:flash[\s-]?cards?|sticky\s+notes?|interactive\s+graphs?)\b))(?:me\s+|us\s+)?(?:a\s+set\s+of\s+)?(?:[\w-]+\s+){0,4}?(flash[\s-]?cards?|sticky\s+notes?|interactive\s+graphs?|graphs?)\b/i);
+            if(!request||/^(?:what|why|how|explain|describe|review|show me how)\b/i.test(prompt))return '';
+            if(/flash/i.test(request[1]))return 'flashcards';
+            return /notes/i.test(request[1])?'notes':'graph';
         }
 
         let guestSaveChatShown = false;
@@ -7500,20 +7457,16 @@ dialog.native-artifact-preview{width:min(calc(100% - 28px),800px)}
         function loadChat() {
             const container = document.getElementById('messagesContainer');
             nativeWorkTool='';
+            document.getElementById('requestTool').value='auto';
+            document.getElementById('messageInput').placeholder=defaultChatPlaceholder;
             container.innerHTML = '';
             loadChatSystemPromptUI();
             if (document.getElementById('settingsOverlay')?.classList.contains('open')) loadConversationMemory();
             syncStudyUi();
-            syncConversationModes();
             updateTopTitle();
             if(!currentChatId || !chats[currentChatId]) return;
             const messages = chats[currentChatId].messages || [];
             if (!messages.length) {
-                hubMode = chats[currentChatId].mode==='study'?'Study':chats[currentChatId].mode==='work'||new URLSearchParams(location.search).get('mode')==='work'?'Work':'Chat';
-                if(hubMode==='Work')chats[currentChatId].mode='work';
-                syncConversationModes();
-                document.getElementById('requestTool').value=hubMode==='Study'?'study':hubMode==='Work'?'auto':'chat';
-                document.getElementById('messageInput').placeholder=hubModes[hubMode][0];
                 container.innerHTML = renderEmptyStateHtml();
                 return;
             }
@@ -8089,6 +8042,10 @@ dialog.native-artifact-preview{width:min(calc(100% - 28px),800px)}
                     if (!latestUser || extra?.workKind) return '';
                     const command = chatCommand(latestUser.content);
                     if (command) return '\n\n' + chatCommands[command][1] + (command === 'interactive' ? '\n' + interactiveVisualizationInstruction() : '');
+                    if (!liveModeActive && extra?.studyTurn) {
+                        const type=requestedStudyArtifact(messages);
+                        if(type)return '\n\nFor this request append one valid study-json block with type "'+type+'". Use the exact schema in the Study instructions.';
+                    }
                     if (!liveModeActive && wantsRunnableChatPreview(latestUser.content) &&
                         (extra?.studyTurn || (!isQuizGenerationRequest(latestUser.content) && !requestedDocumentFormats(latestUser.content)))) {
                         return '\n\nBuild the requested browser preview. Return only one complete self-contained HTML document, starting with <!doctype html>, with embedded CSS and JavaScript. Use local code only, with no remote dependencies or network requests.';
@@ -8286,9 +8243,9 @@ dialog.native-artifact-preview{width:min(calc(100% - 28px),800px)}
                     text: selectedFileText
                 };
             }
-            if(chats[currentChatId]?.mode==='work' && !opts.skipUserAppend && text){
+            if(!liveModeActive && !opts.skipUserAppend && text){
                 const tool=nativeWorkTool||workToolFor(text);
-                if(tool && !isLoggedIn()){
+                if(['image','video','search','edit-image'].includes(tool) && !isLoggedIn()){
                     showToast('Sign in to create with Work.','err');
                     restoreForcedModel();
                     return;
@@ -8303,14 +8260,13 @@ dialog.native-artifact-preview{width:min(calc(100% - 28px),800px)}
                 if(tool==='code'&&!requestedWorkKind(text))text='Build a web app: '+text;
                 nativeWorkTool='';
             }
-            const selectedRequestTool=document.getElementById('requestTool').value;
-            const requestTool=selectedRequestTool==='auto' && chats[currentChatId]?.mode==='study'?'study':selectedRequestTool;
+            const requestTool=document.getElementById('requestTool').value;
             if (requestTool === 'work' && !isLoggedIn()) {
                 showToast('Sign in to use Work.', 'err');
                 restoreForcedModel();
                 return;
             }
-            const selectedWork = isLoggedIn() && ['auto', 'work'].includes(requestTool)
+            const selectedWork = isLoggedIn() && requestTool !== 'study'
                 ? selectChatWorkVersion(text, currentChatId) : null;
             if (selectedWork?.ambiguous) {
                 showToast('More than one project matches. Choose Ask AI to edit on the project you want.', 'err');
@@ -8367,7 +8323,7 @@ dialog.native-artifact-preview{width:min(calc(100% - 28px),800px)}
                 chats[currentChatId].updatedAt = new Date().toISOString();
                 saveChats();
                 if (opts.text === undefined) {
-                    hubMode=chats[currentChatId]?.mode==='study'?'Study':'Chat';if(chats[currentChatId]?.mode==='work')hubMode='Work';input.placeholder=hubModes[hubMode][0];
+                    input.placeholder=defaultChatPlaceholder;
                     input.value = '';
                     input.style.height = 'auto';
                     composerAttachments = [];
@@ -8393,22 +8349,23 @@ dialog.native-artifact-preview{width:min(calc(100% - 28px),800px)}
         async function requestAiReply(imgToSend) {
             const lastUserForQuiz = (chats[currentChatId] && chats[currentChatId].messages || []).slice().reverse().find(function(m) { return m && m.role === 'user'; });
             const toolControl = document.getElementById('requestTool');
-            const selectedTool = lastUserForQuiz?.requestTool || 'auto';
+            const selectedTool = lastUserForQuiz?.requestTool === 'study' ? 'study' : 'auto';
             const workEditVersion = !liveModeActive && isLoggedIn() ? lastUserForQuiz?.workEditVersion : null;
             const workSource = workEditVersion ? chats[currentChatId].messages.find(
                 message => message.workArtifact?.versionId === workEditVersion
             )?.workArtifact : null;
             const workKind = !liveModeActive && isLoggedIn() && ['auto', 'work'].includes(selectedTool)
                 ? workSource?.kind || requestedWorkKind(lastUserForQuiz?.content) : null;
-            const studyTurn = !liveModeActive && !workKind && requestUsesStudy(chats[currentChatId].messages, selectedTool, isLoggedIn());
+            const expectedStudy = !liveModeActive && !workKind ? requestedStudyArtifact(chats[currentChatId].messages) : '';
+            const studyTurn = !liveModeActive && !workKind && !!(expectedStudy || selectedTool==='study');
             if (!liveModeActive) toolControl.value = 'auto';
             const isQuizReply = !studyTurn && !workKind && !!(lastUserForQuiz && isQuizGenerationRequest(lastUserForQuiz.content));
             const quizQuestionCount = isQuizReply ? requestedQuizQuestionCount(lastUserForQuiz.content) : 0;
             const documentFormats = !studyTurn && !workKind && lastUserForQuiz ? requestedDocumentFormats(lastUserForQuiz.content) : null;
             const isDocumentReply = !isQuizReply && !!documentFormats;
             const wantsPreview = !liveModeActive && !isDocumentReply && !isQuizReply && !!(workKind || wantsRunnableChatPreview(lastUserForQuiz?.content));
-            const examRequested = studyTurn && studyExamRequested(chats[currentChatId].messages);
-            const requestedArtifact = workKind || (examRequested ? 'exam' : artifactRequestLabel(lastUserForQuiz?.content, studyTurn, wantsPreview));
+            const examRequested = expectedStudy === 'exam';
+            const requestedArtifact = workKind || expectedStudy || (examRequested ? 'exam' : artifactRequestLabel(lastUserForQuiz?.content, studyTurn, wantsPreview));
             closeCommandMenu();
             const thinkingId = showThinkingIndicator(requestedArtifact ? 'Generating your ' + requestedArtifact : initialThinkingStatus());
             streamAbort = new AbortController();
@@ -8717,7 +8674,7 @@ dialog.native-artifact-preview{width:min(calc(100% - 28px),800px)}
                             status.textContent = pending.data.type === 'exam' ? 'Preparing your exam…' : 'Preparing your study tool…';
                             contentEl.after(status);
                         }
-                        parsedStudy = await materializeStudyArtifact(finalText, command, examRequested);
+                        parsedStudy = await materializeStudyArtifact(finalText, expectedStudy, examRequested);
                         if (parsedStudy) finalText = parsedStudy.text;
                     }
                     catch (studyError) { finalText = studyError.message || 'Could not create the study tool.'; }
@@ -9212,9 +9169,9 @@ dialog.native-artifact-preview{width:min(calc(100% - 28px),800px)}
 
         function wantsRunnableChatPreview(text) {
             const request = String(text || '');
-            if (/\b(?:show me the code|code only|source code|explain|debug|review)\b/i.test(request)) return false;
+            if (/\b(?:show me the code|code only|source code)\b/i.test(request)||/^(?:please\s+)?(?:what|why|how|explain|debug|review)\b/i.test(request)) return false;
             if (isWaveSimulationRequest(request) && !/\b(?:html5?|code)\b/i.test(request)) return false;
-            return /\b(?:run|preview|play)\b.{0,45}\b(?:html|code|game|simulator|simulation)\b|\b(?:build|make|create|generate)\b.{0,70}\b(?:playable|runnable|html5?|mini[ -]?game|game|web app|interactive calculator|interactive demo|interactive sim(?:ulation|ulator))\b/i.test(request);
+            return /\b(?:run|preview|play)\b.{0,45}\b(?:html|code|game|simulator|simulation)\b|\b(?:build|make|create|generate)\b.{0,70}\b(?:playable|runnable|html5?|mini[ -]?game|game|web app|(?:interactive\s+)?(?:calculator|demo|sim(?:ulation|ulator)))\b/i.test(request);
         }
 
         function extractRunnableChatHtml(text) {

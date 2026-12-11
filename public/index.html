@@ -4851,14 +4851,6 @@ html[data-reply-appearance="reader"] .message.ai :is(pre,code) { font-family:mon
 .workspace-welcome .empty-plan-hint{margin:18px 0 0;font-size:13px;line-height:1.55;color:var(--text-muted)}
 .workspace-welcome .empty-plan-hint a{color:var(--text);font-weight:550;text-decoration:underline;text-decoration-color:var(--gold);text-underline-offset:3px}
 .workspace-welcome .empty-plan-hint:empty{display:none}
-@media(min-width:801px) and (min-height:620px){
- body.gsa-chat .chat-area:has(.workspace-welcome):has(#messageInput:placeholder-shown){display:grid!important;grid-template-columns:minmax(0,700px);grid-template-rows:auto auto auto auto;align-content:center;justify-content:center;align-items:start;padding-inline:clamp(24px,4vw,64px);overflow:auto;box-sizing:border-box}
- body.gsa-chat #messagesContainer:has(.workspace-welcome),.workspace-welcome{display:contents}
- .workspace-welcome h1{grid-row:1}
- body.gsa-chat .chat-area:has(.workspace-welcome):has(#messageInput:placeholder-shown)>.composer-shell{grid-row:2;width:100%!important;margin:0!important;max-width:none!important;padding:0!important}
- .workspace-actions{grid-row:3;margin-top:14px}
- .workspace-welcome .empty-plan-hint{grid-row:4}
-}
 @media(max-width:800px),(max-height:619px){
  .workspace-welcome{padding:clamp(16px,7vh,72px) 4px 16px}
  .workspace-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
@@ -4900,6 +4892,15 @@ body.gsa-chat .top-bar:has(.conversation-modes){position:relative;flex-wrap:wrap
 .home-suggestions button:hover,.home-suggestions button:focus-visible{border-color:var(--product-accent);background:var(--product-accent-wash)}
 .workspace-welcome h1{font-size:clamp(34px,4.2vw,56px);line-height:1.08;letter-spacing:-.052em}
 @media(max-width:800px){.home-suggestions{margin-top:0}}
+</style><style>
+body.gsa-chat .chat-area>#messagesContainer{flex:1 1 0;min-height:0;overflow-y:auto}
+body.gsa-chat .chat-area>.composer-shell{flex:0 0 auto}
+body.gsa-chat #messagesContainer:has(.workspace-welcome){display:flex;flex-direction:column}
+.workspace-welcome{width:min(100%,720px);margin:auto auto clamp(18px,4vh,44px);padding:clamp(14px,3vw,28px) 0 0}
+.workspace-welcome h1{margin:0 0 18px}
+.workspace-welcome .native-work-cards{margin-top:0}
+.workspace-welcome .home-suggestions{margin-top:0}
+@media(max-width:600px){.workspace-welcome{margin-bottom:14px}.workspace-welcome h1{font-size:clamp(29px,8vw,38px);margin-bottom:12px}.native-work-cards small{font-size:.75rem}}
 </style></head>
 <body class="gsa-polished gsa-chat">
     <script>

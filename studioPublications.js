@@ -631,6 +631,8 @@ function mountPublications(app, options) {
         catch (error) { fail(res, error); }
     });
 
+    app.get('/studio/profile', (req,res) => res.redirect('/studio/chat?view=profile'));
+
     app.get(['/games', '/game'], async (req, res) => {
         headers(res);
         const page = Number(req.query.page || 1);

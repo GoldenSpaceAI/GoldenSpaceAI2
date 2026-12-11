@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="color-scheme" content="dark light"><title>Studio · GoldenoAI</title>
+<meta name="color-scheme" content="dark light"><title>Work · GoldenoAI</title>
 <link rel="stylesheet" href="/theme.css"><link rel="stylesheet" href="/polish.css?v=1">
 <style>
 :root{--bg:#080a0f;--panel:#10131b;--panel2:#151923;--line:rgba(255,255,255,.09);--text:#f4f4f1;--muted:#969ba8;--gold:#ddb83f;--gold2:#9f7920;--good:#4bd394;--danger:#ff7d7d;--shadow:0 24px 80px rgba(0,0,0,.35)}
@@ -1071,7 +1071,7 @@ async function loadStudioAccount(){
   const plan=await planRes.json(),studio=await studioRes.json(),auth=await authRes.json();
   const creditRes=await fetch('/api/studio/credits',{credentials:'same-origin',headers,cache:'no-store'}),credits=await creditRes.json();
   $('accountPlan').textContent=plan.label||plan.plan||'Free';$('accountBadge').textContent=String(plan.plan||'free').toUpperCase();
-  $('accountUsage').textContent='Studio AI · '+(credits.available?.studioAi??0)+' credits';
+  $('accountUsage').textContent='Work AI · '+(credits.available?.studioAi??0)+' credits';
   $('studioUsage').textContent='Media · '+(credits.available?.media??0)+' credits';
   $('accountEmail').textContent=auth.user&&auth.user.email?auth.user.email:'Guest account';
   const guestBanner=$('studioGuestBanner');if(guestBanner)guestBanner.hidden=!!(auth.user&&auth.user.email);

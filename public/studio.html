@@ -248,11 +248,11 @@ document.body.classList.add(studioPhone?'studio-lite':'studio-full');
   <div class="account-usage" id="accountUsage">Studio AI · — credits</div>
   <div class="studio-usage" id="studioUsage">Media · — credits</div>
   <div class="account-email" id="accountEmail">Account</div>
-  <a id="accountAction" href="/my-plan">View usage & plan</a>
+  <a href="/studio/profile">Studio profile</a><a id="accountAction" href="/my-plan">View usage & plan</a>
  </section>
 </aside>
 <main class="workspace">
- <header class="topbar page-phone-header"><div class="title-line"><button class="icon-btn mobile-menu" aria-controls="projectSidebar" aria-expanded="false" aria-label="Open Studio navigation">▦</button><strong>Studio</strong><span class="lite-label">Lite</span></div><button type="button" class="page-phone-menu mobile-nav-toggle" aria-controls="phone-page-links-0" aria-expanded="false">Menu</button><div class="top-actions page-phone-links" id="phone-page-links-0"><a class="icon-btn top-chat" href="/" aria-label="Open main chat">Chat</a><a class="top-plan" id="topPlan" href="/my-plan">Usage</a><button class="icon-btn" id="themeBtn">Light</button><button class="icon-btn" id="previewToggle" style="display:none">Preview</button></div></header>
+ <header class="topbar page-phone-header"><div class="title-line"><button class="icon-btn mobile-menu" aria-controls="projectSidebar" aria-expanded="false" aria-label="Open Studio navigation">▦</button><strong>Studio</strong><span class="lite-label">Lite</span></div><a class="top-plan" id="topPlan" href="/my-plan">Credits · —</a><button type="button" class="page-phone-menu mobile-nav-toggle" aria-controls="phone-page-links-0" aria-expanded="false">Menu</button><div class="top-actions page-phone-links" id="phone-page-links-0"><a class="icon-btn top-chat" href="/" aria-label="Open main chat">Chat</a><button class="icon-btn" id="themeBtn">Light</button><button class="icon-btn" id="previewToggle" style="display:none">Preview</button></div></header>
  <div class="studio-guest-banner" id="studioGuestBanner" hidden><span>Sign in for higher usage and saved Studio projects.</span><a href="/login?next=%2Fstudio">Sign in</a></div>
  <section class="chat" id="chat">
   <div class="empty" id="empty">
@@ -1462,7 +1462,8 @@ if($('projectMemoryBtn'))$('projectMemoryBtn').onclick=editProjectMemory;
 $('themeBtn').onclick=()=>{document.documentElement.classList.toggle('light');const light=document.documentElement.classList.contains('light');$('themeBtn').textContent=light?'Dark':'Light';try{localStorage.setItem('goldenspaceai2_theme',light?'light':'dark');localStorage.setItem('gsa_theme',light?'light':'dark')}catch(error){}};
 try{const theme=localStorage.getItem('goldenspaceai2_theme')||localStorage.getItem('gsa_theme');if(theme==='light'||(!theme&&matchMedia('(prefers-color-scheme: light)').matches)){document.documentElement.classList.add('light');$('themeBtn').textContent='Dark'}}catch(error){}
 if(location.pathname==='/studio'&&!location.search)showStudioHome();
-else {load();const startTool=new URLSearchParams(location.search).get('tool');if(['code','document','presentation','search','video','image'].includes(startTool)){selectTool(startTool);closePreview()}loadStudioAccount();loadStudioProject();loadStudioChatList();if(new URLSearchParams(location.search).get('create')==='game'){selectTool('code');closePreview();$('input').placeholder=document.documentElement.lang==='ar'?'صف اللعبة التي تريد إنشاءها…':'Describe the game you want to build…';}}
+else {load();const startTool=new URLSearchParams(location.search).get('tool');if(['code','document','presentation','search','video','image'].includes(startTool)){selectTool(startTool);closePreview();
+if(new URLSearchParams(location.search).get('draft')==='1'){try{const draft=JSON.parse(sessionStorage.getItem('goldenoMediaDraft'));if(draft?.tool===startTool && typeof draft.text==='string'){$('input').value=draft.text;$('input').dispatchEvent(new Event('input'));sessionStorage.removeItem('goldenoMediaDraft')}}catch(_){}}}loadStudioAccount();loadStudioProject();loadStudioChatList();if(new URLSearchParams(location.search).get('create')==='game'){selectTool('code');closePreview();$('input').placeholder=document.documentElement.lang==='ar'?'صف اللعبة التي تريد إنشاءها…':'Describe the game you want to build…';}}
 </script>
 
 <script>

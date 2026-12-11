@@ -66,6 +66,7 @@ function metadata(row) {
         description: row.description,
         active: !!row.slug,
         revision: row.revision,
+        plays: Number(row.plays) || 0,
         createdAt: row.created_at,
         updatedAt: row.updated_at,
         expiresAt: row.expires_at || null,
@@ -73,7 +74,7 @@ function metadata(row) {
     };
 }
 
-const draftFields = `d.id,d.title,d.description,d.revision,d.created_at,d.updated_at,
+const draftFields = `d.id,d.title,d.description,d.plays,d.revision,d.created_at,d.updated_at,
     (d.html <> '') AS has_saved_code,p.slug,p.expires_at`;
 const activeJoin = 'LEFT JOIN studio_game_links p ON p.game_id=d.id AND p.expires_at>clock_timestamp()';
 
@@ -94,6 +95,7 @@ function createPublicationsStore({ getPool, getSecret, review, charge, ensureUse
                         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
                     );
                     ALTER TABLE studio_publications ADD COLUMN IF NOT EXISTS description TEXT NOT NULL DEFAULT '';
+                    ALTER TABLE studio_publications ADD COLUMN IF NOT EXISTS plays BIGINT NOT NULL DEFAULT 0;
                     CREATE INDEX IF NOT EXISTS studio_publications_owner_idx
                         ON studio_publications(owner_id,active,updated_at DESC);
                     CREATE TABLE IF NOT EXISTS studio_game_links (
@@ -242,16 +244,20 @@ function createPublicationsStore({ getPool, getSecret, review, charge, ensureUse
         return rows[0] || null;
     }
 
-    async function browse(page, query = '') {
+    async function browse(page, query = '', category = 'New', sort = 'newest') {
         const pool = await ready();
-        const { rows } = await pool.query(`SELECT p.slug,p.creator_name,d.title,d.description
+        const { rows } = await pool.query(`SELECT p.slug,p.creator_name,d.title,d.description,d.plays
             FROM studio_game_links p JOIN studio_publications d ON d.id=p.game_id
             WHERE p.expires_at>clock_timestamp()
                 AND ($3 = '' OR strpos(lower(d.title), lower($3)) > 0
                     OR strpos(lower(d.description), lower($3)) > 0
                     OR strpos(lower(p.creator_name), lower($3)) > 0)
-            ORDER BY p.published_at DESC,p.slug
-            LIMIT $1 OFFSET $2`, [GALLERY_PAGE_SIZE + 1, (page - 1) * GALLERY_PAGE_SIZE, query]);
+            AND ($4 NOT IN ('Puzzle','Arcade') OR
+                    CASE WHEN concat(d.title,' ',d.description) ~* '(puzzle|sudoku|crossword|logic|word game|match.?three)' THEN 'Puzzle'
+                         WHEN concat(d.title,' ',d.description) ~* '(arcade|snake|runner|platform|pong|breakout|shooter)' THEN 'Arcade' END = $4)
+            ORDER BY CASE WHEN $5='popular' THEN d.plays END DESC,
+                     CASE WHEN $5='title' THEN lower(d.title) END ASC,p.published_at DESC,p.slug
+            LIMIT $1 OFFSET $2`, [GALLERY_PAGE_SIZE + 1, (page - 1) * GALLERY_PAGE_SIZE, query, category, sort]);
         return rows;
     }
 
@@ -260,7 +266,11 @@ function createPublicationsStore({ getPool, getSecret, review, charge, ensureUse
         await pool.query('DELETE FROM studio_game_links WHERE expires_at<=clock_timestamp()');
     }
 
-    return { list, save, unpublish, read, browse, purgeExpired };
+    async function recordPlay(slug) {
+        const pool = await ready();
+        await pool.query('UPDATE studio_publications d SET plays=d.plays+1 FROM studio_game_links p WHERE p.slug=$1 AND p.game_id=d.id AND p.expires_at>clock_timestamp()', [slug]);
+    }
+    return { list, save, unpublish, read, browse, recordPlay, purgeExpired };
 }
 function wrapper(row) {
     const nonce = crypto.randomBytes(18).toString('base64');
@@ -307,7 +317,7 @@ function wrapper(row) {
         <a href="/games" id="playerBack">Back to Games</a><button type="button" id="exitFullscreen" hidden>Exit full screen</button></div></div></div>
         ${description ? '<details><summary><span class="show-label">Show description</span><span class="hide-label">Hide description</span></summary><p>' + description + '</p></details>' : ''}
         </main>
-        <footer class="shell"><a id="buildYours" href="/studio/chat?create=game" target="_blank" rel="noopener">Build yours now ↗</a></footer>
+        <footer class="shell"><a id="buildYours" href="/?mode=game" target="_blank" rel="noopener">Build yours now ↗</a></footer>
         <script nonce="${nonce}">
         const game=document.getElementById('game'),stage=document.getElementById('stage');
         document.getElementById('restart').onclick=()=>{game.src=game.getAttribute('src')};
@@ -391,7 +401,7 @@ function publicPage(res, title, body, status = 200) {
             article p{margin:0 0 8px;overflow-wrap:anywhere}article a{margin-top:auto;padding:6px 0}
             .pages{display:flex;gap:20px}
         </style>
-        <header><a href="/">GoldenoAI</a><a href="/studio/chat?create=game">Create a game</a></header>
+        <header><a href="/">GoldenoAI</a><a href="/?mode=game">Create a game</a></header>
         <main>${body}</main></html>`);
 }
 
@@ -458,9 +468,11 @@ const galleryPalettes = [
     ['#3e735e', '#253f3b'], ['#5b57a2', '#342e53']
 ];
 
-function galleryHref(page = 1, query = '') {
+function galleryHref(page = 1, query = '', category = 'New', sort = 'newest') {
     const params = new URLSearchParams();
     if (query) params.set('q', query);
+    if (category !== 'New') params.set('category',category);
+    if (sort !== 'newest' || category === 'Trending') params.set('sort',sort);
     if (page > 1) params.set('page', page);
     const search = params.toString();
     return search ? '/games?' + search : '/games';
@@ -477,13 +489,13 @@ function galleryCard(game) {
     return `<article class="card">
         <div class="cover" style="--accent:${accent};--base:${base}" aria-hidden="true"><span>${escape(initial.toUpperCase())}</span></div>
         <div class="card-copy">
-            <div><h3>${escape(game.title)}</h3><p class="byline">By ${escape(game.creator_name)}</p></div>
+            <div><h3>${escape(game.title)}</h3><p class="byline">By ${escape(game.creator_name)} · ${Number(game.plays)||0} plays</p></div>
             ${galleryDescription(game.description)}
             <a class="button play" href="/play/${escape(game.slug)}" aria-label="Play ${escape(game.title)}">Play now <span aria-hidden="true">&nbsp;↗</span></a>
         </div></article>`;
 }
 
-function gamesPage(res, { page, query, rows, unavailable = false }) {
+function gamesPage(res, { page, query, rows, category = 'New', sort = 'newest', unavailable = false }) {
     const games = rows.slice(0, GALLERY_PAGE_SIZE);
     const featured = !query && page === 1 ? games[0] : null;
     const hero = featured ? `<section class="hero" aria-labelledby="hero-title">
@@ -495,33 +507,49 @@ function gamesPage(res, { page, query, rows, unavailable = false }) {
         `<section class="hero" aria-labelledby="hero-title"><div class="hero-copy">
         <span class="eyebrow">Made in GoldenoAI Studio</span><h1 id="hero-title">GoldenoAI Games</h1>
         <p>Discover games made by the community and play right in your browser.</p>
-        <a class="button primary" href="${unavailable || (!query && !games.length) ? '/studio/chat?create=game' : '#catalog'}">
+        <a class="button primary" href="${unavailable || (!query && !games.length) ? '/?mode=game' : '#catalog'}">
         ${unavailable || (!query && !games.length) ? 'Create a game ↗' : 'Browse games ↓'}</a></div>
         <div class="art" aria-hidden="true"><span>✦</span></div></section>`;
     const empty = unavailable ? '<h3>Games are temporarily unavailable</h3><p>Please try again shortly.</p>' :
         query ? '<h3>No games match your search</h3><p>Try a different title, description, or creator name.</p><a class="button play" href="/games">Clear search</a>' :
         page > 1 ? '<h3>No games on this page</h3><a class="button play" href="/games">Back to the gallery</a>' :
-        '<h3>Be the first to publish a game</h3><p>Published games will appear here as soon as they go live.</p><a class="button play" href="/studio/chat?create=game">Open Studio ↗</a>';
+        '<h3>Be the first to publish a game</h3><p>Published games will appear here as soon as they go live.</p><a class="button play" href="/?mode=game">Open Studio ↗</a>';
     const previous = !unavailable && page > 1;
     const next = !unavailable && page < 1000 && rows.length > GALLERY_PAGE_SIZE;
-    res.set('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
+    const nonce = crypto.randomBytes(18).toString('base64');
+    res.set('Content-Security-Policy', `default-src 'none'; script-src 'nonce-${nonce}'; connect-src 'self'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`);
     return res.status(unavailable ? 503 : 200).type('html').send(`<!doctype html>
         <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
         <meta name="description" content="Discover and play games made in GoldenoAI Studio.">
-        <title>GoldenoAI Games</title><link rel="icon" href="/favicon.ico"><style>${galleryStyles}</style></head>
+        <title>GoldenoAI Games</title><link rel="icon" href="/favicon.ico"><style>${galleryStyles}
+html.light{color-scheme:light;--bg:#f7f5ef;--surface:#fff;--text:#24251f;--line:#dedbd0;--muted:#57584e;--gold:#89681c}
+html.light .top,html.light .card{background:var(--surface)}html.light .primary{background:#d4af37;color:#191609}html.light .hero{color:white}
+#galleryTheme{color:var(--text);background:var(--surface);border-color:var(--line)}#galleryCredits{margin-inline-start:auto;font-size:.85rem}
+@media(max-width:640px){.top .shell{gap:8px;flex-wrap:wrap;padding-block:8px}.top .studio,.top .current{display:none}.search{width:100%}}
+.filters,.build-bar{display:flex;flex-wrap:wrap;gap:8px;padding-block:14px}.filters [aria-current]{border-color:var(--gold);color:var(--gold)}
+.build-bar{position:sticky;bottom:0;justify-content:center;background:var(--bg);border-top:1px solid var(--line);padding-bottom:max(10px,env(safe-area-inset-bottom))}
+.search{flex-wrap:wrap}.search select{font:inherit;background:var(--surface);color:var(--text);border:1px solid var(--line);padding:8px;border-radius:10px}.search input[type=search]{min-width:0}
+</style></head>
         <body><a class="button primary skip" href="#catalog">Skip to games</a>
         <header class="top"><div class="shell"><a class="brand" href="/"><span class="mark" aria-hidden="true">G</span>GoldenoAI</a>
-        <a class="current" href="/games" aria-current="page">Games</a><a class="studio" href="/studio/chat?create=game">Create a game ↗</a></div></header>
+        <a id="galleryCredits" href="/my-plan">Credits · —</a><button class="button" id="galleryTheme" type="button">Light</button><a class="current" href="/games" aria-current="page">Games</a><a class="studio" href="/?mode=game">Create a game ↗</a></div></header>
         <main class="shell">${hero}<section class="catalog" id="catalog" aria-labelledby="catalog-title">
-        <div class="toolbar"><div><h2 id="catalog-title">${query ? 'Search results' : 'Latest games'}</h2>
+        <nav class="filters" aria-label="Game categories">${['Trending','New','Puzzle','Arcade'].map(tab=>'<a class="button" '+(tab===category?'aria-current="page"':'')+' href="'+escape(galleryHref(1,query,tab,tab==='Trending'?'popular':'newest'))+'">'+tab+'</a>').join('')}</nav>
+        <div class="toolbar"><div><h2 id="catalog-title">${query ? 'Search results' : category+' games'}</h2>
         <p>${query ? 'Results for “' + escape(query) + '” · <a class="clear" href="/games">Clear search</a>' : 'Explore games from Studio creators.'}</p></div>
-        <form class="search" action="/games" method="get" role="search"><input name="q" type="search" aria-label="Search games" placeholder="Search games or creators" maxlength="100" value="${escape(query)}">
+        <form class="search" action="/games" method="get" role="search"><input type="hidden" name="category" value="${escape(category)}"><select name="sort" aria-label="Sort games">${[['newest','Newest'],['popular','Most played'],['title','Title A–Z']].map(([v,l])=>'<option value="'+v+'" '+(sort===v?'selected':'')+'>'+l+'</option>').join('')}</select><input name="q" type="search" aria-label="Search games" placeholder="Search games or creators" maxlength="100" value="${escape(query)}">
         <button class="button" type="submit">Search</button></form></div>
         ${games.length ? '<div class="grid">' + games.map(galleryCard).join('') + '</div>' : '<div class="empty">' + empty + '</div>'}
         ${previous || next ? `<nav class="pager" aria-label="Gallery pages">
-        ${previous ? `<a class="button" href="${escape(galleryHref(page - 1, query))}">← Previous</a>` : ''}
-        ${next ? `<a class="button" href="${escape(galleryHref(page + 1, query))}">Next →</a>` : ''}</nav>` : ''}
-        </section></main></body></html>`);
+        ${previous ? `<a class="button" href="${escape(galleryHref(page - 1, query,category,sort))}">← Previous</a>` : ''}
+        ${next ? `<a class="button" href="${escape(galleryHref(page + 1, query,category,sort))}">Next →</a>` : ''}</nav>` : ''}
+        </section></main><footer class="build-bar"><a class="button primary" href="/?mode=game">Build yours now ↗</a></footer><script nonce="${nonce}">
+        const themeButton=document.getElementById('galleryTheme');
+        function setLight(light){document.documentElement.classList.toggle('light',light);themeButton.textContent=light?'Dark':'Light';themeButton.setAttribute('aria-label',light?'Use dark theme':'Use light theme');}
+        try{setLight(localStorage.getItem('goldenspaceai2_theme')==='light')}catch(_){setLight(false)}
+        themeButton.onclick=()=>{const light=!document.documentElement.classList.contains('light');setLight(light);try{localStorage.setItem('goldenspaceai2_theme',light?'light':'dark')}catch(_){}};
+        (async()=>{try{const r=await fetch('/api/auth/status',{cache:'no-store'});if(!r.ok||!(await r.json()).user)return;const w=await fetch('/api/credits',{cache:'no-store'});if(!w.ok)return;const v=(await w.json()).credits?.available?.studioAi;if(Number.isFinite(v))document.getElementById('galleryCredits').textContent='Credits · '+v.toLocaleString()}catch(_){}})();
+        </script></body></html>`);
 }
 
 function mountPublications(app, options) {
@@ -603,16 +631,20 @@ function mountPublications(app, options) {
         catch (error) { fail(res, error); }
     });
 
+    app.get('/studio/profile', (req,res) => res.redirect('/studio/chat?view=profile'));
+
     app.get(['/games', '/game'], async (req, res) => {
         headers(res);
         const page = Number(req.query.page || 1);
+        const category = ['Trending','New','Puzzle','Arcade'].includes(req.query.category) ? req.query.category : 'New';
+        const sort = ['newest','popular','title'].includes(req.query.sort) ? req.query.sort : category === 'Trending' ? 'popular' : 'newest';
         const query = typeof req.query.q === 'string' ? req.query.q.replace(/\0/g, '').trim().slice(0, 100) : '';
         if (!Number.isSafeInteger(page) || page < 1 || page > 1000) return res.redirect(galleryHref(1, query));
         try {
-            return gamesPage(res, { page, query, rows: await store.browse(page, query) });
+            return gamesPage(res, { page, query, category, sort, rows: await store.browse(page, query, category, sort) });
         } catch (error) {
             console.error('Games gallery:', error.message);
-            return gamesPage(res, { page, query, rows: [], unavailable: true });
+            return gamesPage(res, { page, query, category, sort, rows: [], unavailable: true });
         }
     });
 
@@ -630,6 +662,7 @@ function mountPublications(app, options) {
                 return publicPage(res, 'Game unavailable',
                     '<h1>This game is no longer published</h1><p>The creator may have closed or replaced this link.</p><a href="/games">Browse games</a>', 404);
             }
+            if (req.method === 'GET') store.recordPlay(id).catch(() => {});
             const page = wrapper(row);
             // Restrict navigation of the game frame to this exact content route.
             const origin = /^https?:\/\/[a-z0-9.-]+(?::\d+)?$/i.test(req.protocol + '://' + req.get('host'))

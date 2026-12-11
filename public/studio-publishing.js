@@ -339,7 +339,7 @@ function mount() {
         button.type = 'button';
         button.className = 'published-library-button';
         button.textContent = t('Profile', 'الملف الشخصي');
-        button.onclick = () => { location.assign('/profile'); };
+        button.onclick = () => { window.parent.location.assign('/profile'); };
         target.appendChild(button);
     }
     new MutationObserver(() => {

@@ -9,7 +9,7 @@
   function preferred() {
     var stored = readStored();
     if (stored === 'light' || stored === 'dark') return stored;
-    if (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) return 'light';
+
     return 'dark';
   }
 
@@ -92,4 +92,20 @@ document.addEventListener('DOMContentLoaded', function () {
       }
     });
   });
+});
+
+document.addEventListener('DOMContentLoaded', async function(){
+  const header=document.querySelector('header.topnav');
+  if(!header || header.querySelector('[data-site-credits]'))return;
+  const badge=document.createElement('a');
+  badge.dataset.siteCredits='';badge.href='/my-plan';badge.textContent='Credits · —';
+  header.insertBefore(badge,header.querySelector(':scope > nav, :scope > .compact-site-menu'));
+  try{
+    const auth=await fetch('/api/auth/status',{cache:'no-store'});
+    if(!auth.ok || !(await auth.json()).user)return;
+    const res=await fetch('/api/credits',{cache:'no-store'});
+    if(!res.ok)return;
+    const value=(await res.json()).credits?.available?.studioAi;
+    if(Number.isFinite(value))badge.textContent='Credits · '+value.toLocaleString();
+  }catch(_){}
 });

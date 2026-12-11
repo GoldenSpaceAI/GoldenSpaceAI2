@@ -306,6 +306,8 @@ app.use((req, res, next) => {
     next();
 });
 
+require('./creatorProfile').mount(app, { auth, requireStudioPage, getStudioVideoPool });
+
 app.use(express.static(path.join(__dirname, 'public'), {
     setHeaders: (res) => {
         // express.static applies its own Cache-Control after earlier middleware.
@@ -5285,6 +5287,7 @@ app.post('/api/studio/generate-image', async (req, res) => {
         if (!/^https:\/\//i.test(url)) throw new Error('Image provider returned an invalid URL.');
         const used = Number(reserved.rows[0].images_used) || 1;
         plansStore.recordFeatureUsage(account.ownerKey, 'images');
+        await require('./creatorProfile').rememberImage(auth.getPool(),account.ownerKey,url).catch(()=>console.warn('Generated image could not be indexed for profile'));
         return res.json({
             image: { url, mimeType: payload.data[0].mime_type || 'image/jpeg' },
             used,
@@ -5375,6 +5378,7 @@ app.post('/api/studio/edit-image', async (req, res) => {
         const url = String(payload.data[0].url || '');
         if (!/^https:\/\//i.test(url)) throw new Error('Image provider returned an invalid URL.');
         const used = Number(reserved.rows[0].images_used) || 1;
+        await require('./creatorProfile').rememberImage(auth.getPool(),account.ownerKey,url).catch(()=>console.warn('Generated image could not be indexed for profile'));
         return res.json({
             image: { url, mimeType: payload.data[0].mime_type || 'image/jpeg' },
             used,

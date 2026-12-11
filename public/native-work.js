@@ -1,17 +1,17 @@
 'use strict';
 const workCards=[
-    ['flashcards','◈','Flashcards','Turn a topic into a practice deck','Describe your topic'],
-    ['exam','✓','Practice exam','Create a timed interactive test','Describe your exam topic'],
-    ['presentation','▤','Presentation','Design slides and export PowerPoint','Describe your presentation'],
-    ['document','▧','Document','Draft reports and editable Word files','Describe your document'],
-    ['code','◇','Game or code','Build and preview an interactive project','Describe your game or app'],
-    ['image','✦','AI image','Generate an original visual','Describe your image'],
-    ['video','▷','AI video','Choose a format and generate a clip','Describe your video'],
-    ['search','⌕','Find media','Search for photos and video clips','Describe what you want to find']
+    ['flashcards','◈','Flashcards','Practice with a deck','Describe your topic'],
+    ['exam','✓','Practice exam','Build a timed test','Describe your exam topic'],
+    ['presentation','▤','Presentation','Design a slide deck','Describe your presentation'],
+    ['document','▧','Document','Write a Word document','Describe your document'],
+    ['code','◇','Game or code','Build a playable project','Describe your game or app'],
+    ['image','✦','AI image','Generate a visual','Describe your image'],
+    ['video','▷','AI video','Generate a short clip','Describe your video'],
+    ['search','⌕','Find media','Find photos and clips','Describe what you want to find']
 ];
 function nativeWorkCards(){
     return '<div class="native-work-cards">'+workCards.map(([id,icon,title,description])=>
-        '<button type="button" onclick="chooseWorkTool(this.dataset.tool)" data-tool="'+id+'"><span aria-hidden="true">'+icon+'</span><strong>'+title+'</strong><small>'+description+'</small></button>').join('')+'</div>';
+        '<button type="button" onclick="chooseWorkTool(this.dataset.tool)" data-tool="'+id+'" aria-pressed="false"><span class="tool-mark" aria-hidden="true">'+icon+'</span><span class="tool-copy"><strong>'+title+'</strong><small>'+description+'</small></span></button>').join('')+'</div>';
 }
 function chooseWorkTool(tool){
     const card=workCards.find(item=>item[0]===tool);

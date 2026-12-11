@@ -30,7 +30,11 @@ function mount(app, options) {
     app.get('/', (req,res,next) => {
         if (req.query.mode==='game') return res.redirect('/?mode=work&create=game');
         if (req.query.mode !== 'work') return next();
-        if (requireStudioPage(req,res)) res.set('Cache-Control','private, no-store').sendFile(page('studio.html'));
+        if (requireStudioPage(req,res)) res.set('Cache-Control','private, no-store').sendFile(page('index.html'));
+    });
+    app.get('/work-conversation', (req,res) => {
+        if (!options.auth?.readUserFromReq(req)?.id) return res.sendStatus(401);
+        res.set('Cache-Control','private, no-store').sendFile(page('studio.html'));
     });
     app.post('/api/work/conversations', async (req,res) => {
         const user=options.auth?.readUserFromReq(req);

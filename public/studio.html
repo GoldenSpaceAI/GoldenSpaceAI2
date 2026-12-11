@@ -228,7 +228,17 @@ body.gsa-studio #app .chat, body.gsa-studio #app .preview-body { min-height:0; o
   });
 })();
 </script>  <script src="/site-analytics.js" defer></script>
-</head>
+<script>
+document.addEventListener('click',event=>{
+    if(window.parent===window||event.defaultPrevented||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
+    const link=event.target.closest('a[href]');
+    if(!link||link.target||link.hasAttribute('download'))return;
+    const url=new URL(link.href,location.origin);
+    if(url.origin===location.origin&&!url.pathname.startsWith('/api/')){
+        event.preventDefault();window.parent.location.assign(url.href);
+    }
+});
+</script></head>
 <body class="gsa-polished gsa-studio">
 <script>
 const studioAgent=navigator.userAgent||'';
@@ -1315,7 +1325,7 @@ function studioModal(){
  const colors=['#d4af37','#f97362','#ec4899','#a78bfa','#6688ff','#22b8a5','#f0a340','#8b9a7a'];
  const modal=document.createElement('div');modal.className='studio-project-modal';
  modal.innerHTML='<section class="studio-project-dialog"><h2>New Studio project</h2><label>Project name<input id="studioProjectName" maxlength="100" placeholder="e.g. History presentation"></label><label>Project category<select id="studioProjectCategory"><option value="studying">Studying</option><option value="building-game">Building a game</option><option value="other">Other</option></select></label><label>Instructions for GoldenoAI<textarea id="studioProjectInstructions" maxlength="8000" placeholder="Describe the audience, tone, files, or rules for this project"></textarea></label><label>Color<div class="studio-project-colors">'+colors.map((x,i)=>'<button type="button" class="studio-project-color'+(i===0?' selected':'')+'" data-color="'+x+'" style="background:'+x+'"></button>').join('')+'</div></label><div class="studio-project-dialog-actions"><button id="studioProjectCancel">Cancel</button><button class="primary" id="studioProjectCreate">Create project</button></div></section>';
- document.body.appendChild(modal);modal.querySelectorAll('[data-color]').forEach(b=>b.onclick=()=>{selected=b.dataset.color;modal.querySelectorAll('[data-color]').forEach(x=>x.classList.toggle('selected',x===b))});modal.querySelector('#studioProjectCancel').onclick=()=>modal.remove();modal.querySelector('#studioProjectCreate').onclick=async()=>{const name=modal.querySelector('#studioProjectName').value.trim(),category=modal.querySelector('#studioProjectCategory').value,instructions=modal.querySelector('#studioProjectInstructions').value.trim();if(!name)return studioNotice('Project name required','Enter a name to create your project.');const projectInstructions='Project category: '+category+'. '+instructions;const res=await fetch('/api/studio/projects',{method:'POST',headers:studioHeaders(),credentials:'same-origin',body:JSON.stringify({name,instructions:projectInstructions,color:selected})});const data=await res.json().catch(()=>({}));if(!res.ok){studioNotice('Could not create project',data.error||'Please try again.');return}modal.remove();location.href='/?mode=work&project='+encodeURIComponent(data.project.id)};
+ document.body.appendChild(modal);modal.querySelectorAll('[data-color]').forEach(b=>b.onclick=()=>{selected=b.dataset.color;modal.querySelectorAll('[data-color]').forEach(x=>x.classList.toggle('selected',x===b))});modal.querySelector('#studioProjectCancel').onclick=()=>modal.remove();modal.querySelector('#studioProjectCreate').onclick=async()=>{const name=modal.querySelector('#studioProjectName').value.trim(),category=modal.querySelector('#studioProjectCategory').value,instructions=modal.querySelector('#studioProjectInstructions').value.trim();if(!name)return studioNotice('Project name required','Enter a name to create your project.');const projectInstructions='Project category: '+category+'. '+instructions;const res=await fetch('/api/studio/projects',{method:'POST',headers:studioHeaders(),credentials:'same-origin',body:JSON.stringify({name,instructions:projectInstructions,color:selected})});const data=await res.json().catch(()=>({}));if(!res.ok){studioNotice('Could not create project',data.error||'Please try again.');return}modal.remove();window.parent.location.href='/?mode=work&project='+encodeURIComponent(data.project.id)};
 }
 async function loadStudioProject(){
  if(!studioProjectId)return;
@@ -1353,8 +1363,8 @@ async function loadStudioChatList(){
   const data=res.ok?await res.json():{chats:[]}; studioChatList=Array.isArray(data.chats)?data.chats:[];
   if(!studioChatList.length){
    const created=await fetch('/api/studio/projects/'+encodeURIComponent(studioProjectId)+'/chats',{method:'POST',headers:studioHeaders(),credentials:'same-origin',body:JSON.stringify({title:'New Studio chat'})});
-   const made=await created.json().catch(()=>({})); if(made.ok&&made.chat){studioChatList=[made.chat];studioChatId=made.chat.id;history.replaceState(null,'','/?mode=work&project='+encodeURIComponent(studioProjectId)+'&chat='+encodeURIComponent(studioChatId));}
-  } else if(!studioChatId){studioChatId=studioChatList[0].id;history.replaceState(null,'','/?mode=work&project='+encodeURIComponent(studioProjectId)+'&chat='+encodeURIComponent(studioChatId));}
+   const made=await created.json().catch(()=>({})); if(made.ok&&made.chat){studioChatList=[made.chat];studioChatId=made.chat.id;window.parent.history.replaceState(null,'','/?mode=work&project='+encodeURIComponent(studioProjectId)+'&chat='+encodeURIComponent(studioChatId));}
+  } else if(!studioChatId){studioChatId=studioChatList[0].id;window.parent.history.replaceState(null,'','/?mode=work&project='+encodeURIComponent(studioProjectId)+'&chat='+encodeURIComponent(studioChatId));}
   panel.hidden=false; count.textContent='('+studioChatList.length+')';
   list.innerHTML=studioChatList.map(c=>'<a class="project-chat-link'+(c.id===studioChatId?' active':'')+'" href="/?mode=work&project='+encodeURIComponent(studioProjectId)+'&chat='+encodeURIComponent(c.id)+'">'+esc(c.title||'Studio chat')+'</a>').join('');
   if(studioChatId)loadStudioChat();
@@ -1365,7 +1375,7 @@ async function createStudioChat(){
  if(!studioProjectId)return;
  const res=await fetch('/api/studio/projects/'+encodeURIComponent(studioProjectId)+'/chats',{method:'POST',headers:studioHeaders(),credentials:'same-origin',body:JSON.stringify({title:'New Studio chat'})});
  const data=await res.json().catch(()=>({})); if(!res.ok||!data.chat){studioNotice('Could not create a project chat',data.error||'Please try again.');return}
- location.href='/?mode=work&project='+encodeURIComponent(studioProjectId)+'&chat='+encodeURIComponent(data.chat.id);
+ window.parent.location.href='/?mode=work&project='+encodeURIComponent(studioProjectId)+'&chat='+encodeURIComponent(data.chat.id);
 }
 async function showStudioHome(){
  document.body.classList.add('studio-home-page');
@@ -1444,18 +1454,18 @@ async function sendPresentationRedesign(){
  finally{finishStudioResponse();loadStudioAccount()}
 }
 $('remixDesign').onclick=()=>{if(currentArtifact?.kind==='presentation')sendPresentationRedesign()};
-$('newChat').onclick=()=>{if(busy)return;location.assign('/')};
+$('newChat').onclick=()=>{if(busy)return;window.parent.location.assign('/')};
 if($('newProjectChat'))$('newProjectChat').onclick=createStudioChat;
 if($('projectMemoryBtn'))$('projectMemoryBtn').onclick=editProjectMemory;
 $('themeBtn').onclick=()=>{document.documentElement.classList.toggle('light');const light=document.documentElement.classList.contains('light');$('themeBtn').textContent=light?'Dark':'Light';try{localStorage.setItem('goldenspaceai2_theme',light?'light':'dark');localStorage.setItem('gsa_theme',light?'light':'dark')}catch(error){}};
 try{const theme=localStorage.getItem('goldenspaceai2_theme')||localStorage.getItem('gsa_theme');if(theme==='light'||(!theme&&matchMedia('(prefers-color-scheme: light)').matches)){document.documentElement.classList.add('light');$('themeBtn').textContent='Dark'}}catch(error){}
-if(location.pathname==='/' && !['projects','games'].includes(new URLSearchParams(location.search).get('view')) && !studioProjectId && !new URLSearchParams(location.search).has('legacy')){
+if(location.pathname==='/work-conversation' && !['projects','games'].includes(new URLSearchParams(location.search).get('view')) && !studioProjectId && !new URLSearchParams(location.search).has('legacy')){
  const requestId=crypto.randomUUID();
  const openWork=async()=>{try{
   const res=await fetch('/api/work/conversations',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:requestId})});
   if(!res.ok)throw Error();
   const chat=await res.json(),query=new URLSearchParams(location.search);
-  query.set('project',chat.project);query.set('chat',chat.chat);location.replace('/?'+query);
+  query.set('project',chat.project);query.set('chat',chat.chat);window.parent.location.replace('/?'+query);
  }catch(_){document.getElementById('retryWork').hidden=false}};
  document.querySelector('.app').hidden=true;
  const loading=document.createElement('p');loading.textContent='Opening your Work conversation…';

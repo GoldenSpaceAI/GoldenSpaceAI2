@@ -4852,10 +4852,10 @@ html[data-reply-appearance="reader"] .message.ai :is(pre,code) { font-family:mon
 .workspace-welcome .empty-plan-hint a{color:var(--text);font-weight:550;text-decoration:underline;text-decoration-color:var(--gold);text-underline-offset:3px}
 .workspace-welcome .empty-plan-hint:empty{display:none}
 @media(min-width:801px) and (min-height:620px){
- body.gsa-chat .chat-area:has(.workspace-welcome){display:grid!important;grid-template-columns:minmax(0,700px);grid-template-rows:auto auto auto auto;align-content:center;justify-content:center;align-items:start;padding-inline:clamp(24px,4vw,64px);overflow:auto;box-sizing:border-box}
+ body.gsa-chat .chat-area:has(.workspace-welcome):has(#messageInput:placeholder-shown){display:grid!important;grid-template-columns:minmax(0,700px);grid-template-rows:auto auto auto auto;align-content:center;justify-content:center;align-items:start;padding-inline:clamp(24px,4vw,64px);overflow:auto;box-sizing:border-box}
  body.gsa-chat #messagesContainer:has(.workspace-welcome),.workspace-welcome{display:contents}
  .workspace-welcome h1{grid-row:1}
- body.gsa-chat .chat-area:has(.workspace-welcome)>.composer-shell{grid-row:2;width:100%!important;margin:0!important;max-width:none!important;padding:0!important}
+ body.gsa-chat .chat-area:has(.workspace-welcome):has(#messageInput:placeholder-shown)>.composer-shell{grid-row:2;width:100%!important;margin:0!important;max-width:none!important;padding:0!important}
  .workspace-actions{grid-row:3;margin-top:14px}
  .workspace-welcome .empty-plan-hint{grid-row:4}
 }
@@ -4864,6 +4864,16 @@ html[data-reply-appearance="reader"] .message.ai :is(pre,code) { font-family:mon
  .workspace-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
  .workspace-action{background:color-mix(in srgb,var(--text) 4%,transparent);min-height:48px;text-align:start}
 }
+
+body.gsa-chat .chat-area:has(#messageInput:not(:placeholder-shown)) .workspace-welcome{display:none}
+.goldeno-orbit{position:relative;display:inline-grid;place-items:center;width:24px;height:24px;color:var(--gold);flex:none}
+.goldeno-orbit::before{content:"";width:9px;height:9px;background:currentColor;transform:rotate(45deg);border-radius:2px;animation:goldeno-glow 1.6s ease-in-out infinite alternate}
+.goldeno-orbit::after{content:"";position:absolute;inset:2px;border:1.5px solid currentColor;border-inline-color:transparent;border-radius:50%;animation:goldeno-turn 2.6s linear infinite}
+@keyframes goldeno-turn{to{transform:rotate(1turn)}}
+@keyframes goldeno-glow{to{transform:rotate(45deg) scale(.65);opacity:.62}}
+body.gsa-chat .message.ai .ai-content .stream-caret{display:inline-block;width:.48em;height:.48em;margin-inline-start:.24em;vertical-align:.1em;border-radius:2px;background:var(--gold);transform:rotate(45deg);animation:goldeno-glow 1.2s ease-in-out infinite alternate}
+body.gsa-chat .message.ai .ai-block{padding-inline-start:clamp(10px,1.3vw,16px);border-inline-start:2px solid color-mix(in srgb,var(--gold) 32%,transparent)}
+@media(prefers-reduced-motion:reduce){.goldeno-orbit::before,.goldeno-orbit::after,body.gsa-chat .message.ai .ai-content .stream-caret{animation:none}}
 </style>
 </head>
 <body class="gsa-polished gsa-chat">
@@ -9736,7 +9746,7 @@ html[data-reply-appearance="reader"] .message.ai :is(pre,code) { font-family:mon
                 if (output.quiz) msg.quiz = output.quiz;
             }
             const container = document.getElementById('messagesContainer');
-            const empty = container.querySelector('.empty-state');
+            const empty = container.querySelector('.workspace-welcome, .empty-state');
             if (empty) empty.remove();
             const div = document.createElement('div');
             div.className = 'message ' + msg.role;
@@ -9936,7 +9946,7 @@ html[data-reply-appearance="reader"] .message.ai :is(pre,code) { font-family:mon
 
         function showThinkingIndicator(statusKey) {
             const container = document.getElementById('messagesContainer');
-            const empty = container.querySelector('.empty-state');
+            const empty = container.querySelector('.workspace-welcome, .empty-state');
             if (empty) empty.remove();
             const id = 'thinking_' + Date.now();
             const div = document.createElement('div');
@@ -9949,11 +9959,10 @@ html[data-reply-appearance="reader"] .message.ai :is(pre,code) { font-family:mon
             div._activity = act;
             div.innerHTML = '<div class="ai-block"><div class="thinking-indicator" id="' + id + '_ind">' +
                 '<div class="thinking-row">' +
-                '<div class="thinking-dots"><div class="typing-dot"></div><div class="typing-dot"></div><div class="typing-dot"></div></div>' +
+                '<span class="goldeno-orbit" aria-hidden="true"></span>' +
                 '<div class="thinking-status">' + escapeHtmlRaw(statusLabel(act.status)) + '</div>' +
                 '<span class="thinking-mode-pill">' + escapeHtmlRaw(modeLabel) + '</span>' +
                 '</div>' +
-                '<div class="thinking-shimmer" aria-hidden="true"></div>' +
                 '<div class="thinking-activity-slot" id="' + id + '_act"></div>' +
                 '</div></div>';
             container.appendChild(div);

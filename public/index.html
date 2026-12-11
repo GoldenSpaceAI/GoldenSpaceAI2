@@ -4880,6 +4880,12 @@ body.gsa-chat .message.ai .ai-block{padding-inline-start:clamp(10px,1.3vw,16px);
 .hub-modes button,.hub-balance{font-size:.84rem;font-weight:600;line-height:1.3;font-family:inherit;color:var(--text);border:1px solid var(--gold-line);border-radius:999px;padding:9px 14px;background:transparent;cursor:pointer}
 .hub-modes button[aria-pressed=true]{background:var(--gold);color:#17130a}.hub-balance{font-size:.8rem;text-decoration:none;white-space:nowrap;margin-inline-start:auto}
 @media(max-width:600px){.hub-modes button{padding:8px 10px;min-height:40px}.hub-balance{padding:6px 8px}.top-bar-title-wrap{min-width:0}}
+</style><style>
+.mode-picker{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.mode-picker button{font:inherit;text-align:start;color:var(--text);background:var(--product-surface);border:1px solid var(--product-line);border-radius:16px;padding:16px;cursor:pointer}
+.mode-picker button[aria-pressed=true],.mode-picker button:hover{border-color:var(--product-accent)}
+.mode-picker strong,.mode-picker small{display:block}.mode-picker small{margin-top:6px;line-height:1.4;color:var(--text-muted)}
+@media(max-width:600px){.mode-picker{grid-template-columns:1fr}.mode-picker button{padding:11px 14px}.mode-picker small{margin-top:2px}}
 </style></head>
 <body class="gsa-polished gsa-chat">
     <script>
@@ -4969,7 +4975,7 @@ body.gsa-chat .message.ai .ai-block{padding-inline-start:clamp(10px,1.3vw,16px);
                     <input class="chat-search" id="chatSearch" type="search" placeholder="Search chats..." oninput="renderChatsList()" aria-label="Search chats">
                 </div>
                 <div class="chats-scroll-content">
-                <a class="imagine-nav-link" href="/studio" aria-label="Open Work"><span aria-hidden="true">✦</span><span>Work</span><span class="imagine-nav-badge">CREATE</span></a>
+                <a class="imagine-nav-link" href="/profile" aria-label="Open profile"><span aria-hidden="true">◉</span><span>Profile</span></a>
                 <a class="imagine-nav-link" href="/games"><span aria-hidden="true">◇</span><span>Games</span></a>
                 <div class="projects-section">
                     <div class="projects-section-head"><span>Projects</span><button type="button" onclick="openProjectEditor()" aria-label="Create project" title="Create project">+</button></div>
@@ -7063,28 +7069,39 @@ body.gsa-chat .message.ai .ai-block{padding-inline-start:clamp(10px,1.3vw,16px);
             }
         }
         const hubModes = {
-            Chat: ['Ask GoldenoAI anything…', 'Help me brainstorm a project', 'Explain a difficult idea'],
-            Image: ['Describe an image…', 'A mountain village at sunrise', 'A vintage botanical illustration'],
-            Video: ['Describe a video…', 'A slow pan across a misty forest', 'Ocean waves at sunset'],
-            Game: ['Describe your game…', 'Make a snake game', 'Build a puzzle game'],
-            Study: ['What are you studying?', 'Quiz me about electricity', 'Explain photosynthesis']
+            Chat: ['Ask GoldenoAI anything…','Ask questions and explore ideas'],
+            Work: ['Describe what you want to create…','Build games, documents and media'],
+            Study: ['What are you studying?','Practice with quizzes, notes and flashcards']
         };
-        let hubMode = 'Chat';
+        let hubMode='Chat', workRequestId=null, openingWork=false;
         function renderEmptyStateHtml() {
-            const chips = Object.keys(hubModes).map(mode => '<button type="button" data-hub-mode="'+mode+'" aria-pressed="'+(mode===hubMode)+'" onclick="selectHubMode(this.dataset.hubMode)">'+mode+'</button>').join('');
-            const prompts = hubModes[hubMode].slice(1).map(prompt => '<button type="button" class="workspace-action" data-prompt="'+prompt+'" onclick="useEmptyStarter(this)">'+prompt+'</button>').join('');
-            return '<section class="workspace-welcome" aria-labelledby="workspace-title"><h1 id="workspace-title">What can I help you with?</h1><div class="workspace-actions"><div class="hub-modes" role="group" aria-label="Creation mode">'+chips+'</div>'+prompts+'<button type="button" class="workspace-action" onclick="studyTool(&quot;flashcards&quot;)">Flashcards</button><button type="button" class="workspace-action" onclick="studyTool(&quot;notes&quot;)">Sticky notes</button></div><p class="empty-plan-hint" id="emptyPlanHint">'+emptyPlanHintHtml(cachedPlan)+'</p></section>';
+            const buttons=Object.entries(hubModes).map(([mode,details])=>
+                '<button type="button" data-hub-mode="'+mode+'" aria-pressed="'+(hubMode===mode)+'" onclick="selectHubMode(this.dataset.hubMode)"><strong>'+mode+'</strong><small>'+details[1]+'</small></button>').join('');
+            return '<section class="workspace-welcome" aria-labelledby="workspace-title"><h1 id="workspace-title">Choose your chat mode</h1><div class="workspace-actions mode-picker" role="group" aria-label="Chat mode">'+buttons+'</div></section>';
         }
-        function selectHubMode(mode) {
-            if (!Object.hasOwn(hubModes, mode)) return;
-            hubMode=mode;
-            document.getElementById('messageInput').placeholder=hubModes[mode][0];
-            document.getElementById('requestTool').value=mode==='Game'?'work':mode==='Study'?'study':'auto';
-            const welcome=document.querySelector('.workspace-welcome');
-            if(welcome) {
-                welcome.outerHTML=renderEmptyStateHtml();
-                document.querySelector('[data-hub-mode="'+mode+'"]')?.focus({preventScroll:true});
+        async function selectHubMode(mode){
+            if(!Object.hasOwn(hubModes,mode))return;
+            if(mode==='Work'){
+                if(openingWork)return;
+                if(!isLoggedIn()){location.assign('/login?next='+encodeURIComponent('/?mode=work'));return}
+                openingWork=true;
+                try{
+                    workRequestId ||= crypto.randomUUID();
+                    const res=await apiFetch('/api/work/conversations',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:workRequestId})});
+                    if(!res.ok)throw Error();
+                    const saved=await res.json();
+                    location.assign('/?'+new URLSearchParams({mode:'work',project:saved.project,chat:saved.chat}));
+                }catch(_){openingWork=false;showToast('Could not open Work. Select Work to retry.','err')}
+                return;
             }
+            hubMode=mode;
+            const chat=chats[currentChatId];
+            if(chat){chat.mode=mode==='Study'?'study':'normal';saveChats();if(isLoggedIn())syncChatToServer(currentChatId).catch(()=>{});}
+            document.getElementById('requestTool').value=mode==='Study'?'study':'chat';
+            const input=document.getElementById('messageInput');input.placeholder=hubModes[mode][0];
+            const welcome=document.querySelector('.workspace-welcome');
+            if(welcome)welcome.outerHTML=renderEmptyStateHtml();
+            syncStudyUi();input.focus();
         }
         window.addEventListener('load',()=>{if(location.hash==='#account-settings')openSettingsPanel();});
         function syncStudyUi(){const study=!!(currentChatId&&chats[currentChatId]&&chats[currentChatId].mode==='study');document.body.classList.toggle('study-active',study);document.querySelectorAll('[data-study-only]').forEach(function(el){el.hidden=!study;});const sub=document.getElementById('topBarSub');if(sub){const cfg=MODELS[currentModel]||MODELS.normal;sub.textContent=cfg.label+(cfg.desc&&cfg.desc!==cfg.label?' · '+cfg.desc.replace(/^Expert - /,''):'');}}
@@ -7450,8 +7467,8 @@ body.gsa-chat .message.ai .ai-block{padding-inline-start:clamp(10px,1.3vw,16px);
             if(!currentChatId || !chats[currentChatId]) return;
             const messages = chats[currentChatId].messages || [];
             if (!messages.length) {
-                hubMode = new URLSearchParams(location.search).get('mode')==='game' ? 'Game' : 'Chat';
-                document.getElementById('requestTool').value=hubMode==='Game'?'work':'auto';
+                hubMode = chats[currentChatId].mode==='study'?'Study':'Chat';
+                document.getElementById('requestTool').value=hubMode==='Study'?'study':'chat';
                 document.getElementById('messageInput').placeholder=hubModes[hubMode][0];
                 container.innerHTML = renderEmptyStateHtml();
                 return;
@@ -8190,14 +8207,6 @@ body.gsa-chat .message.ai .ai-block{padding-inline-start:clamp(10px,1.3vw,16px);
         async function sendMessage(opts) {
             opts = opts || {};
             if (isSending) return;
-            if (!opts.text && ['Image','Video'].includes(hubMode) && document.querySelector('.workspace-welcome')) {
-                const draft=document.getElementById('messageInput').value.trim();
-                if (!draft) return;
-                if (selectedImage || selectedFileName) { showToast('Open Work to add media attachments.', 'err'); return; }
-                sessionStorage.setItem('goldenoMediaDraft', JSON.stringify({tool:hubMode.toLowerCase(),text:draft}));
-                location.assign('/studio/chat?tool='+hubMode.toLowerCase()+'&draft=1');
-                return;
-            }
             const chatIdAtSend = currentChatId;
             const initialWrite = initialChatWrites.get(chatIdAtSend);
             if (initialWrite) {
@@ -8206,7 +8215,6 @@ body.gsa-chat .message.ai .ai-block{padding-inline-start:clamp(10px,1.3vw,16px);
             }
             const input = document.getElementById('messageInput');
             let text = opts.text !== undefined ? opts.text : input.value.trim();
-            if (hubMode==='Game' && !opts.text && text && document.querySelector('.workspace-welcome') && !requestedWorkKind(text)) text='Build a game: '+text;
             let imgToSend = opts.image !== undefined ? opts.image : selectedImage;
             let attachedFileMeta = opts.attachedFile || null;
             const forceModel = opts.forceModel || null;
@@ -8234,7 +8242,8 @@ body.gsa-chat .message.ai .ai-block{padding-inline-start:clamp(10px,1.3vw,16px);
                     text: selectedFileText
                 };
             }
-            const requestTool = document.getElementById('requestTool').value;
+            const selectedRequestTool=document.getElementById('requestTool').value;
+            const requestTool=selectedRequestTool==='auto' && chats[currentChatId]?.mode==='study'?'study':selectedRequestTool;
             if (requestTool === 'work' && !isLoggedIn()) {
                 showToast('Sign in to use Work.', 'err');
                 restoreForcedModel();
@@ -8296,7 +8305,7 @@ body.gsa-chat .message.ai .ai-block{padding-inline-start:clamp(10px,1.3vw,16px);
                 chats[currentChatId].updatedAt = new Date().toISOString();
                 saveChats();
                 if (opts.text === undefined) {
-                    hubMode='Chat';input.placeholder=hubModes.Chat[0];
+                    hubMode=chats[currentChatId]?.mode==='study'?'Study':'Chat';input.placeholder=hubModes[hubMode][0];
                     input.value = '';
                     input.style.height = 'auto';
                     composerAttachments = [];

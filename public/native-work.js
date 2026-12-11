@@ -1,5 +1,7 @@
 'use strict';
 const workCards=[
+    ['flashcards','◈','Flashcards','Turn a topic into a practice deck','Describe your topic'],
+    ['exam','✓','Practice exam','Create a timed interactive test','Describe your exam topic'],
     ['presentation','▤','Presentation','Design slides and export PowerPoint','Describe your presentation'],
     ['document','▧','Document','Draft reports and editable Word files','Describe your document'],
     ['code','◇','Game or code','Build and preview an interactive project','Describe your game or app'],
@@ -14,6 +16,8 @@ function nativeWorkCards(){
 function chooseWorkTool(tool){
     const card=workCards.find(item=>item[0]===tool);
     if(!card)return;
+    if(tool==='flashcards'||tool==='exam'){studyTool(tool);return;}
+    document.getElementById('requestTool').value='auto';
     nativeWorkTool=tool;
     const input=document.getElementById('messageInput');
     input.placeholder=card[4];
@@ -106,7 +110,7 @@ async function sendWorkMedia(tool,text){
             options=await confirmWorkMedia(tool,wallet,controller.signal);
             if(!options)return;
         }
-        input.value='';input.placeholder=hubModes.Work[0];autoGrow(input);
+        input.value='';input.placeholder=defaultChatPlaceholder;autoGrow(input);
         append('user',text);
         if(currentChatId===id)thinking=showThinkingIndicator('thinking');
         if(tool==='image'||tool==='edit-image'){

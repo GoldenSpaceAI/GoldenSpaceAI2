@@ -7,7 +7,7 @@
   --product-line: #3b3b32;
   --product-ink: #f5f3eb;
   --product-muted: #b8b6aa;
-  --product-accent: #e1bd62;
+  --product-accent: #d4af37;
   --product-accent-ink: #201805;
   --product-accent-wash: #30291b;
   --product-shadow: 0 12px 34px #06090e38;
@@ -827,3 +827,18 @@ html:not(.light) :is(.gsa-chat,.gsa-studio){--experience-shadow:0 22px 62px rgba
   border-color: var(--product-line);
   box-shadow: 0 16px 48px rgba(31,24,8,.12);
 }
+
+:root{--space-1:4px;--space-2:8px;--space-3:12px;--space-4:16px;--space-6:24px;--card-radius:16px;--font-ui:Inter,system-ui,sans-serif;--font-number:"SFMono-Regular",Consolas,monospace}
+.profile-tabs,.studio-stats{display:flex;flex-wrap:wrap;gap:var(--space-2);margin-block:var(--space-4)}
+.profile-tabs button{background:transparent;color:inherit;padding:8px 12px;border-radius:24px;border:1px solid var(--product-line)}
+.profile-tabs button[aria-pressed=true]{background:var(--product-accent-wash);border-color:var(--product-accent)}
+.studio-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(98px,1fr))}
+.studio-stats>div{display:grid;gap:4px;padding:14px;background:var(--product-surface);border:1px solid var(--product-line);border-radius:var(--card-radius)}
+.studio-stats strong,.hub-balance{font-variant-numeric:tabular-nums}.studio-stats strong{font:600 1.4rem var(--font-number)}
+.studio-progress::after,.thinking-indicator::after{content:"";display:block;width:min(12rem,70%);height:5px;margin-block:8px;border-radius:5px;background:linear-gradient(100deg,var(--product-line),var(--product-accent-wash),var(--product-line));background-size:200% 100%;animation:goldeno-load 1.6s ease-in-out infinite}
+@keyframes goldeno-load{to{background-position:-200% 0}}
+@media(prefers-reduced-motion:reduce){.studio-progress::after,.thinking-indicator::after{animation:none}}
+.gsa-polished :where(button,a,input,select,textarea):focus-visible{outline:2px solid var(--product-accent);outline-offset:3px}
+@media(hover:hover) and (prefers-reduced-motion:no-preference){.gsa-polished :where(.workspace-action,.hub-modes button,.profile-tabs button){transition:background-color .15s,border-color .15s}.gsa-polished :where(.workspace-action,.hub-modes button):active{transform:translateY(1px)}}
+
+.wrap > .card{min-width:0;box-sizing:border-box;overflow-wrap:anywhere}

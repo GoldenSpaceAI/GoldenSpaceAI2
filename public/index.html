@@ -4878,7 +4878,7 @@ body.gsa-chat .message.ai .ai-block{padding-inline-start:clamp(10px,1.3vw,16px);
 .mode-picker button[aria-pressed=true],.mode-picker button:hover{border-color:var(--product-accent)}
 .mode-picker strong,.mode-picker small{display:block}.mode-picker small{margin-top:6px;line-height:1.4;color:var(--text-muted)}
 @media(max-width:600px){.mode-picker{grid-template-columns:1fr}.mode-picker button{padding:11px 14px}.mode-picker small{margin-top:2px}}
-</style><link rel="stylesheet" href="/native-work.css?v=2"><script src="/native-work.js?v=3" defer></script><style>
+</style><link rel="stylesheet" href="/native-work.css?v=3"><script src="/native-work.js?v=4" defer></script><style>
 .home-suggestions{grid-row:3;display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 0}
 .home-suggestions button{border:1px solid var(--product-line);border-radius:12px;padding:9px 13px;min-height:42px;background:var(--product-surface);color:var(--product-ink);font:500 .88rem Inter,system-ui,sans-serif;cursor:pointer}
 .home-suggestions button:hover,.home-suggestions button:focus-visible{border-color:var(--product-accent);background:var(--product-accent-wash)}
@@ -4908,10 +4908,6 @@ dialog.native-artifact-preview{width:min(calc(100% - 28px),800px)}
 .native-document-preview section>*+*{margin-top:8px}
 .native-preview-image{display:grid;gap:6px;text-align:start;background:var(--product-surface);color:var(--product-ink);border:1px solid var(--product-line);border-radius:14px;padding:6px;cursor:pointer}
 .native-preview-image span{padding:4px 8px}
-</style><style>
-.workspace-welcome .native-work-cards{grid-template-columns:repeat(4,minmax(0,1fr))}
-.workspace-welcome .native-work-cards button{min-height:104px}
-@media(max-width:760px){.workspace-welcome .native-work-cards{grid-template-columns:repeat(2,minmax(0,1fr))}.workspace-welcome .native-work-cards button{min-height:88px}}
 </style></head>
 <body class="gsa-polished gsa-chat">
     <script>
@@ -7093,7 +7089,7 @@ dialog.native-artifact-preview{width:min(calc(100% - 28px),800px)}
         const defaultChatPlaceholder='Ask GoldenoAI anything…';
         let nativeWorkTool='';
         function renderEmptyStateHtml() {
-            return '<section class="workspace-welcome" aria-labelledby="workspace-title"><h1 id="workspace-title">What can I help you with?</h1>'+
+            return '<section class="workspace-welcome" aria-labelledby="workspace-title"><header class="welcome-intro"><img src="/icon-192.png" width="44" height="44" alt=""><h1 id="workspace-title">What can I help you with?</h1><p>Ask a question, study a topic, or create something.</p></header>'+
                 nativeWorkCards()+'</section>';
         }
         window.addEventListener('load',()=>{if(location.hash==='#account-settings')openSettingsPanel();});

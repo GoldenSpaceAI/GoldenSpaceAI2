@@ -306,7 +306,7 @@ app.use((req, res, next) => {
     next();
 });
 
-require('./creatorProfile').mount(app, { auth, requireStudioPage, getStudioVideoPool });
+require('./creatorProfile').mount(app, { get auth() { return auth; }, requireStudioPage, getStudioVideoPool });
 
 app.use(express.static(path.join(__dirname, 'public'), {
     setHeaders: (res) => {

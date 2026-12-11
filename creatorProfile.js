@@ -13,7 +13,8 @@ async function rememberImage(pool,owner,url){
     await imageCollection(pool);
     await pool.query('INSERT INTO profile_generated_images(owner_key,url) VALUES($1,$2) ON CONFLICT DO NOTHING',[owner,url]);
 }
-function mount(app, {auth, requireStudioPage, getStudioVideoPool}) {
+function mount(app, options) {
+    const {requireStudioPage, getStudioVideoPool}=options;
     const page = name => path.join(__dirname,'public',name);
     app.get(['/profile','/studio','/studio.html','/studio/chat'], (req,res,next) => {
         if (req.path === '/profile') {
@@ -32,27 +33,27 @@ function mount(app, {auth, requireStudioPage, getStudioVideoPool}) {
         if (requireStudioPage(req,res)) res.set('Cache-Control','private, no-store').sendFile(page('studio.html'));
     });
     app.post('/api/work/conversations', async (req,res) => {
-        const user=auth.readUserFromReq(req);
+        const user=options.auth?.readUserFromReq(req);
         if (!user?.id) return res.sendStatus(401);
         const id=req.body?.id;
         if (typeof id!=='string' || !/^[a-f0-9-]{36}$/i.test(id)) return res.sendStatus(400);
         const owner='u_'+user.id;
         try {
-            await auth.listStudioProjects(owner);
-            const pool=auth.getPool();
+            await options.auth.listStudioProjects(owner);
+            const pool=options.auth.getPool();
             await pool.query(`INSERT INTO studio_projects(owner_key,project_id,name) VALUES($1,'goldeno-work','Work') ON CONFLICT DO NOTHING`,[owner]);
             await pool.query(`INSERT INTO studio_project_threads(owner_key,project_id,chat_id,title) VALUES($1,'goldeno-work',$2,'New Work chat') ON CONFLICT DO NOTHING`,[owner,id]);
             res.json({project:'goldeno-work',chat:id});
-        } catch (_) { res.status(503).json({error:'Could not open your Work chat. Please retry.'}); }
+        } catch (error) { console.error('Work conversation creation failed', error.code || error.name); res.status(503).json({error:'Could not open your Work chat. Please retry.'}); }
     });
     app.get('/api/profile/media',async(req,res)=>{
         res.set('Cache-Control','private, no-store');
-        const user=auth.readUserFromReq(req);
+        const user=options.auth?.readUserFromReq(req);
         if(!user?.id)return res.sendStatus(401);
         const owner='u_'+user.id, offset=Number(req.query.offset||0);
         if(!Number.isSafeInteger(offset)||offset<0)return res.sendStatus(400);
         try {
-            await auth.listStudioProjects(owner);
+            await options.auth.listStudioProjects(owner);
             const pool=await getStudioVideoPool();
             await imageCollection(pool);
             const {rows}=await pool.query(`WITH threads AS (

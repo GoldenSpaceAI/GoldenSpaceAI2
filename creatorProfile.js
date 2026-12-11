@@ -30,6 +30,10 @@ function mount(app, options) {
     app.get('/', (req,res,next) => {
         if (req.query.mode==='game') return res.redirect('/?mode=work&create=game');
         if (req.query.mode !== 'work') return next();
+        if (req.query.project || req.query.legacy || req.query.view) {
+            const search = new URL(req.originalUrl,'http://localhost').search;
+            return res.redirect('/work-conversation'+search);
+        }
         if (requireStudioPage(req,res)) res.set('Cache-Control','private, no-store').sendFile(page('index.html'));
     });
     app.get('/work-conversation', (req,res) => {

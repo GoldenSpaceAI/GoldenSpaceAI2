@@ -41,8 +41,8 @@ function renderWorkMedia(media){
         if(!url)return '';
         const src=escapeAttr(url);
         return item.kind==='video'
-            ? '<video controls playsinline preload="metadata" src="'+src+'"></video><a href="'+src+'" download>Download video</a>'
-            : '<a href="'+src+'" target="_blank" rel="noopener noreferrer"><img loading="lazy" referrerpolicy="no-referrer" src="'+src+'" alt="Open image"></a>';
+            ? '<div><video controls playsinline preload="metadata" src="'+src+'"></video><div class="native-preview-actions"><button type="button" data-url="'+src+'" data-kind="video" onclick="previewWorkMedia(this)">Preview</button><a href="'+src+'" download>Download video</a></div></div>'
+            : '<button type="button" class="native-preview-image" data-url="'+src+'" data-kind="image" onclick="previewWorkMedia(this)" aria-label="Preview image"><img loading="lazy" referrerpolicy="no-referrer" src="'+src+'" alt=""><span>Preview</span></button>';
     }).join('')+'</div>';
 }
 async function workRequest(path,signal,body){
@@ -54,9 +54,10 @@ async function workRequest(path,signal,body){
 function confirmWorkMedia(tool,wallet,signal){
     const dialog=document.createElement('dialog');
     dialog.className='native-media-dialog';
-    dialog.innerHTML='<form method="dialog"><h2>'+ (tool==='video'?'Generate video':'Generate image') +'</h2>'+
+    dialog.setAttribute('aria-labelledby','mediaConfirmTitle');
+    dialog.innerHTML='<form method="dialog"><h2 id="mediaConfirmTitle">'+ (tool==='video'?'Generate video':tool==='edit-image'?'Edit image':'Generate image') +'</h2>'+
         (tool==='video'?'<div class="native-video-options"><label>Quality<select name="quality"><option>480p</option><option>720p</option></select></label><label>Duration<select name="duration"><option value="5">5 seconds</option><option value="8">8 seconds</option></select></label><label>Format<select name="format"><option>16:9</option><option>9:16</option></select></label></div>':'')+
-        '<p role="status"></p><button value="cancel">Cancel</button> <button value="generate">Confirm &amp; generate</button></form>';
+        '<p role="status" class="native-quote"></p><div class="native-preview-actions"><button value="cancel">Cancel</button><button value="generate">Confirm &amp; generate</button></div></form>';
     const form=dialog.querySelector('form');
     const settings=()=>Object.fromEntries(new FormData(form));
     const quote=()=>tool==='video'?wallet.mediaQuotes?.video?.[settings().quality+':'+settings().duration]:tool==='edit-image'?wallet.mediaQuotes?.imageEdit:wallet.mediaQuotes?.image;
@@ -136,4 +137,49 @@ async function sendWorkMedia(tool,text){
         if(thinking)removeThinkingIndicator(thinking);
         if(streamAbort===controller){streamAbort=null;setSending(false);}
     }
+}
+
+function openNativePreview(title,content){
+    const dialog=document.createElement('dialog');
+    dialog.className='native-media-dialog native-artifact-preview';
+    dialog.setAttribute('aria-label',title);
+    const head=document.createElement('header'),heading=document.createElement('h2'),close=document.createElement('button');
+    heading.textContent=title;
+    close.textContent='Close';
+    close.onclick=()=>dialog.close();
+    head.append(heading,close);
+    dialog.append(head,content);
+    dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+    document.body.append(dialog);
+    dialog.showModal();
+}
+function previewWorkMedia(button){
+    const kind=button.dataset.kind;
+    const url=safeMediaUrl(button.dataset.url,kind);
+    if(!url)return;
+    const element=document.createElement(kind==='video'?'video':'img');
+    if(kind==='video'){element.controls=true;element.playsInline=true;element.preload='metadata'}
+    else {element.alt='Image preview';element.referrerPolicy='no-referrer'}
+    element.src=url;
+    openNativePreview(kind==='video'?'Video preview':'Image preview',element);
+}
+function previewWorkDocument(index){
+    const artifact=chats[currentChatId]?.messages[index]?.documentArtifact;
+    if(!artifact)return;
+    const list=document.createElement('div');
+    list.className='native-document-preview';
+    const slides=artifact.formats?.includes('pptx');
+    for(const [index,section] of (artifact.slides||[]).entries()){
+        const page=document.createElement('section'),title=document.createElement('h3');
+        title.textContent=section.title||(slides?'Slide ':'Section ')+(index+1);
+        page.append(title);
+        if(section.body){const body=document.createElement('p');body.textContent=section.body;page.append(body)}
+        if(Array.isArray(section.bullets)&&section.bullets.length){
+            const points=document.createElement('ul');
+            for(const bullet of section.bullets){const line=document.createElement('li');line.textContent=bullet;points.append(line)}
+            page.append(points);
+        }
+        list.append(page);
+    }
+    openNativePreview(artifact.title||'Document preview',list);
 }

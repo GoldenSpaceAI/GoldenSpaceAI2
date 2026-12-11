@@ -60,7 +60,7 @@ function mount(app, {auth, requireStudioPage, getStudioVideoPool}) {
                 UNION ALL SELECT project_id,'' AS chat_id,messages,artifact,updated_at FROM studio_project_chats WHERE owner_key=$1
             ), items AS (
                 SELECT project_id,chat_id,updated_at,n,item FROM threads
-                CROSS JOIN LATERAL jsonb_array_elements(messages || jsonb_build_array(jsonb_build_object('artifact',artifact))) WITH ORDINALITY AS entries(msg,n)
+                CROSS JOIN LATERAL jsonb_array_elements((CASE WHEN jsonb_typeof(messages)='array' THEN messages ELSE '[]'::jsonb END) || jsonb_build_array(jsonb_build_object('artifact',artifact))) WITH ORDINALITY AS entries(msg,n)
                 CROSS JOIN LATERAL (SELECT msg->'artifact' AS item) a
                 WHERE item->>'kind' IN ('image','video','code','document','presentation')
             ), assets AS (
@@ -74,7 +74,10 @@ function mount(app, {auth, requireStudioPage, getStudioVideoPool}) {
                 FROM assets ORDER BY kind,coalesce(url,project_id||':'||chat_id||':'||fingerprint),(project_id IS NULL),updated_at DESC NULLS LAST,n
             ) SELECT kind,url,title,project_id,chat_id,n FROM unique_assets ORDER BY kind,updated_at DESC NULLS LAST,project_id,chat_id,n,fingerprint LIMIT 49 OFFSET $2`,[owner,offset]);
             res.json({items:rows.slice(0,48),more:rows.length>48});
-        } catch (_) {res.status(503).json({error:'Your media could not be loaded. Please retry.'});}
+        } catch (error) {
+            console.error('Profile media query failed', error.code || error.name);
+            res.status(503).json({error:'Your media could not be loaded. Please retry.'});
+        }
     });
 }
 module.exports={mount,rememberImage};

@@ -4894,6 +4894,12 @@ body.gsa-chat .top-bar:has(.conversation-modes){position:relative;flex-wrap:wrap
 .conversation-modes button[aria-pressed=true]{color:var(--product-accent);background:var(--product-surface);border-color:var(--product-line);box-shadow:0 1px 2px #0001}
 @media(max-width:1100px){.conversation-modes{position:static;transform:none;order:10;margin-inline:auto}.top-bar:has(.conversation-modes)::before{content:"";flex-basis:100%;order:9;height:0}.top-bar:has(.conversation-modes){row-gap:3px}}
 @media(max-width:600px){.conversation-modes button{min-height:38px;padding-inline:17px}}
+</style><style>
+.home-suggestions{grid-row:3;display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 0}
+.home-suggestions button{border:1px solid var(--product-line);border-radius:12px;padding:9px 13px;min-height:42px;background:var(--product-surface);color:var(--product-ink);font:500 .88rem Inter,system-ui,sans-serif;cursor:pointer}
+.home-suggestions button:hover,.home-suggestions button:focus-visible{border-color:var(--product-accent);background:var(--product-accent-wash)}
+.workspace-welcome h1{font-size:clamp(34px,4.2vw,56px);line-height:1.08;letter-spacing:-.052em}
+@media(max-width:800px){.home-suggestions{margin-top:0}}
 </style></head>
 <body class="gsa-polished gsa-chat">
     <script>
@@ -7100,7 +7106,14 @@ body.gsa-chat .top-bar:has(.conversation-modes){position:relative;flex-wrap:wrap
         function renderEmptyStateHtml() {
             const heading=hubMode==='Work'?'What are you creating?':hubMode==='Study'?'What are you studying?':'What can I help you with?';
             return '<section class="workspace-welcome" aria-labelledby="workspace-title"><h1 id="workspace-title">'+heading+'</h1>'+
-                (hubMode==='Work'?nativeWorkCards():'')+'</section>';
+                (hubMode==='Work'?nativeWorkCards():welcomeActions(hubMode))+'</section>';
+        }
+        function welcomeActions(mode) {
+            const suggestions=mode==='Study'?
+                [['Quiz me','Quiz me about a topic I’m studying'],['Make flashcards','Create flashcards about '],['Practice a topic','Give me five short practice questions about ']]:
+                [['Explain a topic','Help me understand '],['Improve my writing','Help me improve this draft: '],['Plan a project','Help me break down this project: ']];
+            return '<div class="home-suggestions" aria-label="Suggested prompts">'+suggestions.map(([label,prompt])=>
+                '<button type="button" data-prompt="'+escapeAttr(prompt)+'" onclick="useEmptyStarter(this)">'+label+'</button>').join('')+'</div>';
         }
         async function selectHubMode(mode){
             if(!Object.hasOwn(hubModes,mode)||isSending)return;

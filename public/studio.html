@@ -1449,7 +1449,7 @@ if($('newProjectChat'))$('newProjectChat').onclick=createStudioChat;
 if($('projectMemoryBtn'))$('projectMemoryBtn').onclick=editProjectMemory;
 $('themeBtn').onclick=()=>{document.documentElement.classList.toggle('light');const light=document.documentElement.classList.contains('light');$('themeBtn').textContent=light?'Dark':'Light';try{localStorage.setItem('goldenspaceai2_theme',light?'light':'dark');localStorage.setItem('gsa_theme',light?'light':'dark')}catch(error){}};
 try{const theme=localStorage.getItem('goldenspaceai2_theme')||localStorage.getItem('gsa_theme');if(theme==='light'||(!theme&&matchMedia('(prefers-color-scheme: light)').matches)){document.documentElement.classList.add('light');$('themeBtn').textContent='Dark'}}catch(error){}
-if(location.pathname==='/' && new URLSearchParams(location.search).get('view')!=='projects' && !studioProjectId && !new URLSearchParams(location.search).has('legacy')){
+if(location.pathname==='/' && !['projects','games'].includes(new URLSearchParams(location.search).get('view')) && !studioProjectId && !new URLSearchParams(location.search).has('legacy')){
  const requestId=crypto.randomUUID();
  const openWork=async()=>{try{
   const res=await fetch('/api/work/conversations',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:requestId})});

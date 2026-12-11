@@ -4886,12 +4886,14 @@ body.gsa-chat .message.ai .ai-block{padding-inline-start:clamp(10px,1.3vw,16px);
 .mode-picker button[aria-pressed=true],.mode-picker button:hover{border-color:var(--product-accent)}
 .mode-picker strong,.mode-picker small{display:block}.mode-picker small{margin-top:6px;line-height:1.4;color:var(--text-muted)}
 @media(max-width:600px){.mode-picker{grid-template-columns:1fr}.mode-picker button{padding:11px 14px}.mode-picker small{margin-top:2px}}
-</style><style>
-#workConversation{display:block;width:100%;height:100%;min-height:0;flex:1 1 auto;border:0;color-scheme:inherit}
-#workConversation[hidden],.work-conversation-open #messagesContainer,.work-conversation-open .chat-area>.composer-shell{display:none!important}
-.work-conversation-open .main-content>.chats-panel{display:none!important}
-.work-conversation-open .main-content{grid-template-columns:minmax(0,1fr)!important}
-.work-conversation-open .app-container>.top-bar{display:none!important}
+</style><link rel="stylesheet" href="/native-work.css?v=1"><script src="/native-work.js?v=1" defer></script><style>
+body.gsa-chat .top-bar:has(.conversation-modes){position:relative;flex-wrap:wrap}
+.conversation-modes{position:absolute;inset-inline-start:50%;transform:translateX(-50%);display:flex;align-items:center;gap:3px;padding:4px;border-radius:14px;background:var(--product-rail);border:1px solid var(--product-line)}
+.conversation-modes button{border:1px solid transparent;background:transparent;color:var(--product-muted);border-radius:10px;min-height:34px;padding:5px 15px;font:600 .87rem/1.2 Inter,system-ui,sans-serif;cursor:pointer}
+.conversation-modes button:hover{color:var(--product-ink);background:var(--product-raised)}
+.conversation-modes button[aria-pressed=true]{color:var(--product-accent);background:var(--product-surface);border-color:var(--product-line);box-shadow:0 1px 2px #0001}
+@media(max-width:1100px){.conversation-modes{position:static;transform:none;order:10;margin-inline:auto}.top-bar:has(.conversation-modes)::before{content:"";flex-basis:100%;order:9;height:0}.top-bar:has(.conversation-modes){row-gap:3px}}
+@media(max-width:600px){.conversation-modes button{min-height:38px;padding-inline:17px}}
 </style></head>
 <body class="gsa-polished gsa-chat">
     <script>
@@ -4912,10 +4914,15 @@ body.gsa-chat .message.ai .ai-block{padding-inline-start:clamp(10px,1.3vw,16px);
                 <span class="top-bar-title" id="topBarTitle" contenteditable="false" spellcheck="false" title="Tap to rename chat" role="textbox" aria-label="Chat title">GoldenoAI</span>
                 <span class="top-bar-sub" id="topBarSub">AI assistant</span>
             </div>
-            <a class="hub-balance" id="hubBalance" href="/my-plan" aria-label="View credit balance">Credits · —</a><button type="button" class="page-phone-menu mobile-nav-toggle" aria-controls="phone-page-links-0" aria-expanded="false">Menu</button><div class="top-bar-actions page-phone-links" id="phone-page-links-0">
+            <a class="hub-balance" id="hubBalance" hidden href="/my-plan" aria-label="View credit balance">Credits · —</a><button type="button" class="page-phone-menu mobile-nav-toggle" aria-controls="phone-page-links-0" aria-expanded="false">Menu</button><div class="top-bar-actions page-phone-links" id="phone-page-links-0">
                 <button class="icon-btn" onclick="exportCurrentChat()" title="Export chat" aria-label="Export">Export</button><button type="button" class="icon-btn header-install" id="installAppBtn" aria-label="Install app" hidden>Install App</button>
                 <button class="icon-btn" id="themeBtn" onclick="toggleTheme()" title="Toggle theme" aria-label="Theme">Theme</button>
             </div>
+            <nav class="conversation-modes" aria-label="Conversation mode">
+                <button type="button" data-hub-mode="Chat" aria-pressed="true" onclick="selectHubMode('Chat')" title="Ask questions and explore ideas">Chat</button>
+                <button type="button" data-hub-mode="Work" aria-pressed="false" onclick="selectHubMode('Work')" title="Build games, documents and media">Work</button>
+                <button type="button" data-hub-mode="Study" aria-pressed="false" onclick="selectHubMode('Study')" title="Practice with quizzes, notes and flashcards">Study</button>
+            </nav>
         </div>
         <section class="notification-panel" id="notificationPanel" aria-label="Notifications" hidden>
             <header class="notification-panel-head">
@@ -4991,13 +4998,13 @@ body.gsa-chat .message.ai .ai-block{padding-inline-start:clamp(10px,1.3vw,16px);
                 <div class="chats-list" id="chatsList"></div>
                 </div>
                 <div class="chats-panel-footer">
-                    <div class="plan-strip" id="planStrip" aria-label="Plan usage" data-nosnippet>
+                    <div class="plan-strip" id="planStrip" hidden aria-label="Plan usage" data-nosnippet>
                         <div class="plan-status-card" id="planStatusCard">
                             <div class="plan-status-head">
                                 <span class="plan-status-name" id="planStripName">Plan</span>
                                 <span class="plan-status-badge" id="planStripBadge">—</span>
                             </div>
-                            <div class="plan-usage-line" id="planStripUsage">Loading usage…</div>
+                            <div class="plan-usage-line" id="planStripUsage"></div>
                             <div class="plan-quota-bar" id="planStripBar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Primary usage">
                                 <div class="plan-quota-fill" id="planStripFill" style="width:0%"></div>
                             </div>
@@ -5043,7 +5050,7 @@ body.gsa-chat .message.ai .ai-block{padding-inline-start:clamp(10px,1.3vw,16px);
             </div>
 
             <div class="chat-area">
-                <iframe id="workConversation" title="Work conversation" hidden></iframe>
+                
                 <div class="messages-container" id="messagesContainer"></div>
 
                 <div class="composer-shell">
@@ -5514,6 +5521,8 @@ body.gsa-chat .message.ai .ai-block{padding-inline-start:clamp(10px,1.3vw,16px);
             const nextEl = document.getElementById('planStripNext');
             const cta = document.getElementById('planStripCta');
             if (!usageEl) return;
+            document.getElementById('planStrip').hidden=!isLoggedIn()||!data;
+            if(!isLoggedIn())return;
             if (!data) {
                 usageEl.textContent = 'Plan status unavailable';
                 return;
@@ -5597,7 +5606,7 @@ body.gsa-chat .message.ai .ai-block{padding-inline-start:clamp(10px,1.3vw,16px);
                 cachedPlan = data;
                 if(isLoggedIn()) apiFetch('/api/studio/credits',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(wallet=>{
                     const value=wallet?.available?.studioAi;
-                    document.getElementById('hubBalance').textContent='Credits · '+(Number.isFinite(value)?value.toLocaleString():'—');
+                    if(Number.isFinite(value)){const balance=document.getElementById('hubBalance');balance.textContent='Credits · '+value.toLocaleString();balance.hidden=false}
                 }).catch(()=>{});
                 lastPlanStatus = data;
                 planModes = Object.assign(
@@ -6645,7 +6654,7 @@ body.gsa-chat .message.ai .ai-block{padding-inline-start:clamp(10px,1.3vw,16px);
                                 rollingSummary: chat.rollingSummary || '',
                                 summaryMessageCount: Number(chat.summaryMessageCount) || 0,
                                 projectId: chat.projectId || null,
-                                mode: chat.mode === 'study' ? 'study' : 'normal',
+                                mode: chat.messages?.findLast(message=>message.role==='user')?.conversationMode==='work'||(!chat.messages?.length&&local?.mode==='work')?'work':chat.mode==='study'?'study':'normal',
                                 studyState: chat.studyState || {}
                             };
                             pulled += 1;
@@ -6910,7 +6919,6 @@ body.gsa-chat .message.ai .ai-block{padding-inline-start:clamp(10px,1.3vw,16px);
         const initialChatWrites = new Map();
 
         function createNewChat(options) {
-            if(document.body.classList.contains('work-conversation-open')&&!options?.standalone){location.assign('/');return;}
             const id = 'chat_' + Date.now();
             chats[id] = { name: 'New Chat', messages: [], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), projectId: options?.standalone ? null : activeProjectId || null, systemPrompt: '', rollingSummary: '', summaryMessageCount: 0, mode: 'normal', studyState: {} };
             currentChatId = id;
@@ -7082,32 +7090,29 @@ body.gsa-chat .message.ai .ai-block{padding-inline-start:clamp(10px,1.3vw,16px);
             Study: ['What are you studying?','Practice with quizzes, notes and flashcards']
         };
         let hubMode='Chat';
-        const workQuery=new URLSearchParams(location.search);
-        if(workQuery.get('mode')==='work'){
-            document.body.classList.add('work-conversation-open');
-            const workspace=document.getElementById('workConversation');
-            workspace.hidden=false;
-            workspace.src='/work-conversation?'+workQuery;
+        let nativeWorkTool='';
+        function syncConversationModes() {
+            const mode=chats[currentChatId]?.mode||'normal';
+            document.querySelectorAll('[data-hub-mode]').forEach(button=>{
+                button.setAttribute('aria-pressed',String(button.dataset.hubMode.toLowerCase()===(mode==='normal'?'chat':mode)));
+            });
         }
         function renderEmptyStateHtml() {
-            const buttons=Object.entries(hubModes).map(([mode,details])=>
-                '<button type="button" data-hub-mode="'+mode+'" aria-pressed="'+(hubMode===mode)+'" onclick="selectHubMode(this.dataset.hubMode)"><strong>'+mode+'</strong><small>'+details[1]+'</small></button>').join('');
-            return '<section class="workspace-welcome" aria-labelledby="workspace-title"><h1 id="workspace-title">Choose your chat mode</h1><div class="workspace-actions mode-picker" role="group" aria-label="Chat mode">'+buttons+'</div></section>';
+            const heading=hubMode==='Work'?'What are you creating?':hubMode==='Study'?'What are you studying?':'What can I help you with?';
+            return '<section class="workspace-welcome" aria-labelledby="workspace-title"><h1 id="workspace-title">'+heading+'</h1>'+
+                (hubMode==='Work'?nativeWorkCards():'')+'</section>';
         }
         async function selectHubMode(mode){
-            if(!Object.hasOwn(hubModes,mode))return;
-            if(mode==='Work'){
-                location.assign('/?mode=work');
-                return;
-            }
+            if(!Object.hasOwn(hubModes,mode)||isSending)return;
+            nativeWorkTool='';
             hubMode=mode;
             const chat=chats[currentChatId];
-            if(chat){chat.mode=mode==='Study'?'study':'normal';saveChats();if(isLoggedIn())syncChatToServer(currentChatId).catch(()=>{});}
-            document.getElementById('requestTool').value=mode==='Study'?'study':'chat';
+            if(chat){chat.mode=mode.toLowerCase()==='chat'?'normal':mode.toLowerCase();saveChats();if(isLoggedIn())syncChatToServer(currentChatId).catch(()=>{});}
+            document.getElementById('requestTool').value=mode==='Study'?'study':mode==='Work'?'auto':'chat';
             const input=document.getElementById('messageInput');input.placeholder=hubModes[mode][0];
             const welcome=document.querySelector('.workspace-welcome');
             if(welcome)welcome.outerHTML=renderEmptyStateHtml();
-            syncStudyUi();input.focus();
+            syncStudyUi();syncConversationModes();input.focus();
         }
         window.addEventListener('load',()=>{if(location.hash==='#account-settings')openSettingsPanel();});
         function syncStudyUi(){const study=!!(currentChatId&&chats[currentChatId]&&chats[currentChatId].mode==='study');document.body.classList.toggle('study-active',study);document.querySelectorAll('[data-study-only]').forEach(function(el){el.hidden=!study;});const sub=document.getElementById('topBarSub');if(sub){const cfg=MODELS[currentModel]||MODELS.normal;sub.textContent=cfg.label+(cfg.desc&&cfg.desc!==cfg.label?' · '+cfg.desc.replace(/^Expert - /,''):'');}}
@@ -7464,18 +7469,21 @@ body.gsa-chat .message.ai .ai-block{padding-inline-start:clamp(10px,1.3vw,16px);
         }
 
         function loadChat() {
-            if(document.body.classList.contains('work-conversation-open'))return;
             const container = document.getElementById('messagesContainer');
+            nativeWorkTool='';
             container.innerHTML = '';
             loadChatSystemPromptUI();
             if (document.getElementById('settingsOverlay')?.classList.contains('open')) loadConversationMemory();
             syncStudyUi();
+            syncConversationModes();
             updateTopTitle();
             if(!currentChatId || !chats[currentChatId]) return;
             const messages = chats[currentChatId].messages || [];
             if (!messages.length) {
-                hubMode = chats[currentChatId].mode==='study'?'Study':'Chat';
-                document.getElementById('requestTool').value=hubMode==='Study'?'study':'chat';
+                hubMode = chats[currentChatId].mode==='study'?'Study':chats[currentChatId].mode==='work'||new URLSearchParams(location.search).get('mode')==='work'?'Work':'Chat';
+                if(hubMode==='Work')chats[currentChatId].mode='work';
+                syncConversationModes();
+                document.getElementById('requestTool').value=hubMode==='Study'?'study':hubMode==='Work'?'auto':'chat';
                 document.getElementById('messageInput').placeholder=hubModes[hubMode][0];
                 container.innerHTML = renderEmptyStateHtml();
                 return;
@@ -8249,6 +8257,23 @@ body.gsa-chat .message.ai .ai-block{padding-inline-start:clamp(10px,1.3vw,16px);
                     text: selectedFileText
                 };
             }
+            if(chats[currentChatId]?.mode==='work' && !opts.skipUserAppend && text){
+                const tool=nativeWorkTool||workToolFor(text);
+                if(tool && !isLoggedIn()){
+                    showToast('Sign in to create with Work.','err');
+                    restoreForcedModel();
+                    return;
+                }
+                if(['image','video','search','edit-image'].includes(tool)){
+                    nativeWorkTool='';
+                    try{await sendWorkMedia(tool,text)} finally{restoreForcedModel()}
+                    return;
+                }
+                if(tool==='presentation')text='Create a PowerPoint presentation: '+text;
+                if(tool==='document')text='Create a Word document: '+text;
+                if(tool==='code'&&!requestedWorkKind(text))text='Build a web app: '+text;
+                nativeWorkTool='';
+            }
             const selectedRequestTool=document.getElementById('requestTool').value;
             const requestTool=selectedRequestTool==='auto' && chats[currentChatId]?.mode==='study'?'study':selectedRequestTool;
             if (requestTool === 'work' && !isLoggedIn()) {
@@ -8300,6 +8325,7 @@ body.gsa-chat .message.ai .ai-block{padding-inline-start:clamp(10px,1.3vw,16px);
                     model: userMsg.model,
                     timestamp: userMsg.timestamp
                 };
+                msgToStore.conversationMode=chats[currentChatId].mode;
                 if (requestTool !== 'auto') msgToStore.requestTool = requestTool;
                 if (selectedWork) msgToStore.workEditVersion = selectedWork.versionId;
                 pendingWorkEdit = null;
@@ -8312,7 +8338,7 @@ body.gsa-chat .message.ai .ai-block{padding-inline-start:clamp(10px,1.3vw,16px);
                 chats[currentChatId].updatedAt = new Date().toISOString();
                 saveChats();
                 if (opts.text === undefined) {
-                    hubMode=chats[currentChatId]?.mode==='study'?'Study':'Chat';input.placeholder=hubModes[hubMode][0];
+                    hubMode=chats[currentChatId]?.mode==='study'?'Study':'Chat';if(chats[currentChatId]?.mode==='work')hubMode='Work';input.placeholder=hubModes[hubMode][0];
                     input.value = '';
                     input.style.height = 'auto';
                     composerAttachments = [];
@@ -9807,6 +9833,7 @@ body.gsa-chat .message.ai .ai-block{padding-inline-start:clamp(10px,1.3vw,16px);
                 if (!msg.isError && msg.activity && ((msg.activity.sites && msg.activity.sites.length) || (msg.activity.thinking && String(msg.activity.thinking).trim()) || msg.activity.searchQuery)) {
                     inner += buildActivityPanelHtml(msg.activity, { live: false, open: false });
                 }
+                if (msg.workMedia) inner += renderWorkMedia(msg.workMedia);
                 if (msg.image) {
                     inner += '<img src="' + msg.image + '" class="message-image" alt="Uploaded" loading="lazy">';
                 }
@@ -10002,7 +10029,7 @@ body.gsa-chat .message.ai .ai-block{padding-inline-start:clamp(10px,1.3vw,16px);
             div._activity = act;
             div.innerHTML = '<div class="ai-block"><div class="thinking-indicator" id="' + id + '_ind">' +
                 '<div class="thinking-row">' +
-                '<span class="goldeno-orbit" aria-hidden="true"></span>' +
+                '<span class="goldeno-orbit" aria-hidden="true"><i></i></span>' +
                 '<div class="thinking-status">' + escapeHtmlRaw(statusLabel(act.status)) + '</div>' +
                 '<span class="thinking-mode-pill">' + escapeHtmlRaw(modeLabel) + '</span>' +
                 '</div>' +

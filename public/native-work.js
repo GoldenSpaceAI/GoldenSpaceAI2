@@ -1,0 +1,139 @@
+'use strict';
+const workCards=[
+    ['presentation','▤','Presentation','Design slides and export PowerPoint','Describe your presentation'],
+    ['document','▧','Document','Draft reports and editable Word files','Describe your document'],
+    ['code','◇','Game or code','Build and preview an interactive project','Describe your game or app'],
+    ['image','✦','AI image','Generate an original visual','Describe your image'],
+    ['video','▷','AI video','Choose a format and generate a clip','Describe your video'],
+    ['search','⌕','Find media','Search for photos and video clips','Describe what you want to find']
+];
+function nativeWorkCards(){
+    return '<div class="native-work-cards">'+workCards.map(([id,icon,title,description])=>
+        '<button type="button" onclick="chooseWorkTool(this.dataset.tool)" data-tool="'+id+'"><span aria-hidden="true">'+icon+'</span><strong>'+title+'</strong><small>'+description+'</small></button>').join('')+'</div>';
+}
+function chooseWorkTool(tool){
+    const card=workCards.find(item=>item[0]===tool);
+    if(!card)return;
+    nativeWorkTool=tool;
+    const input=document.getElementById('messageInput');
+    input.placeholder=card[4];
+    input.focus();
+    document.querySelectorAll('.native-work-cards button').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.tool===tool)));
+}
+function workToolFor(text){
+    if(/^(?:please )?(?:edit|revise|retouch)\s+(?:the|this|that|my)\s+image\b/i.test(text))return 'edit-image';
+    if(/^(?:please )?(?:find|search for|look up)\s+.{0,60}\b(?:photos?|images?|videos?|clips?)\b/i.test(text))return 'search';
+    return /^(?:please )?(?:generate|create|make|draw)\s+(?:me\s+)?(?:an?\s+)?(?:AI\s+)?(image|video)\b/i.exec(text)?.[1]?.toLowerCase();
+}
+function safeMediaUrl(value,kind){
+    try{
+        const url=new URL(value,location.origin);
+        if(url.origin===location.origin&&kind==='video'&&/^\/api\/studio\/videos\/[\w-]+$/.test(url.pathname))return url.href;
+        if(url.protocol==='https:'&&(kind==='image'||(kind==='video'&&url.hostname==='videos.pexels.com')))return url.href;
+    }catch(_){}
+    return '';
+}
+function renderWorkMedia(media){
+    const items=Array.isArray(media.items)?media.items:[media];
+    return '<div class="native-media">'+items.map(item=>{
+        if(!item?.url)return '';
+        const url=safeMediaUrl(item.url,item.kind);
+        if(!url)return '';
+        const src=escapeAttr(url);
+        return item.kind==='video'
+            ? '<video controls playsinline preload="metadata" src="'+src+'"></video><a href="'+src+'" download>Download video</a>'
+            : '<a href="'+src+'" target="_blank" rel="noopener noreferrer"><img loading="lazy" referrerpolicy="no-referrer" src="'+src+'" alt="Open image"></a>';
+    }).join('')+'</div>';
+}
+async function workRequest(path,signal,body){
+    const response=await apiFetch(path,body?{method:'POST',body:JSON.stringify(body),signal}:{cache:'no-store',signal});
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok)throw new Error(data.message||data.error||'Work is temporarily unavailable. Please try again.');
+    return data;
+}
+function confirmWorkMedia(tool,wallet,signal){
+    const dialog=document.createElement('dialog');
+    dialog.className='native-media-dialog';
+    dialog.innerHTML='<form method="dialog"><h2>'+ (tool==='video'?'Generate video':'Generate image') +'</h2>'+
+        (tool==='video'?'<div class="native-video-options"><label>Quality<select name="quality"><option>480p</option><option>720p</option></select></label><label>Duration<select name="duration"><option value="5">5 seconds</option><option value="8">8 seconds</option></select></label><label>Format<select name="format"><option>16:9</option><option>9:16</option></select></label></div>':'')+
+        '<p role="status"></p><button value="cancel">Cancel</button> <button value="generate">Confirm &amp; generate</button></form>';
+    const form=dialog.querySelector('form');
+    const settings=()=>Object.fromEntries(new FormData(form));
+    const quote=()=>tool==='video'?wallet.mediaQuotes?.video?.[settings().quality+':'+settings().duration]:tool==='edit-image'?wallet.mediaQuotes?.imageEdit:wallet.mediaQuotes?.image;
+    const update=()=>{
+        const value=quote();
+        form.querySelector('p').textContent=value?value.credits+' Media credits · '+wallet.available.media+' available':'Price unavailable';
+        form.querySelector('[value=generate]').disabled=!value?.affordable;
+    };
+    form.onchange=update;
+    update();
+    document.body.append(dialog);
+    return new Promise(resolve=>{
+        const cancel=()=>dialog.close('cancel');
+        signal.addEventListener('abort',cancel,{once:true});
+        dialog.onclose=()=>{
+            signal.removeEventListener('abort',cancel);
+            const value=quote();
+            const result=dialog.returnValue==='generate'&&value?.affordable?{...settings(),quotedCredits:value.credits}:null;
+            dialog.remove();
+            resolve(result);
+        };
+        dialog.showModal();
+    });
+}
+async function sendWorkMedia(tool,text){
+    const id=currentChatId,chat=chats[id],input=document.getElementById('messageInput');
+    if(!chat||isSending)return;
+    const controller=new AbortController();
+    streamAbort=controller;
+    setSending(true);
+    let thinking,started=false;
+    const append=(role,content,workMedia)=>{
+        const message={role,content,workMedia,conversationMode:'work',timestamp:new Date().toISOString()};
+        chat.messages.push(message);
+        if(currentChatId===id)renderMessage(message,chat.messages.length-1);
+        saveChats();
+        void syncChatToServer(id);
+    };
+    try{
+        let media;
+        let options;
+        const source=tool==='edit-image'?chat.messages.findLast(message=>message.workMedia?.kind==='image')?.workMedia.url:null;
+        if(tool==='edit-image'&&!source)throw Error('Generate an image in this conversation first.');
+        if(tool!=='search'){
+            const wallet=await workRequest('/api/studio/credits',controller.signal);
+            options=await confirmWorkMedia(tool,wallet,controller.signal);
+            if(!options)return;
+        }
+        input.value='';input.placeholder=hubModes.Work[0];autoGrow(input);
+        append('user',text);
+        if(currentChatId===id)thinking=showThinkingIndicator('thinking');
+        if(tool==='image'||tool==='edit-image'){
+            const result=await workRequest(source?'/api/studio/edit-image':'/api/studio/generate-image',controller.signal,{prompt:text,...options,...(source?{imageUrl:source}:{})});
+            media={kind:'image',url:result.image.url};
+        }else if(tool==='video'){
+            const result=await workRequest('/api/studio/generate-video',controller.signal,{prompt:text,...options,duration:Number(options.duration)});
+            started=true;
+            for(let attempt=0;attempt<55;attempt++){
+                await new Promise(resolve=>setTimeout(resolve,4000));
+                const status=await workRequest('/api/studio/video-status/'+encodeURIComponent(result.jobId),controller.signal);
+                if(status.status==='failed')throw Error('Video generation failed. Check your Media balance before retrying.');
+                if(status.status==='completed'){media={kind:'video',url:status.videoUrl};break;}
+            }
+            if(!media)throw Error('The video is taking longer than expected. Completed videos appear in Profile.');
+        }else{
+            const clips=/\b(?:video|clips?)\b/i.test(text);
+            const result=await workRequest('/api/imagine/search?type='+(clips?'video':'photo')+'&query='+encodeURIComponent(text.replace(/^(?:find|search for)\s+/i,'')),controller.signal);
+            media={items:(result.results||[]).slice(0,8).map(item=>({kind:clips?'video':'image',url:item.image||item.preview}))};
+        }
+        append('ai',tool==='search'?(media.items.length?'Media from Pexels':'No media found. Try a more specific search.'):'Your '+media.kind+' is ready.',media);
+        void loadPlanStatus();
+    }catch(error){
+        if(controller.signal.aborted){if(started)append('ai','Video generation may continue. Check Profile for the finished clip.');}
+        else if(thinking)append('ai',error.message);
+        else showToast(error.message,'err');
+    }finally{
+        if(thinking)removeThinkingIndicator(thinking);
+        if(streamAbort===controller){streamAbort=null;setSending(false);}
+    }
+}

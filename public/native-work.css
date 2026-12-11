@@ -1,0 +1,20 @@
+.native-work-cards{grid-row:5;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:18px}
+.native-work-cards button,.native-media-dialog{background:var(--product-surface);border:1px solid var(--product-line);border-radius:16px;color:var(--product-ink)}
+.native-work-cards button{display:grid;gap:6px;text-align:start;padding:14px;min-width:0;font:inherit;cursor:pointer}
+.native-work-cards button:is(:hover,:focus-visible,[aria-pressed=true]){border-color:var(--product-accent);background:var(--product-raised)}
+.native-work-cards span{display:grid;place-items:center;width:30px;height:30px;border-radius:9px;background:var(--product-accent-wash);color:var(--product-accent)}
+.native-work-cards small{color:var(--product-muted);line-height:1.35}
+.native-media{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:12px}
+.native-media img,.native-media video{max-width:min(100%,440px);max-height:55vh;border-radius:12px}
+.native-media-dialog{width:min(95vw,520px);padding:24px}
+.native-media-dialog::backdrop{background:#0008}
+.native-video-options{display:flex;flex-wrap:wrap;gap:10px}
+.native-media-dialog label{display:grid;gap:5px}.native-media-dialog select,.native-media-dialog button{font:inherit;padding:8px;border:1px solid var(--product-line);border-radius:8px;color:inherit;background:var(--product-raised)}
+.native-media-dialog [value=generate]:enabled{background:var(--product-accent);color:var(--product-accent-ink)}
+body.gsa-chat [hidden]#hubBalance,body.gsa-chat [hidden]#planStrip{display:none!important}
+@media(max-width:600px){.native-work-cards{grid-template-columns:repeat(2,minmax(0,1fr))}.native-work-cards button{padding:10px}}
+
+.gsa-chat .goldeno-orbit{width:28px;height:28px;color:var(--product-accent)}
+.gsa-chat .goldeno-orbit i{position:absolute;inset:2px;animation:goldeno-turn 2.6s linear infinite}
+.gsa-chat .goldeno-orbit i::before{content:"";position:absolute;top:1px;left:50%;width:4px;height:4px;border-radius:50%;background:currentColor}
+@media(prefers-reduced-motion:reduce){.gsa-chat .goldeno-orbit i{animation:none}}

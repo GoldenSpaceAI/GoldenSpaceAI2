@@ -2,7 +2,13 @@
 const byId=id=>document.getElementById(id);
 const make=(tag,text)=>{const el=document.createElement(tag);if(text!=null)el.textContent=text;return el};
 async function read(path){
-    const response=await fetch(path,{credentials:'same-origin',cache:'no-store'});
+    const options={credentials:'same-origin',cache:'no-store'};
+    let response=await fetch(path,options);
+    for(const delay of [800,1800]){
+        if(![502,503,504].includes(response.status))break;
+        await new Promise(resolve=>setTimeout(resolve,delay));
+        response=await fetch(path,options);
+    }
     if(response.status===401){location.replace('/login?next=%2Fprofile');throw Error('Sign in required');}
     if(!response.ok)throw Error('Could not load account data');
     return response.json();

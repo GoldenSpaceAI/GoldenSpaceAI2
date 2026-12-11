@@ -125,7 +125,7 @@ function gameForm() {
     const terms = live ? t(
         'Updates are free. Your current link and expiration date stay the same.',
         'التحديثات مجانية. يبقى رابطك الحالي وتاريخ انتهائه كما هما.') : t(
-        'After approval, publishing costs ' + price + ' Studio AI credits and creates a shareable link for 30 days. Your game stays saved in Studio after the link expires.',
+        'After approval, publishing costs ' + price + ' credits (' + price + ' cents) and creates a shareable link for 30 days. Updating a live game is always free. Your game stays saved in Studio after the link expires.',
         'بعد الموافقة، يكلف النشر ' + price + ' رصيدًا من أرصدة الاستوديو وينشئ رابطًا قابلًا للمشاركة لمدة ٣٠ يومًا. تبقى لعبتك محفوظة في الاستوديو بعد انتهاء الرابط.');
     const info = '<section aria-label="' + t('What happens when you publish', 'ماذا يحدث عند النشر') +
         '"><p>' + visibility + '</p><p>' + safety + '</p><p>' + terms + '</p></section>';
@@ -180,7 +180,7 @@ async function publish(event) {
     const html = artifact ? String(artifact.data || '') : undefined;
     lock(true);
     status(privateSave ? t('Saving your game…', 'جارٍ حفظ اللعبة…') :
-        t('Reviewing your game for safety…', 'جارٍ مراجعة أمان اللعبة…'));
+        t('AI is checking your game…', 'جارٍ مراجعة أمان اللعبة…'));
     try {
         const data = await request(path, update ? 'PUT' : 'POST', { title, description, html });
         save(data.publication);
@@ -233,12 +233,36 @@ function confirmUnpublish(pub, done) {
     };
 }
 
-async function showLibrary() {
+function profileNav(selected) {
+    return '<nav class="profile-tabs" aria-label="Studio profile">'+['Overview','My Games','Settings'].map(tab=>'<button type="button" data-profile-tab="'+tab+'" aria-pressed="'+(selected===tab)+'">'+tab+'</button>').join('')+'</nav>';
+}
+function wireProfileTabs() {
+    dialog.querySelectorAll('[data-profile-tab]').forEach(b=>b.onclick=()=>showLibrary(b.dataset.profileTab));
+}
+async function showLibrary(tab = 'My Games') {
+    if(typeof tab!=='string') tab='My Games';
+    if(tab==='Settings'){
+        display('Studio profile',profileNav(tab)+'<p><a href="/#account-settings">Account settings</a></p><p><a href="/my-plan">Subscription and credit usage</a></p>');
+        wireProfileTabs(); return;
+    }
+    if(tab==='Overview'){
+        display('Studio profile',profileNav(tab)+statusBox+'<div class="studio-stats"></div>');wireProfileTabs();
+        const stats=dialog.querySelector('.studio-stats');status('Loading your activity…');
+        try{
+            const [library,activity]=await Promise.all([request(api),request('/api/feature-usage')]);
+            if(!stats.isConnected)return;
+            const games=library.publications||[],usage=activity.usage||{};
+            const values=[['Saved games',games.length],['Game clicks',games.reduce((n,g)=>n+Number(g.plays||0),0)],['Images today',usage.images?.today],['Videos',usage.videos?.total],['Media searches today',usage.pexels?.searches]];
+            stats.innerHTML=values.map(([label,value])=>'<div><strong>'+esc(value??'—')+'</strong><small>'+label+'</small></div>').join('');status('');
+        }catch(error){if(stats.isConnected){if(error.code==='login_required')login();else status(message(error),true);}}
+        return;
+    }
     artifact = null;
     current = null;
-    display(t('Your games', 'ألعابك'), '<p>' +
+    display(t('Your games', 'ألعابك'), profileNav(tab)+'<p>' +
         t('Manage your public links and republish saved games.', 'أدر روابط الألعاب العامة وأعد نشر ألعابك المحفوظة.') + '</p>' +
         galleryLink() + statusBox + '<div class="publication-list"></div>');
+    wireProfileTabs();
     status(t('Loading…', 'جارٍ التحميل…'));
     try {
         account = await request(api);
@@ -253,12 +277,12 @@ async function showLibrary() {
             row.className = 'publication-row';
             const state = pub.active ? t('Public · expires ', 'منشورة · تنتهي في ') + expiry(pub) :
                 t('Private · no active link', 'خاصة · لا يوجد رابط نشط');
-            row.innerHTML = '<div><strong>' + esc(pub.title) + '</strong><span>' + esc(state) + '</span></div><nav>' +
+            row.innerHTML = '<div><strong>' + esc(pub.title) + '</strong><span>' + esc(state) + ' · ' + Number(pub.plays || 0) + ' clicks' + (pub.active ? ' · ' + Math.max(0,Math.ceil((Date.parse(pub.expiresAt)-Date.now())/86400000))+' days left' : '') + '</span></div><nav>' +
                 (pub.active ? '<a target="_blank" rel="noopener" href="' + esc(pubUrl(pub)) + '">' + t('Play ↗', 'العب ↗') +
                     '</a><button data-copy>' + t('Copy link', 'نسخ الرابط') + '</button><button data-remove>' +
                     t('Unpublish', 'إلغاء النشر') + '</button>' : '') +
-                (pub.hasSavedCode ? '<button data-open>' + (pub.active ? t('Edit listing', 'تعديل بيانات اللعبة') :
-                    t('Republish', 'إعادة النشر')) + '</button>' : '') + '</nav>';
+                (pub.hasSavedCode ? '<button data-open>' + (pub.active ? t('Update · Free', 'تعديل بيانات اللعبة') :
+                    t('Republish · 30 credits', 'إعادة النشر')) + '</button>' : '') + '</nav>';
             if (pub.active) {
                 row.querySelector('[data-copy]').onclick = event => copy(pub, event.currentTarget);
                 row.querySelector('[data-remove]').onclick = () => confirmUnpublish(pub, showLibrary);
@@ -314,19 +338,20 @@ function mount() {
         const button = document.createElement('button');
         button.type = 'button';
         button.className = 'published-library-button';
-        button.textContent = t('Your games', 'ألعابك');
-        button.onclick = () => { mountDialog(); showLibrary(); };
+        button.textContent = t('Studio profile', 'ملف الاستوديو');
+        button.onclick = () => { mountDialog(); showLibrary('Overview'); };
         target.appendChild(button);
     }
     new MutationObserver(() => {
         refresh(window.studioPublicationContext?.get());
         document.querySelectorAll('.published-library-button').forEach(button => {
-            button.textContent = t('Your games', 'ألعابك');
+            button.textContent = t('Studio profile', 'ملف الاستوديو');
         });
     }).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
 }
 
 window.StudioPublishing = { open, refresh };
+if(new URLSearchParams(location.search).get('view')==='profile')window.addEventListener('load',()=>{mountDialog();showLibrary('Overview')});
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount);
 else mount();
 })();

@@ -4842,12 +4842,14 @@ html[data-reply-appearance="reader"] .message.ai :is(pre,code) { font-family:mon
 <style>
 /* The welcome layout applies only while the conversation is empty. */
 .workspace-welcome{width:min(100%,700px);box-sizing:border-box;margin:auto;color:var(--text);text-align:start}
-.workspace-welcome h1{font:500 clamp(36px,4.7vw,66px)/1.07 Georgia,"Times New Roman",serif;letter-spacing:-.052em;margin:0 0 24px;text-wrap:balance}
-.workspace-actions{display:flex;flex-wrap:wrap;gap:4px 16px}
-.workspace-action{display:inline-flex;align-items:center;gap:8px;padding:9px 1px;min-height:44px;font:inherit;font-size:14px;font-weight:550;color:var(--text);background:transparent;border:0;border-bottom:1px solid transparent;cursor:pointer}
-.workspace-action:hover{border-bottom-color:var(--gold)}
+.workspace-welcome h1{font-family:inherit;font-size:clamp(32px,4vw,54px);font-weight:650;line-height:1.12;letter-spacing:-.04em;margin:0 0 24px;text-wrap:balance}
+.workspace-actions{display:flex;flex-wrap:wrap;gap:8px 12px}
+.workspace-action{display:inline-flex;align-items:center;gap:8px;padding:9px 12px;min-height:44px;font:inherit;font-size:14px;font-weight:500;color:var(--text);background:transparent;border:0;border-radius:12px;cursor:pointer}
+.workspace-action:hover{background:color-mix(in srgb,var(--gold) 9%,transparent)}
 .workspace-action:focus-visible{outline:2px solid var(--gold);outline-offset:3px;border-radius:4px}
 .workspace-action svg{width:19px;height:19px;fill:none;stroke:var(--gold);stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
+.workspace-welcome .empty-plan-hint{margin:18px 0 0;font-size:13px;line-height:1.55;color:var(--text-muted)}
+.workspace-welcome .empty-plan-hint a{color:var(--text);font-weight:550;text-decoration:underline;text-decoration-color:var(--gold);text-underline-offset:3px}
 .workspace-welcome .empty-plan-hint:empty{display:none}
 @media(min-width:801px) and (min-height:620px){
  body.gsa-chat .chat-area:has(.workspace-welcome){display:grid!important;grid-template-columns:minmax(0,700px);grid-template-rows:auto auto auto auto;align-content:center;justify-content:center;align-items:start;padding-inline:clamp(24px,4vw,64px);overflow:auto;box-sizing:border-box}
@@ -4859,8 +4861,8 @@ html[data-reply-appearance="reader"] .message.ai :is(pre,code) { font-family:mon
 }
 @media(max-width:800px),(max-height:619px){
  .workspace-welcome{padding:clamp(16px,7vh,72px) 4px 16px}
- .workspace-actions{display:grid;grid-template-columns:1fr 1fr;gap:0 18px}
- .workspace-action{border-top:1px solid var(--gold-line);min-height:52px;text-align:start}
+ .workspace-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+ .workspace-action{background:color-mix(in srgb,var(--text) 4%,transparent);min-height:48px;text-align:start}
 }
 </style>
 </head>

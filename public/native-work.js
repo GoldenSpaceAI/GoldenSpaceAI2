@@ -89,7 +89,7 @@ async function sendWorkMedia(tool,text){
     setSending(true);
     let thinking,started=false;
     const append=(role,content,workMedia)=>{
-        const message={role,content,workMedia,timestamp:new Date().toISOString()};
+        const message={role,content,workMedia,conversationMode:'work',timestamp:new Date().toISOString()};
         chat.messages.push(message);
         if(currentChatId===id)renderMessage(message,chat.messages.length-1);
         saveChats();

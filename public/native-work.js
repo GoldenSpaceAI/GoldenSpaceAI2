@@ -46,7 +46,7 @@ function renderWorkMedia(media){
         const src=escapeAttr(url);
         return item.kind==='video'
             ? '<div><video controls playsinline preload="metadata" src="'+src+'"></video><div class="native-preview-actions"><button type="button" data-url="'+src+'" data-kind="video" onclick="previewWorkMedia(this)">Preview</button><a href="'+src+'" download>Download video</a></div></div>'
-            : '<button type="button" class="native-preview-image" data-url="'+src+'" data-kind="image" onclick="previewWorkMedia(this)" aria-label="Preview image"><img loading="lazy" referrerpolicy="no-referrer" src="'+src+'" alt=""><span>Preview</span></button>';
+            : '<button type="button" class="native-preview-image" data-url="'+src+'" data-kind="image" onclick="previewWorkMedia(this)" aria-label="View image"><img loading="lazy" decoding="async" referrerpolicy="no-referrer" src="'+src+'" alt=""><span class="native-image-caption">View image <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6m0-6-7 7M10 20H4v-6m0 6 7-7"/></svg></span></button>';
     }).join('')+'</div>';
 }
 async function workRequest(path,signal,body){
@@ -154,15 +154,20 @@ async function sendWorkMedia(tool,text){
     }
 }
 
-function openNativePreview(title,content){
+function openNativePreview(title,content,{image=false,actions=[]}={}){
     const dialog=document.createElement('dialog');
     dialog.className='native-media-dialog native-artifact-preview';
+    if(image)dialog.classList.add('native-image-viewer');
     dialog.setAttribute('aria-label',title);
     const head=document.createElement('header'),heading=document.createElement('h2'),close=document.createElement('button');
     heading.textContent=title;
     close.textContent='Close';
     close.onclick=()=>dialog.close();
-    head.append(heading,close);
+    close.type='button';
+    const tools=document.createElement('div');
+    tools.className='native-preview-actions';
+    tools.append(...actions,close);
+    head.append(heading,tools);
     dialog.append(head,content);
     dialog.addEventListener('close',()=>dialog.remove(),{once:true});
     document.body.append(dialog);
@@ -172,11 +177,54 @@ function previewWorkMedia(button){
     const kind=button.dataset.kind;
     const url=safeMediaUrl(button.dataset.url,kind);
     if(!url)return;
-    const element=document.createElement(kind==='video'?'video':'img');
-    if(kind==='video'){element.controls=true;element.playsInline=true;element.preload='metadata'}
-    else {element.alt='Image preview';element.referrerPolicy='no-referrer'}
-    element.src=url;
-    openNativePreview(kind==='video'?'Video preview':'Image preview',element);
+    if(kind==='video'){
+        const video=document.createElement('video');
+        video.controls=true;
+        video.playsInline=true;
+        video.preload='metadata';
+        video.src=url;
+        openNativePreview('Video preview',video);
+        return;
+    }
+    const stage=document.createElement('div');
+    stage.className='native-image-stage';
+    stage.setAttribute('aria-busy','true');
+    const status=document.createElement('p');
+    status.className='native-image-status';
+    status.setAttribute('role','status');
+    status.textContent='Loading image…';
+    const image=document.createElement('img');
+    image.alt='Image preview';
+    image.referrerPolicy='no-referrer';
+    image.decoding='async';
+    image.hidden=true;
+    const zoom=document.createElement('button');
+    zoom.type='button';
+    zoom.textContent='Zoom in';
+    zoom.disabled=true;
+    zoom.onclick=()=>{
+        const enlarged=stage.classList.toggle('zoomed');
+        zoom.textContent=enlarged?'Fit image':'Zoom in';
+        if(!enlarged){stage.scrollTop=0;stage.scrollLeft=0}
+    };
+    const original=document.createElement('a');
+    original.textContent='Open original';
+    original.href=url;
+    original.target='_blank';
+    original.rel='noopener noreferrer';
+    image.onload=()=>{
+        stage.removeAttribute('aria-busy');
+        status.remove();
+        image.hidden=false;
+        zoom.disabled=false;
+    };
+    image.onerror=()=>{
+        stage.removeAttribute('aria-busy');
+        status.textContent='This image could not be loaded. Try opening the original.';
+    };
+    stage.append(status,image);
+    openNativePreview('Image preview',stage,{image:true,actions:[original,zoom]});
+    image.src=url;
 }
 function previewWorkDocument(index){
     const artifact=chats[currentChatId]?.messages[index]?.documentArtifact;
@@ -224,13 +272,9 @@ function mountCreationProgress(message,{stages,kind}){
     indicator.prepend(intro);
     if(kind==='image'){
         const canvas=document.createElement('div');
-        canvas.className='image-generation-dots';
+        canvas.className='image-generation-canvas';
         canvas.setAttribute('aria-hidden','true');
-        for(let index=0;index<100;index++){
-            const dot=document.createElement('i');
-            dot.style.animationDelay=-(index%10)*.09-Math.floor(index/10)*.12+'s';
-            canvas.append(dot);
-        }
+        canvas.innerHTML='<span class="image-generation-glow"></span><span class="image-generation-mark"><svg viewBox="0 0 48 48" width="48" height="48" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="8" width="34" height="32" rx="6"/><path d="m8 33 9-9a2 2 0 0 1 3 0l6 6 4-4a2 2 0 0 1 3 0l7 7"/><circle cx="31" cy="18" r="2.5"/></svg></span>';
         indicator.append(canvas);
     }
     const details=document.createElement('details');

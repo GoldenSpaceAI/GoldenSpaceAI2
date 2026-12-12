@@ -271,3 +271,18 @@ function updateCreationReply(id,reply){
     intro.textContent=reply;
     intro.hidden=false;
 }
+
+function paintWorkCode(id,source){
+    const indicator=document.getElementById(id)?.querySelector('.thinking-indicator');
+    if(!indicator||!source)return;
+    let code=indicator.querySelector('.work-stream-code code');
+    if(!code){
+        const box=document.createElement('details'),summary=document.createElement('summary'),pre=document.createElement('pre');
+        code=document.createElement('code');
+        box.className='work-stream-code';
+        box.open=true;
+        summary.textContent='Code arriving';
+        pre.append(code);box.append(summary,pre);indicator.append(box);
+    }
+    code.textContent=source;
+}

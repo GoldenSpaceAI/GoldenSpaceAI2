@@ -4878,7 +4878,7 @@ body.gsa-chat .message.ai .ai-block{padding-inline-start:clamp(10px,1.3vw,16px);
 .mode-picker button[aria-pressed=true],.mode-picker button:hover{border-color:var(--product-accent)}
 .mode-picker strong,.mode-picker small{display:block}.mode-picker small{margin-top:6px;line-height:1.4;color:var(--text-muted)}
 @media(max-width:600px){.mode-picker{grid-template-columns:1fr}.mode-picker button{padding:11px 14px}.mode-picker small{margin-top:2px}}
-</style><link rel="stylesheet" href="/native-work.css?v=6"><script id="welcomeToolsScript" src="/native-work.js?v=7" defer></script><style>
+</style><link rel="stylesheet" href="/native-work.css?v=6"><script id="welcomeToolsScript" src="/native-work.js?v=8" defer></script><style>
 .home-suggestions{grid-row:3;display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 0}
 .home-suggestions button{border:1px solid var(--product-line);border-radius:12px;padding:9px 13px;min-height:42px;background:var(--product-surface);color:var(--product-ink);font:500 .88rem Inter,system-ui,sans-serif;cursor:pointer}
 .home-suggestions button:hover,.home-suggestions button:focus-visible{border-color:var(--product-accent);background:var(--product-accent-wash)}
@@ -4916,6 +4916,16 @@ dialog.native-artifact-preview{width:min(calc(100% - 28px),800px)}
 .pull-new-chat.ready{border-color:var(--product-accent)}
 .pull-new-chat.ready .pull-new-chat-ring>span{background:var(--product-accent);color:var(--product-accent-ink)}
 @media(prefers-reduced-motion:reduce){.gsa-chat .pull-new-chat{transform:translateX(-50%)}}
+</style><style>
+body.gsa-chat .composer-shell>#jumpLatestBtn{padding:0;width:40px;height:40px;border-radius:50%;justify-content:center;font-size:20px;line-height:1;bottom:calc(100% + 5px)}
+body.gsa-chat .chat-area>.composer-shell{border:none!important;outline:none;box-shadow:none!important}
+body.gsa-chat .chat-area:has(#jumpLatestBtn.show)>#messagesContainer{mask-image:linear-gradient(to bottom,#000 calc(100% - 24px),transparent)}
+body.gsa-chat .pull-new-chat{padding:0;border:0;background:transparent;box-shadow:none}
+body.gsa-chat .pull-new-chat-ring{width:53px;height:53px;box-shadow:0 4px 16px #0002}
+body.gsa-chat .pull-new-chat-ring>span{width:45px;height:45px;font-size:1.5rem}
+.work-stream-code{min-width:0;margin-block:8px;color:var(--product-ink)}
+.work-stream-code summary{font-size:.85rem;font-weight:650;cursor:pointer}
+.work-stream-code pre{max-height:230px;overflow:auto;overscroll-behavior:contain;padding:12px;border:1px solid var(--product-line);border-radius:12px;background:var(--product-canvas);font-size:.8rem;margin:7px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
 </style></head>
 <body class="gsa-polished gsa-chat">
     <script>
@@ -5073,9 +5083,8 @@ dialog.native-artifact-preview{width:min(calc(100% - 28px),800px)}
                 <div class="composer-shell">
                     <div class="pull-new-chat" id="pullNewChat" hidden aria-hidden="true">
                         <span class="pull-new-chat-ring"><span>+</span></span>
-                        <span id="pullNewChatLabel">Pull for a new chat</span>
                     </div>
-                    <button type="button" class="jump-latest" id="jumpLatestBtn" onclick="jumpToLatest()" aria-label="Jump to latest">↓ Latest</button>
+                    <button type="button" class="jump-latest" id="jumpLatestBtn" onclick="jumpToLatest()" aria-label="Jump to latest">↓</button>
 <nav class="study-tool-dock" data-study-only hidden aria-label="Study tools"><span>STUDY WORKSPACE</span><button type="button" onclick="studyTool('flashcards')">Flashcards</button><button type="button" onclick="studyTool('notes')">Notes</button><button type="button" onclick="studyTool('graph')">Graph</button><button type="button" onclick="studyTool('exam')">Practice exam</button></nav>
                     <div class="writing-entry" id="writingEntry">
                         <button class="writing-launch" type="button" id="writingExpand" aria-haspopup="dialog" aria-controls="chatWriting">
@@ -7467,6 +7476,7 @@ dialog.native-artifact-preview{width:min(calc(100% - 28px),800px)}
         function requestedWorkKind(text) {
             const prompt = String(text || '').trim();
             const command = /^(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:build|create|make|generate|develop|design|code)\s+(?:me\s+)?(?!\b(?:the|this|our|my|that)\b)(?:(?:a|an|another)\s+)?((?:(?!\b(?:for|about|of|using|to|description|review|summary|guide|story|instructions)\b)[\w-]+\s+){0,5})(games?|web\s+(?:sites?|apps?)|websites?|webpages?|landing\s+pages?)\b(?!\s+(?:description|review|guide|summary|instructions)\b)/i.exec(prompt);
+            if (!command && /^(?:please\s+)?(?:build|make|create|generate)\s+(?:the|this|that|my)\s+ga(?:m|n)e[.!]?$/i.test(prompt))return 'game';
             if (!command) return wantsRunnableChatPreview(prompt) ? 'website' : null;
             return /^games?$/i.test(command[2]) ? 'game' : 'website';
         }
@@ -8625,7 +8635,10 @@ dialog.native-artifact-preview{width:min(calc(100% - 28px),800px)}
                 let actualModel = null;
 
                 while (!doneFlag) {
-                    const pack = await reader.read();
+                    const pack = await reader.read().catch(error=>{
+                        if(!streamAbort.signal.aborted&&wantsPreview&&extractRunnableChatHtml(streamedText))return {done:true};
+                        throw error;
+                    });
                     const value = pack.value;
                     const done = pack.done;
                     if (done) break;
@@ -8676,7 +8689,14 @@ dialog.native-artifact-preview{width:min(calc(100% - 28px),800px)}
                                 streamedText+=obj.text;
                                 if(workKind){
                                     updateCreationReply(thinkingId,readWorkPlan(streamedText));
-                                    if(/<!doctype\s+html\s*>|<(?:html|head|body)(?:\s|>)/i.test(streamedText))advanceCreationProgress(thinkingId,2);
+                                    if(readWorkCodeDraft(streamedText)){
+                                        advanceCreationProgress(thinkingId,2);
+                                        if(!streamPaintRaf)streamPaintRaf=requestAnimationFrame(()=>{
+                                            streamPaintRaf=null;
+                                            paintWorkCode(thinkingId,readWorkCodeDraft(streamedText));
+                                            scrollToBottom();
+                                        });
+                                    }
                                     else advanceCreationProgress(thinkingId,1);
                                 }else advanceCreationProgress(thinkingId,2);
                             }
@@ -8710,7 +8730,8 @@ dialog.native-artifact-preview{width:min(calc(100% - 28px),800px)}
                 let parsedVisualization = null;
                 let parsedStudy = null;
                 let runnablePreview = null;
-                if (!doneFlag || errMsg) {
+                const recoveredPreview=wantsPreview&&!streamAbort.signal.aborted ? extractRunnableChatHtml(finalFull)||extractRunnableChatHtml(streamedText) : '';
+                if ((!doneFlag || errMsg) && !recoveredPreview) {
                     const interruption = new Error(errMsg || 'The connection ended before the response finished.');
                     interruption.name = streamedText ? 'StreamInterruptedError' : 'Error';
                     throw interruption;
@@ -8862,7 +8883,13 @@ dialog.native-artifact-preview{width:min(calc(100% - 28px),800px)}
                 }
             } catch(err) {
                 removeThinkingIndicator(thinkingId);
-                if (err && ['AbortError', 'StreamInterruptedError'].includes(err.name)) {
+                const codeDraft=wantsPreview?readWorkCodeDraft(streamedText):'';
+                if(codeDraft&&!chromeReady){
+                    const reply={role:'ai',content:err?.name==='AbortError'?'Code generation stopped. Your progress is below.':'The connection ended before the project finished. You can view the code received so far or retry.',codeDraft,isError:true,generationStatus:err?.name==='AbortError'?'stopped':'interrupted',timestamp:new Date().toISOString()};
+                    chats[currentChatId].messages.push(reply);
+                    saveChats();
+                    renderMessage(reply,chats[currentChatId].messages.length-1);
+                }else if (err && ['AbortError', 'StreamInterruptedError'].includes(err.name)) {
                     if(creation&&!chromeReady){
                         const reply={role:'ai',content:err.name==='AbortError'?'Creation stopped.':'The connection dropped before creation finished.',generationStatus:err.name==='AbortError'?'stopped':'interrupted',isError:true,timestamp:new Date().toISOString()};
                         chats[currentChatId].messages.push(reply);saveChats();renderMessage(reply,chats[currentChatId].messages.length-1);
@@ -8891,7 +8918,7 @@ dialog.native-artifact-preview{width:min(calc(100% - 28px),800px)}
                     console.error('Error:', err);
                     const errMsgObj = {
                         role: 'ai',
-                        content: friendlyError(err),
+                        content: wantsPreview && /network error|failed to fetch|load failed/i.test(err?.message||'') ? 'The connection dropped before any code arrived. Retry to reconnect.' : friendlyError(err),
                         model: currentModel,
                         isError: true,
                         timestamp: new Date().toISOString()
@@ -9261,6 +9288,12 @@ dialog.native-artifact-preview{width:min(calc(100% - 28px),800px)}
         function readWorkPlan(text) {
             const match=String(text||'').match(/^\s*Plan:[ \t]*([^\r\n<>]{1,240})\r?\n/i);
             return match ? match[1].trim() : '';
+        }
+
+        function readWorkCodeDraft(text){
+            const source=String(text||'');
+            const start=source.search(/<!doctype\s+html\s*>|<(?:html|head|body)(?:\s|>)/i);
+            return start<0?'':source.slice(start,start+200000);
         }
 
         function extractRunnableChatHtml(text) {
@@ -9916,6 +9949,7 @@ dialog.native-artifact-preview{width:min(calc(100% - 28px),800px)}
                     inner += buildActivityPanelHtml(msg.activity, { live: false, open: false });
                 }
                 if (msg.workMedia) inner += renderWorkMedia(msg.workMedia);
+                if(msg.codeDraft)inner+='<details class="work-stream-code"><summary>Recovered code</summary><pre><code>'+escapeHtmlRaw(msg.codeDraft)+'</code></pre></details>';
                 if (msg.creationStages && typeof renderCompletedCreation==='function') inner+=renderCompletedCreation(msg.creationStages);
                 if (msg.image) {
                     inner += '<img src="' + msg.image + '" class="message-image" alt="Uploaded" loading="lazy">';
@@ -10112,7 +10146,7 @@ dialog.native-artifact-preview{width:min(calc(100% - 28px),800px)}
             div._activity = act;
             div.innerHTML = '<div class="ai-block"><div class="thinking-indicator" id="' + id + '_ind">' +
                 '<div class="thinking-row">' +
-                '<span class="goldeno-orbit" aria-hidden="true"><i></i></span>' +
+                '<span class="goldeno-orbit" aria-hidden="true"></span>' +
                 '<div class="thinking-status">' + escapeHtmlRaw(statusLabel(act.status)) + '</div>' +
                 '<span class="thinking-mode-pill">' + escapeHtmlRaw(modeLabel) + '</span>' +
                 '</div>' +
@@ -11644,9 +11678,9 @@ dialog.native-artifact-preview{width:min(calc(100% - 28px),800px)}
 
         function bindPullForNewChat(messages) {
             const indicator=document.getElementById('pullNewChat');
-            const label=document.getElementById('pullNewChatLabel');
-            if(!indicator||!label)return;
-            const threshold=104;
+
+            if(!indicator)return;
+            const threshold=150;
             let gesture=null;
             const eligible=()=>!chatInitializationPending&&!isSending&&!liveModeActive&&
                 !!chats[currentChatId]?.messages?.length;
@@ -11680,9 +11714,9 @@ dialog.native-artifact-preview{width:min(calc(100% - 28px),800px)}
                 gesture.ready=progress===1;
                 indicator.hidden=false;
                 indicator.style.setProperty('--pull-fill',Math.round(progress*100)+'%');
-                indicator.style.setProperty('--pull-lift',Math.round(progress*12)+'px');
+                indicator.style.setProperty('--pull-lift',Math.round(progress*34)+'px');
                 indicator.classList.toggle('ready',gesture.ready);
-                label.textContent=gesture.ready?'Release to start':'Pull for a new chat';
+
             },{passive:false});
             messages.addEventListener('touchend',event=>{
                 const completed=gesture?.ready&&currentChatId===gesture.chatId&&eligible()&&

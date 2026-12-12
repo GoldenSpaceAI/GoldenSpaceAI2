@@ -12,6 +12,7 @@ const {
     priceStudioCredits,
     priceCustomPlan,
     priceCreditCustomPlan,
+    SHARED_AI_CREDITS_ENABLED,
     OMT_DESTINATION
 } = require('./plans');
 const {
@@ -791,7 +792,6 @@ async function reserveGuestChatMessage(req) {
     return { status: 429, code: 'guest_chat_limit', reply: 'You’ve used your 10 guest messages. Sign in to keep chatting.', upgradeUrl: '/login' };
 }
 
-const sharedAiCreditsEnabled=process.env.SHARED_AI_CREDITS==='true'&&Number.isFinite(Date.parse(process.env.SHARED_AI_CREDITS_CUTOFF||''));
 const activeAiCreditRequests=new Set();
 async function enforceChatCaps(req, res, { sse = false, sendSse = null } = {}) {
     const deviceId = resolvePlanOwnerKey(req) || getClientId(req);
@@ -815,7 +815,7 @@ async function enforceChatCaps(req, res, { sse = false, sendSse = null } = {}) {
     }
     const gameGeneration=isStudioGameGeneration(req.body);
     const billingSurface=gameGeneration?'chat':surface;
-    const sharedAi=sharedAiCreditsEnabled&&!!auth?.readUserFromReq(req)?.id;
+    const sharedAi=SHARED_AI_CREDITS_ENABLED&&!!auth?.readUserFromReq(req)?.id;
     const noCharge=isAutoTitleRequest(req.body)||!!shortConversationalReply(req.body);
     const check = plansStore.checkChatAllowed(deviceId, gameGeneration?'fast':mode, gameGeneration?undefined:agents, {hasImage,surface:billingSurface,sharedAi,noCharge});
     if(check.ok&&sharedAi&&!noCharge&&activeAiCreditRequests.has(deviceId)){
@@ -1527,7 +1527,7 @@ function goldenoProductContext(ownerKey) {
                 videos:Object.fromEntries(Object.entries(STUDIO_VIDEO_COSTS).map(([key,cost])=>[key,quoteMedia(cost)]))
             };
             accountContext = 'Current signed-in user credit balance: ' + available.studioAi +
-                ' Studio AI credits and ' + available.media + ' Media credits. These are separate from Chat model usage.';
+                (SHARED_AI_CREDITS_ENABLED ? ' AI credits and ' : ' Studio AI credits and ') + available.media + ' Media credits.';
         } catch (error) {
             accountContext = 'The current credit balance could not be loaded. Do not guess it.';
         }
@@ -3942,7 +3942,7 @@ app.get('/api/credits', (req, res) => {
     const user = auth && auth.readUserFromReq(req);
     if (!user || !user.id) return res.status(401).json({ ok: false, error: 'Login required.' });
     const {rateUsd: internalRate, ...credits} = plansStore.getCredits(plansStore.accountOwnerKey(user.id));
-    if(sharedAiCreditsEnabled)credits.available.ai=credits.available.studioAi;
+    if(SHARED_AI_CREDITS_ENABLED)credits.available.ai=credits.available.studioAi;
     return res.json({ ok: true, credits });
 });
 
@@ -5293,7 +5293,8 @@ app.get('/api/studio/credits', (req,res) => {
         return { credits:result.requiredCredits, affordable:result.ok };
     };
     const video = Object.fromEntries(Object.entries(STUDIO_VIDEO_COSTS).map(([key,cost])=>[key,quote(cost)]));
-    return res.json({ ...plansStore.getCredits(account.ownerKey), mediaQuotes: {video, image:quote(STUDIO_IMAGE_COST_USD), imageEdit:quote(STUDIO_IMAGE_EDIT_COST_USD)} });
+    const {rateUsd: internalRate, ...credits}=plansStore.getCredits(account.ownerKey);
+    return res.json({ ...credits, mediaQuotes: {video, image:quote(STUDIO_IMAGE_COST_USD), imageEdit:quote(STUDIO_IMAGE_EDIT_COST_USD)} });
 });
 
 function debitStudioMedia(ownerKey, costUsd, quotedCredits) {

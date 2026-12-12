@@ -2270,6 +2270,7 @@ app.post('/api/chat', async (req, res) => {
 // ==================== STREAMING CHAT ENDPOINT ====================
 app.post('/api/chat/stream', async (req, res) => {
     const studioHtml = isStudioHtmlRequest(req.body);
+    const workAcknowledgement = studioHtml && req.body.workAcknowledgement === true;
     const preserveStructuredText = studioHtml || isRunnableCodePrompt(req.body) ||
         isQuizGenerationPrompt(req.body) || isOfficeDocumentPrompt(req.body) || req.body?.chatMode === 'study';
     const cleanStreamText = text => preserveStructuredText ? text : softCleanLatex(text);
@@ -2367,7 +2368,7 @@ app.post('/api/chat/stream', async (req, res) => {
             }
             conversationMessages.unshift({
                 role: 'system',
-                content: 'Return a single complete self-contained HTML page. For an edit, preserve existing behavior and appearance except for the requested changes. Include CSS and JavaScript inline. Do not use external network requests, collect personal information, or require login. Begin with the HTML doctype and end with the closing HTML tag. Return the HTML only.'
+                content: 'Return a single complete self-contained HTML page. For an edit, preserve existing behavior and appearance except for the requested changes. Include CSS and JavaScript inline. Do not use external network requests, collect personal information, or require login. Keep the project compact and functional so the full page fits in one response. End with the closing HTML tag. ' + (workAcknowledgement ? 'Start with exactly one line in the form Plan: <a short, friendly sentence addressed to the user describing what you will build in your own words>. Do not quote or copy the prompt. On the next line start the HTML doctype. Output only the plan line and the HTML.' : 'Begin with the HTML doctype. Return the HTML only.')
             });
         }
 
@@ -2503,7 +2504,8 @@ app.post('/api/chat/stream', async (req, res) => {
 
         const structuredRequest = studioHtml ? 'code' : isQuizGenerationPrompt(req.body) ? 'quiz' : (isOfficeDocumentPrompt(req.body) ? 'document' : (isRunnableCodePrompt(req.body) ? 'code' : null));
         const abortCtrl = new AbortController();
-        const timeoutId = setTimeout(() => abortCtrl.abort(), UPSTREAM_TIMEOUT_MS);
+        const codeTimeout = studioHtml ? Math.max(UPSTREAM_TIMEOUT_MS, 120000) : UPSTREAM_TIMEOUT_MS;
+        const timeoutId = setTimeout(() => abortCtrl.abort(), codeTimeout);
         disconnect.signal.addEventListener('abort', () => abortCtrl.abort(), { once: true });
         const isClientClosed = () => disconnect.signal.aborted;
 

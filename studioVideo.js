@@ -10,11 +10,17 @@ const { setTimeout: delay } = require('node:timers/promises');
 
 const runFile = promisify(execFile);
 const DURATIONS = [5, 8, 15, 30];
-// Provider output rates per second. Use the native Full HD model for 1080p.
-const RATES = { '480p': 2, '720p': 3, '1080p': 25 };
-const VIDEO_COSTS = Object.fromEntries(Object.entries(RATES).flatMap(([quality, rate]) =>
-    DURATIONS.map(duration => [quality + ':' + duration, rate * duration / 100])
-));
+// Provider output rates per second, in the wallet's charge units.
+const VIDEO_MODELS = {
+    lite: { apiModel: 'grok-imagine-video-1.5-lite', rates: { '480p': 2, '720p': 3, '1080p': 14 } },
+    heavy: { apiModel: 'grok-imagine-video-1.5', rates: { '480p': 8, '720p': 14, '1080p': 25 } }
+};
+const VIDEO_MODEL_COSTS = Object.fromEntries(Object.entries(VIDEO_MODELS).map(([tier, model]) => [
+    tier, Object.fromEntries(Object.entries(model.rates).flatMap(([quality, rate]) =>
+        DURATIONS.map(duration => [quality + ':' + duration, rate * duration / 100])
+    ))
+]));
+const VIDEO_COSTS = VIDEO_MODEL_COSTS.lite;
 const MAX_BYTES = 64 * 1024 * 1024;
 
 function videoAssemblerAvailable() {
@@ -30,13 +36,13 @@ function sceneDurations(duration) {
     return duration <= 15 ? [duration] : [duration / 2, duration / 2];
 }
 
-async function requestScene({ apiKey, prompt, quality, duration, format, fetchImpl, sleep }) {
+async function requestScene({ apiKey, prompt, quality, duration, format, model, fetchImpl, sleep }) {
     const headers = { Authorization: 'Bearer ' + apiKey };
     const start = await fetchImpl('https://api.x.ai/v1/videos/generations', {
         method: 'POST',
         headers: { ...headers, 'Content-Type': 'application/json' },
         body: JSON.stringify({
-            model: quality === '1080p' ? 'grok-imagine-video-1.5' : 'grok-imagine-video-1.5-lite',
+            model: VIDEO_MODELS[model].apiModel,
             prompt, duration, resolution: quality, aspect_ratio: format, generate_audio: true
         }),
         signal: AbortSignal.timeout(30000)
@@ -75,11 +81,14 @@ async function downloadMp4(url, fetchImpl) {
 }
 
 async function renderStudioVideo(options, { fetchImpl = fetch, sleep = delay, onAssembly = () => {} } = {}) {
-    const { duration, prompt } = options;
-    if (!Object.hasOwn(VIDEO_COSTS, options.quality + ':' + duration)) throw new Error('Unsupported video settings.');
+    const { duration, prompt, model = 'lite' } = options;
+    if (!Object.hasOwn(VIDEO_MODEL_COSTS, model) || !Object.hasOwn(VIDEO_MODEL_COSTS[model], options.quality + ':' + duration)) {
+        throw new Error('Unsupported video settings.');
+    }
+    const settings = { ...options, model };
     const scenes = sceneDurations(duration);
     if (scenes.length === 1) {
-        return downloadMp4(await requestScene({ ...options, fetchImpl, sleep }), fetchImpl);
+        return downloadMp4(await requestScene({ ...settings, fetchImpl, sleep }), fetchImpl);
     }
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'goldeno-video-'));
     try {
@@ -87,7 +96,7 @@ async function renderStudioVideo(options, { fetchImpl = fetch, sleep = delay, on
             const direction = index === 0
                 ? 'Scene 1 of 2: set up the action. Establish the subjects, setting, and visual style.'
                 : 'Scene 2 of 2: advance the action toward its ending. Preserve the described subjects, setting, and style.';
-            const url = await requestScene({ ...options, prompt: prompt + '\n' + direction, duration: seconds, fetchImpl, sleep });
+            const url = await requestScene({ ...settings, prompt: prompt + '\n' + direction, duration: seconds, fetchImpl, sleep });
             await fs.writeFile(path.join(dir, 'scene' + index + '.mp4'), await downloadMp4(url, fetchImpl));
         }
         onAssembly();
@@ -105,4 +114,4 @@ async function renderStudioVideo(options, { fetchImpl = fetch, sleep = delay, on
     }
 }
 
-module.exports = { VIDEO_COSTS, renderStudioVideo, videoAssemblerAvailable };
+module.exports = { VIDEO_COSTS, VIDEO_MODEL_COSTS, renderStudioVideo, videoAssemblerAvailable };

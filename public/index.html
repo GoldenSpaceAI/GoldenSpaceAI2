@@ -4762,12 +4762,12 @@ html[data-reply-appearance="reader"] .message.ai :is(pre,code) { font-family:mon
 [dir="rtl"] .reply-appearance-sample { border-radius:12px 0 0 12px; }
 </style>
 <style>
-.gsa-chat-dialog { width:min(480px,calc(100% - 28px)); max-height:85dvh; margin:auto; border:1px solid var(--border); border-radius:18px; padding:20px; background:var(--black-light); color:var(--text); box-shadow:0 16px 60px #0006; }
+.gsa-chat-dialog { position:fixed; inset:0; box-sizing:border-box; width:min(520px,calc(100% - 28px)); max-height:85dvh; margin:auto; border:1px solid var(--border); border-radius:18px; padding:20px; background:var(--black-light); color:var(--text); box-shadow:0 16px 60px #0006; }
 .gsa-chat-dialog::backdrop { background:#0009; }
 .gsa-chat-dialog h2 { font-size:1.2rem; }
 .gsa-chat-dialog p { margin-top:8px; color:var(--text-muted); }
 .gsa-chat-dialog :is(input,textarea) { display:block; width:100%; margin-top:14px; padding:10px; border:1px solid var(--border); border-radius:9px; font:inherit; background:var(--black); color:var(--text); }
-.gsa-chat-dialog textarea { min-height:110px; resize:vertical; }
+.gsa-chat-dialog textarea { box-sizing:border-box; min-height:140px; max-height:42vh; font-size:1rem; resize:vertical; }
 .gsa-chat-dialog footer { display:flex; justify-content:flex-end; gap:8px; margin-top:16px; }
 .gsa-chat-dialog button { min-height:42px; padding:8px 13px; border-radius:9px; border:1px solid var(--border); background:var(--black); color:var(--text); font:inherit; cursor:pointer; }
 .gsa-chat-dialog button[value="accept"] { background:#d4af37; color:#15120a; }
@@ -4857,7 +4857,6 @@ html[data-reply-appearance="reader"] .message.ai :is(pre,code) { font-family:mon
  .workspace-action{background:color-mix(in srgb,var(--text) 4%,transparent);min-height:48px;text-align:start}
 }
 
-body.gsa-chat .chat-area:has(#messageInput:not(:placeholder-shown)) .workspace-welcome{display:none}
 .goldeno-orbit{position:relative;display:inline-grid;place-items:center;width:24px;height:24px;color:var(--gold);flex:none}
 .goldeno-orbit::before{content:"";width:9px;height:9px;background:currentColor;transform:rotate(45deg);border-radius:2px;animation:goldeno-glow 1.6s ease-in-out infinite alternate}
 .goldeno-orbit::after{content:"";position:absolute;inset:2px;border:1.5px solid currentColor;border-inline-color:transparent;border-radius:50%;animation:goldeno-turn 2.6s linear infinite}
@@ -4929,6 +4928,21 @@ body.gsa-chat .pull-new-chat-ring>span{width:45px;height:45px;font-size:1.5rem}
 </style><style>
 body.gsa-chat #messagesContainer{translate:0 var(--pull-content-offset,0px);transition:translate .2s cubic-bezier(.2,.65,.35,1)}
 body.gsa-chat #messagesContainer.pull-content-active{transition:none}
+body.gsa-chat #plusMenu{max-height:min(58vh,520px);max-height:min(58dvh,520px);overflow-y:auto;overscroll-behavior:contain}
+body.gsa-chat #plusMenu .composer-work-tools{min-width:0}
+body.gsa-chat #plusMenu #workMenuItems{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding:0}
+body.gsa-chat #plusMenu #workMenuItems .plus-menu-item{display:flex;align-items:center;gap:7px;padding:8px 6px;min-height:42px}
+body.gsa-chat #plusMenu #workMenuItems .attach-menu-icon{flex:0 0 24px;width:24px;height:24px}
+body.gsa-chat #plusMenu #workMenuItems small{display:none}
+@media(min-width:761px){
+  body.gsa-chat #messagesContainer>.workspace-welcome{width:min(100%,940px);margin:0 auto 32px;padding:clamp(24px,6vh,60px) 0 0}
+  body.gsa-chat .workspace-welcome .welcome-intro{gap:10px;margin:0 0 26px}
+  body.gsa-chat .workspace-welcome .native-work-cards{grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:12px}
+  body.gsa-chat .workspace-welcome .native-work-cards button{min-height:91px;padding:13px;gap:11px;transition:background-color .15s,border-color .15s}
+  body.gsa-chat .native-work-cards .tool-mark{width:36px;height:36px}
+  body.gsa-chat .native-work-cards strong{font-size:.97rem}
+  body.gsa-chat .native-work-cards small{font-size:.8rem}
+}
 @media(prefers-reduced-motion:reduce){body.gsa-chat #messagesContainer{translate:none;transition:none}}
 </style></head>
 <body class="gsa-polished gsa-chat">
@@ -5146,10 +5160,10 @@ body.gsa-chat #messagesContainer.pull-content-active{transition:none}
                                 <button type="button" class="plus-menu-item" onclick="openCamera()"><span class="attach-menu-icon">◉</span><span><strong>Camera</strong><small>Take a photo now</small></span></button>
                                 <button type="button" class="plus-menu-item" onclick="openFileAttach()"><span class="attach-menu-icon">▤</span><span><strong>Documents</strong><small>PDF, Word, slides, or text</small></span></button>
                                 <input type="hidden" id="requestTool" value="auto">
-                                <details class="work-menu-tools">
-                                    <summary class="plus-menu-item"><span class="attach-menu-icon" aria-hidden="true">✦</span><span><strong>Work tools</strong><small>Create files, media, or projects</small></span></summary>
+                                <section class="composer-work-tools" aria-labelledby="workMenuHeading">
+                                    <h2 class="study-menu-divider" id="workMenuHeading">Work tools</h2>
                                     <div id="workMenuItems"></div>
-                                </details>
+                                </section>
                                 <div class="study-menu-divider">Study tools</div>
                                 <button type="button" class="plus-menu-item" onclick="studyTool('flashcards')"><span class="attach-menu-icon">✦</span><span><strong>Flashcards</strong><small>Review key ideas</small></span></button>
                                 <button type="button" class="plus-menu-item" onclick="studyTool('notes')"><span class="attach-menu-icon">▣</span><span><strong>Sticky notes</strong><small>Pin important facts</small></span></button>
@@ -6414,7 +6428,6 @@ body.gsa-chat #messagesContainer.pull-content-active{transition:none}
                         if(isSending)return;
                         chooseWorkTool(id);
                         document.getElementById('plusMenu').classList.remove('show');
-                        button.closest('details').open=false;
                     };
                     menu.append(button);
                 }
@@ -7028,7 +7041,7 @@ body.gsa-chat #messagesContainer.pull-content-active{transition:none}
         function chatDialog(title, options = {}) {
             return new Promise(resolve => {
                 const dialog = document.createElement('dialog');
-                const editing = Object.hasOwn(options, 'value');
+                const editing = Object.prototype.hasOwnProperty.call(options, 'value');
                 dialog.className = 'gsa-chat-dialog';
                 dialog.setAttribute('aria-labelledby', 'gsa-chat-dialog-title');
                 dialog.innerHTML = '<form method="dialog"><h2 id="gsa-chat-dialog-title"></h2><p hidden></p><footer><button value="cancel" formnovalidate>Cancel</button><button value="accept"></button></footer></form>';
@@ -7044,6 +7057,10 @@ body.gsa-chat #messagesContainer.pull-content-active{transition:none}
                     field.setAttribute('aria-label', title);
                     dialog.querySelector('footer').before(field);
                 }
+                dialog.querySelector('form').addEventListener('submit', event => {
+                    event.preventDefault();
+                    dialog.close(event.submitter?.value || 'accept');
+                });
                 dialog.addEventListener('close', () => {
                     const accepted = dialog.returnValue === 'accept';
                     const result = editing ? (accepted ? field.value : null) : accepted;
@@ -8341,7 +8358,7 @@ body.gsa-chat #messagesContainer.pull-content-active{transition:none}
                 if(tool==='code'&&!requestedWorkKind(text))text='Build a web app: '+text;
                 nativeWorkTool='';
             }
-            const requestTool=document.getElementById('requestTool').value;
+            const requestTool=opts.requestTool === 'study' ? 'study' : document.getElementById('requestTool').value;
             if (requestTool === 'work' && !isLoggedIn()) {
                 showToast('Sign in to use Work.', 'err');
                 restoreForcedModel();
@@ -8359,7 +8376,7 @@ body.gsa-chat #messagesContainer.pull-content-active{transition:none}
                 restoreForcedModel();
                 return;
             }
-            if (!text && !imgToSend && !attachedFileMeta) {
+            if (!text && !imgToSend && !attachedFileMeta && !opts.attachedFiles?.length) {
                 restoreForcedModel();
                 return;
             }
@@ -8371,8 +8388,8 @@ body.gsa-chat #messagesContainer.pull-content-active{transition:none}
 
             if (!opts.skipUserAppend) {
                 const currentAttachments = opts.text === undefined ? composerAttachments.slice(0,3) : [];
-                const allImages = currentAttachments.filter(a => a.kind === 'image').map(a => a.data);
-                const allFiles = currentAttachments.filter(a => a.kind === 'file').map(a => ({name:a.name,text:a.text,note:a.note}));
+                const allImages = opts.images || currentAttachments.filter(a => a.kind === 'image').map(a => a.data);
+                const allFiles = opts.attachedFiles || currentAttachments.filter(a => a.kind === 'file').map(a => ({name:a.name,text:a.text,note:a.note}));
                 const userMsg = {
                     role: 'user',
                     content: text || '',
@@ -8501,7 +8518,7 @@ body.gsa-chat #messagesContainer.pull-content-active{transition:none}
             const artifactName=workKind==='game'?'game':wantsPreview?'interactive preview':isDocumentReply?(documentFormats.includes('pptx')?'presentation':'document'):isQuizReply?'quiz':expectedStudy?requestedArtifact:null;
             const creation=artifactName && !liveModeActive ? {
                 title: '',
-                stages: ['Sending the request','Waiting for the model',wantsPreview?'Writing code':'Generating '+artifactName,wantsPreview?'Rendering the preview':'Preparing the result']
+                stages: ['Sending the request','Thinking',wantsPreview?'Writing code':'Generating '+artifactName,wantsPreview?'Rendering the preview':'Preparing the result']
             } : null;
             const thinkingId = showThinkingIndicator(requestedArtifact ? 'Generating your ' + requestedArtifact : initialThinkingStatus(),creation);
             let streamedText = '';
@@ -9108,22 +9125,37 @@ body.gsa-chat #messagesContainer.pull-content-active{transition:none}
         }
 
         async function editLastUserMessage(index) {
-            if (isSending || !currentChatId || !chats[currentChatId]) return;
-            const msgs = chats[currentChatId].messages;
-            if (index < 0 || index >= msgs.length || msgs[index].role !== 'user') return;
-            const current = msgs[index].content || '';
             const chatId = currentChatId;
-            const next = await chatDialog('Edit message', {value:current, multiline:true, action:'Save and resend', detail:'Resending replaces the messages that follow.'});
-            if (currentChatId !== chatId || isSending || chats[chatId]?.messages !== msgs) return;
-            if (next === null) return;
-            const trimmed = next.trim();
-            const attachedFile = msgs[index].attachedFile || null;
-            if (!trimmed && !attachedFile && !msgs[index].image) return;
-            const image = msgs[index].image || null;
-            chats[currentChatId].messages = msgs.slice(0, index);
-            saveChats();
+            const turn = chats[chatId]?.messages?.[index];
+            if (turn?.role !== 'user') return;
+            if (isSending) {
+                showToast('Stop the response before editing your message.');
+                return;
+            }
+
+            const next = await chatDialog('Edit message', {
+                value: turn.content || '',
+                multiline: true,
+                action: 'Save and resend',
+                detail: 'Resending replaces the messages that follow.'
+            });
+            if (next === null || currentChatId !== chatId || isSending) return;
+            const messages = chats[chatId]?.messages;
+            const original = messages?.[index];
+            if (original?.role !== 'user' || original.timestamp !== turn.timestamp || original.content !== turn.content) {
+                showToast('This message changed. Open Edit again.', 'err');
+                return;
+            }
+
+            const text = next.trim();
+            const images = Array.isArray(original.images) ? original.images : [];
+            const attachedFiles = Array.isArray(original.attachedFiles) ? original.attachedFiles : [];
+            const attachedFile = original.attachedFile || null;
+            const image = original.image || images[0] || null;
+            if (!text && !image && !attachedFile && !attachedFiles.length) return;
+            chats[chatId].messages = messages.slice(0, index);
             loadChat();
-            sendMessage({ text: trimmed, image: image, attachedFile: attachedFile });
+            await sendMessage({ text, image, images, attachedFile, attachedFiles, requestTool: original.requestTool });
         }
 
         function exportCurrentChat() {
@@ -10066,7 +10098,7 @@ body.gsa-chat #messagesContainer.pull-content-active{transition:none}
                 const tUser = formatMsgTime(msg.timestamp);
                 inner += (tUser ? '<div class="msg-time">' + escapeHtmlRaw(tUser) + '</div>' : '') +
                     '<div class="message-actions">' +
-                    '<button class="msg-btn edit-btn wide" title="Edit & resend" onclick="editLastUserMessage(' + (typeof index === 'number' ? index : -1) + ')">' + ICO.edit + ' Edit</button>' +
+                    '<button type="button" class="msg-btn edit-btn wide" title="Edit & resend" onclick="editLastUserMessage(' + (typeof index === 'number' ? index : -1) + ')">' + ICO.edit + ' Edit</button>' +
                     '</div>';
                 inner += '</div>';
                 div.innerHTML = inner;
@@ -11739,7 +11771,8 @@ body.gsa-chat #messagesContainer.pull-content-active{transition:none}
 
             if(!indicator)return;
             const threshold=150;
-            let gesture=null;
+            let gesture=null, wheelRelease=0;
+            const ignoredTarget='button,a,input,textarea,select,iframe,video,pre,[contenteditable],.md-table-wrap,.table-scroll';
             let frame=0, displayed=0, target=0, lastFrame=0;
             const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
             const eligible=()=>!chatInitializationPending&&!isSending&&!liveModeActive&&
@@ -11759,6 +11792,8 @@ body.gsa-chat #messagesContainer.pull-content-active{transition:none}
             }
             function reset(){
                 gesture=null;
+                clearTimeout(wheelRelease);
+                wheelRelease=0;
                 if(frame)cancelAnimationFrame(frame);
                 frame=0;displayed=0;target=0;lastFrame=0;
                 indicator.hidden=true;
@@ -11768,10 +11803,18 @@ body.gsa-chat #messagesContainer.pull-content-active{transition:none}
                 messages.classList.remove('pull-content-active');
                 messages.style.removeProperty('--pull-content-offset');
             }
+            function updateProgress(progress) {
+                target=Math.min(1,Math.max(0,progress));
+                gesture.ready=target===1;
+                indicator.hidden=false;
+                messages.classList.add('pull-content-active');
+                indicator.classList.toggle('ready',gesture.ready);
+                if(!frame)frame=requestAnimationFrame(draw);
+            }
             messages.addEventListener('touchstart',event=>{
                 reset();
                 if(!eligible()||event.touches.length!==1||
-                    event.target.closest('button,a,input,textarea,select,iframe,video,pre,[contenteditable],.table-scroll'))return;
+                    event.target.closest(ignoredTarget))return;
                 const touch=event.touches[0];
                 gesture={id:touch.identifier,chatId:currentChatId,x:touch.clientX,y:touch.clientY,
                     edge:atBottom()?touch.clientY:null,ready:false};
@@ -11788,12 +11831,7 @@ body.gsa-chat #messagesContainer.pull-content-active{transition:none}
                 const distance=gesture.edge-touch.clientY;
                 if(distance<8&&indicator.hidden){gesture.ready=false;return}
                 if(event.cancelable)event.preventDefault();
-                target=Math.min(1,Math.max(0,distance/threshold));
-                gesture.ready=target===1;
-                indicator.hidden=false;
-                messages.classList.add('pull-content-active');
-                indicator.classList.toggle('ready',gesture.ready);
-                if(!frame)frame=requestAnimationFrame(draw);
+                updateProgress(distance/threshold);
 
             },{passive:false});
             messages.addEventListener('touchend',event=>{
@@ -11803,6 +11841,27 @@ body.gsa-chat #messagesContainer.pull-content-active{transition:none}
                 if(completed)createNewChat();
             },{passive:true});
             messages.addEventListener('touchcancel',reset,{passive:true});
+            messages.addEventListener('wheel',event=>{
+                if(!matchMedia('(min-width: 761px)').matches||gesture?.id!==undefined)return;
+                if(event.ctrlKey||event.metaKey||event.shiftKey||event.deltaY<=0||Math.abs(event.deltaX)>event.deltaY||
+                    !eligible()||!atBottom()||event.target.closest(ignoredTarget)){
+                    if(gesture)reset();
+                    return;
+                }
+                if(gesture&&gesture.chatId!==currentChatId)reset();
+                if(!gesture)gesture={chatId:currentChatId,distance:0,started:performance.now(),ready:false};
+                if(event.cancelable)event.preventDefault();
+                const pixels=event.deltaY*(event.deltaMode===1?16:event.deltaMode===2?messages.clientHeight:1);
+                gesture.distance+=Math.min(54,pixels);
+                const sustained=performance.now()-gesture.started>=140;
+                updateProgress(Math.min(sustained?1:.96,gesture.distance/260));
+                clearTimeout(wheelRelease);
+                wheelRelease=setTimeout(()=>{
+                    const completed=gesture?.ready&&currentChatId===gesture.chatId&&eligible()&&atBottom();
+                    reset();
+                    if(completed)createNewChat();
+                },180);
+            },{passive:false});
         }
 
         function bindMessagesScroll() {

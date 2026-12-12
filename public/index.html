@@ -4908,6 +4908,14 @@ dialog.native-artifact-preview{width:min(calc(100% - 28px),800px)}
 .native-document-preview section>*+*{margin-top:8px}
 .native-preview-image{display:grid;gap:6px;text-align:start;background:var(--product-surface);color:var(--product-ink);border:1px solid var(--product-line);border-radius:14px;padding:6px;cursor:pointer}
 .native-preview-image span{padding:4px 8px}
+</style><style>
+.gsa-chat .pull-new-chat{position:absolute;z-index:8;bottom:calc(100% + 8px);inset-inline-start:50%;transform:translate(-50%,calc(-1 * var(--pull-lift,0px)));display:flex;align-items:center;gap:10px;padding:7px 14px 7px 8px;border:1px solid var(--product-line);border-radius:100px;background:var(--product-surface);box-shadow:0 8px 22px #0002;color:var(--product-ink);font-size:.83rem;font-weight:600;white-space:nowrap;pointer-events:none}
+.gsa-chat .pull-new-chat[hidden]{display:none!important}
+.pull-new-chat-ring{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:conic-gradient(var(--product-accent) var(--pull-fill,0%),var(--product-line) 0)}
+.pull-new-chat-ring>span{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--product-surface);color:var(--product-accent);font-size:1.2rem;line-height:1}
+.pull-new-chat.ready{border-color:var(--product-accent)}
+.pull-new-chat.ready .pull-new-chat-ring>span{background:var(--product-accent);color:var(--product-accent-ink)}
+@media(prefers-reduced-motion:reduce){.gsa-chat .pull-new-chat{transform:translateX(-50%)}}
 </style></head>
 <body class="gsa-polished gsa-chat">
     <script>
@@ -5063,6 +5071,10 @@ dialog.native-artifact-preview{width:min(calc(100% - 28px),800px)}
                 <div class="messages-container" id="messagesContainer"></div>
 
                 <div class="composer-shell">
+                    <div class="pull-new-chat" id="pullNewChat" hidden aria-hidden="true">
+                        <span class="pull-new-chat-ring"><span>+</span></span>
+                        <span id="pullNewChatLabel">Pull for a new chat</span>
+                    </div>
                     <button type="button" class="jump-latest" id="jumpLatestBtn" onclick="jumpToLatest()" aria-label="Jump to latest">↓ Latest</button>
 <nav class="study-tool-dock" data-study-only hidden aria-label="Study tools"><span>STUDY WORKSPACE</span><button type="button" onclick="studyTool('flashcards')">Flashcards</button><button type="button" onclick="studyTool('notes')">Notes</button><button type="button" onclick="studyTool('graph')">Graph</button><button type="button" onclick="studyTool('exam')">Practice exam</button></nav>
                     <div class="writing-entry" id="writingEntry">
@@ -11630,10 +11642,62 @@ dialog.native-artifact-preview{width:min(calc(100% - 28px),800px)}
             scrollToBottom(true);
         }
 
+        function bindPullForNewChat(messages) {
+            const indicator=document.getElementById('pullNewChat');
+            const label=document.getElementById('pullNewChatLabel');
+            if(!indicator||!label)return;
+            const threshold=104;
+            let gesture=null;
+            const eligible=()=>!chatInitializationPending&&!isSending&&!liveModeActive&&
+                !!chats[currentChatId]?.messages?.length;
+            const atBottom=()=>Math.max(0,messages.scrollHeight-messages.clientHeight)-messages.scrollTop<=3;
+            function reset(){
+                gesture=null;
+                indicator.hidden=true;
+                indicator.classList.remove('ready');
+            }
+            messages.addEventListener('touchstart',event=>{
+                reset();
+                if(!eligible()||event.touches.length!==1||
+                    event.target.closest('button,a,input,textarea,select,iframe,video,pre,[contenteditable],.table-scroll'))return;
+                const touch=event.touches[0];
+                gesture={id:touch.identifier,chatId:currentChatId,x:touch.clientX,y:touch.clientY,
+                    edge:atBottom()?touch.clientY:null,ready:false};
+            },{passive:true});
+            messages.addEventListener('touchmove',event=>{
+                if(!gesture)return;
+                const touch=event.touches[0];
+                if(!eligible()||currentChatId!==gesture.chatId||event.touches.length!==1||
+                    touch.identifier!==gesture.id){reset();return}
+                const vertical=gesture.y-touch.clientY;
+                if(Math.abs(touch.clientX-gesture.x)>Math.max(14,Math.abs(vertical))||vertical<-8){reset();return}
+                if(!atBottom()&&indicator.hidden){gesture.edge=null;return}
+                if(gesture.edge===null)gesture.edge=touch.clientY;
+                const distance=gesture.edge-touch.clientY;
+                if(distance<8){indicator.hidden=true;gesture.ready=false;return}
+                if(event.cancelable)event.preventDefault();
+                const progress=Math.min(1,distance/threshold);
+                gesture.ready=progress===1;
+                indicator.hidden=false;
+                indicator.style.setProperty('--pull-fill',Math.round(progress*100)+'%');
+                indicator.style.setProperty('--pull-lift',Math.round(progress*12)+'px');
+                indicator.classList.toggle('ready',gesture.ready);
+                label.textContent=gesture.ready?'Release to start':'Pull for a new chat';
+            },{passive:false});
+            messages.addEventListener('touchend',event=>{
+                const completed=gesture?.ready&&currentChatId===gesture.chatId&&eligible()&&
+                    Array.from(event.changedTouches).some(touch=>touch.identifier===gesture.id);
+                reset();
+                if(completed)createNewChat();
+            },{passive:true});
+            messages.addEventListener('touchcancel',reset,{passive:true});
+        }
+
         function bindMessagesScroll() {
             const mc = document.getElementById('messagesContainer');
             if (!mc || mc._scrollBound) return;
             mc._scrollBound = true;
+            bindPullForNewChat(mc);
             mc.addEventListener('scroll', function() {
                 stickToBottom = isNearBottom(mc);
                 updateJumpLatestBtn();

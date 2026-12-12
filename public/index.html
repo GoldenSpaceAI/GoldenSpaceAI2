@@ -4958,6 +4958,19 @@ body.gsa-chat #plusMenu #workMenuItems small{display:none}
   body.gsa-chat .native-work-cards small{font-size:.8rem}
 }
 @media(prefers-reduced-motion:reduce){body.gsa-chat #messagesContainer{translate:none;transition:none}}
+
+body.gsa-chat .interactive-tool p{margin:.6rem 0;overflow-wrap:anywhere}
+.interactive-fields,.interactive-choices{display:flex;flex-wrap:wrap;gap:8px;margin:.75rem 0}
+.interactive-fields label{display:grid;gap:5px;flex:1 1 9rem;min-width:0;color:var(--product-muted);font-size:.88rem}
+.interactive-fields input,.interactive-choices button,.interactive-walkthrough details{box-sizing:border-box;min-width:0;min-height:44px;border:1px solid var(--product-line);border-radius:10px;background:var(--product-surface);color:var(--product-ink);font:inherit;padding:.55rem .75rem}
+.interactive-fields input{width:100%}
+.interactive-choices button{max-width:100%;text-align:start;overflow-wrap:anywhere;cursor:pointer}
+.interactive-choices button[aria-pressed=true]{border-color:var(--product-accent);background:var(--product-accent-wash)}
+.interactive-result{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:baseline;color:var(--product-muted)}
+.interactive-result output{font-weight:650;color:var(--product-ink);overflow-wrap:anywhere;min-width:0}
+.interactive-feedback:empty{display:none}
+.interactive-walkthrough details{margin:.5rem 0;overflow-wrap:anywhere}
+.interactive-walkthrough summary{cursor:pointer;font-weight:600}
 </style></head>
 <body class="gsa-polished gsa-chat">
     <script>
@@ -7206,6 +7219,8 @@ body.gsa-chat #plusMenu #workMenuItems small{display:none}
         function studyTool(tool){nativeWorkTool='';const prompts={flashcards:'Create flashcards for: ',notes:'Pin the most important facts as sticky notes for: ',graph:'Build an interactive graph for: ',exam:'Create a timed interactive exam with mixed questions on: '};const input=document.getElementById('messageInput');if(input){document.getElementById('requestTool').value='study';input.value=prompts[tool]||'';autoGrow(input);input.focus();}const menu=document.getElementById('plusMenu');if(menu)menu.classList.remove('show');}
         function splitArtifactResponse(text) {
             const source = String(text || '');
+            const interactive = /^ {0,3}\x60{3}interactive-json\b/im.exec(source);
+            if(interactive)return {visible:source.slice(0,interactive.index).trimEnd(),label:''};
             const fenced = /^ {0,3}\x60{3}(?:study(?:[- ]?-?json)?|-json)[ \t]*(?:\r?\n|$)/im.exec(source);
             if (hasQuizPayload(source)) return { visible: '', label: 'quiz' };
             const typed = /\{\s*["']type["']\s*:\s*["'](interactive_visualization|interactive_graph|flashcards|sticky_notes|notes|interactive_exam|exam|graph|number_line|wave)\b/i.exec(source);
@@ -8151,7 +8166,7 @@ body.gsa-chat #plusMenu #workMenuItems small{display:none}
                     const latestUser = messages.slice().reverse().find(function(m) { return m && m.role === 'user'; });
                     if (!latestUser || extra?.workKind) return '';
                     const command = chatCommand(latestUser.content);
-                    if (command) return '\n\n' + chatCommands[command][1] + (command === 'interactive' ? '\n' + interactiveVisualizationInstruction() : '');
+                    if (command) return '\n\n' + chatCommands[command][1] + (!liveModeActive && !['stickynotes','flashcards'].includes(command) ? '\n' + interactiveVisualizationInstruction() : '');
                     if (!liveModeActive && extra?.studyTurn) {
                         const type=requestedStudyArtifact(messages);
                         if(type)return '\n\nFor this request append one valid study-json block with type "'+type+'". Use the exact schema in the Study instructions.';
@@ -8165,12 +8180,12 @@ body.gsa-chat #plusMenu #workMenuItems small{display:none}
                     }
                     if (extra?.studyTurn) return studyExamRequested(messages)
                         ? '\n\nThe latest turn requests or accepts an interactive exam. Create it using the study exam format.'
-                        : '\n\nDo not create, repeat, or attach an exam in this reply. Respond to the latest message. Earlier exam requests and exam results are context only. If a timed exam would be useful, offer one and wait for confirmation.';
+                        : '\n\nDo not create, repeat, or attach an exam in this reply. Respond to the latest message. Earlier exam requests and exam results are context only. ' + interactiveVisualizationInstruction();
                     const quizIntent = isQuizGenerationRequest(latestUser.content);
                     const formats = requestedDocumentFormats(latestUser.content);
                     if (quizIntent) return '';
                     const specific = formats ? '\n\n' + documentGenerationInstruction(formats) : '';
-                    return specific || '\n\n' + interactiveVisualizationInstruction();
+                    return specific || (liveModeActive ? '' : '\n\n' + interactiveVisualizationInstruction());
                 })(),
                 mode: MODELS[currentModel].apiMode,
                 agents: MODELS[currentModel].agents || 4,
@@ -8891,7 +8906,7 @@ body.gsa-chat #plusMenu #workMenuItems small{display:none}
                 if (workKind && !runnablePreview) throw new Error('Work did not return a complete HTML preview. Retry to build it again.');
                 if (!parsedStudy && !parsedVisualization && !runnablePreview) {
                     const artifact = splitArtifactResponse(finalText);
-                    if (artifact.label) finalText = artifact.visible || 'I could not finish generating that tool. Please retry.';
+                    if (artifact.label || artifact.visible!==finalText) finalText = artifact.visible || 'I could not finish generating that tool. Please retry.';
                 }
                 if (!String(finalText).trim()) {
                     finalText = friendlyError(errMsg || 'empty reply');
@@ -9559,18 +9574,49 @@ body.gsa-chat #plusMenu #workMenuItems small{display:none}
         }
 
         function interactiveVisualizationInstruction() {
-            return 'For educational visual requests, return one interactive_visualization JSON object and choose the visualization that matches the request; never reuse a generic rising line as a default. Available types: wave with amplitude/frequency/wavelength; graph with graphType "coordinate" for user-plotted X/Y points, "function" for one or more equations, "inequality" for a shaded 2D inequality, or "number_line" for one-dimensional inequalities. For coordinate plots, set xLabel/yLabel, sensible xMin/xMax/yMin/yMax, points [{x,y,label}], and connect=false unless the user explicitly asks to connect points. For function graphs, include series [{label,equation,points:[{x,y}]}] with 25–60 correctly sampled points per function; include distinct functions when requested and do not invent an angled line. For 2D inequalities, include relation, boundaryPoints sampled across the visible x-range, shade ("above","below","left","right"), and strict=true for < or > (dashed boundary), false for <= or >= (solid boundary). For number_line, include min, max, and inequalities [{operator:"<"|"<="|">"|">=",value,label}]; use open circles for strict inequalities and filled circles for inclusive ones, and shade the correct ray. For user requests to plot points, render a coordinate plane with clickable plotting and a point list. Set graph ranges and values from the request; do not add shading unless an inequality is requested. Return only numeric point data and these supported fields: no HTML, SVG, JavaScript, code, or Markdown. You may add a relevant visual proactively only when it clearly helps; otherwise answer normally. Quiz and downloadable-document requests keep their existing JSON formats.';
+            return [
+                'Proactively use an interactive tool whenever it helps the user understand, check, calculate, compare, or practice, even when they did not ask. Apply this across subjects. Default to a useful interaction for substantive explanations and worked examples. Use plain text for greetings, acknowledgments, or when the user requests text only.',
+                'Answer in ordinary Markdown first. Then append one fenced interactive-json block: {"type":"interactive_visualization","visualizations":[...]}. Choose one useful tool or up to three for distinct purposes. Each tool can have title and description. Send structured data only: no HTML, scripts, external links, or executable formulas.',
+                'Graph options: coordinate/scatter with points [{x,y,label}], function with series [{label,equation,points:[{x,y}]}] sampled correctly across the range, inequality with boundaryPoints, shade, relation and strict, number_line with min, max, inequalities [{operator,value,label}]. A wave takes amplitude, frequency, and wavelength.',
+                'Calculator: operation, inputs [{label,value}], optional resultLabel. Operations: add, subtract, multiply, divide, percent_of (percent first), percent_change (original first), power, sqrt, hypotenuse. Two inputs except sqrt. Knowledge check: type knowledge_check, question, options (2 to 5 strings), correctIndex (zero-based), explanation. Showcase: type walkthrough, steps [{title,detail}], covering stages or examples the user can reveal. Choose the tool that fits the answer. Keep explicit exams, quizzes, documents, and runnable projects in their dedicated formats. Never attach a timed exam or build a game proactively.'
+            ].join(' ');
+        }
+
+        function cleanInteractiveTool(tool) {
+            const text=(value,limit)=>typeof value==='string'?value.trim().slice(0,limit):'';
+            const title=text(tool.title,160), description=text(tool.description,500);
+            if(tool.type==='calculator'){
+                if(!['add','subtract','multiply','divide','percent_of','percent_change','power','sqrt','hypotenuse'].includes(tool.operation)||!Array.isArray(tool.inputs))return null;
+                const count=tool.operation==='sqrt'?1:2;
+                const inputs=tool.inputs.slice(0,count).map((input,index)=>({label:text(input?.label,48)||('Value '+(index+1)),value:Number.isFinite(input?.value)?Math.min(1e12,Math.max(-1e12,input.value)):0}));
+                return inputs.length===count?{type:tool.type,title:title||'Calculator',description,operation:tool.operation,inputs,resultLabel:text(tool.resultLabel,48)||'Result'}:null;
+            }
+            if(tool.type==='knowledge_check'){
+                const question=text(tool.question,400);
+                const options=Array.isArray(tool.options)?tool.options.slice(0,5).map(option=>text(option,240)):[];
+                if(!question||options.length<2||options.some(option=>!option)||!Number.isInteger(tool.correctIndex)||tool.correctIndex<0||tool.correctIndex>=options.length)return null;
+                return {type:tool.type,title:title||'Quick check',description,question,options,correctIndex:tool.correctIndex,explanation:text(tool.explanation,500)};
+            }
+            if(tool.type==='walkthrough'){
+                const steps=Array.isArray(tool.steps)?tool.steps.slice(0,8).map(step=>({title:text(step?.title,100),detail:text(step?.detail,600)})).filter(step=>step.title&&step.detail):[];
+                return steps.length?{type:tool.type,title:title||'Walkthrough',description,steps}:null;
+            }
+            return null;
         }
 
         function parseInteractiveVisualization(text) {
             try {
-                let raw = String(text || '').trim().replace(/^\x60{3}(?:json)?\s*/i, '').replace(/\s*\x60{3}$/i, '').trim();
+                const source=String(text || '').trim();
+                const toolBlock=/^ {0,3}\x60{3}interactive-json[ \t]*\r?\n([\s\S]*?)\r?\n {0,3}\x60{3}[ \t]*(?=\r?\n|$)/im.exec(source);
+                const prose=toolBlock?source.replace(toolBlock[0],'').trim():'';
+                let raw = (toolBlock?toolBlock[1]:source).replace(/^\x60{3}(?:json)?\s*/i, '').replace(/\s*\x60{3}$/i, '').trim();
                 const first = raw.indexOf('{'), last = raw.lastIndexOf('}');
                 if (first >= 0 && last > first) raw = raw.slice(first, last + 1);
                 const data = JSON.parse(raw);
                 if (!data || data.type !== 'interactive_visualization' || !Array.isArray(data.visualizations)) return null;
-                const visuals = data.visualizations.map(function(v) {
-                    if (!v || (v.type !== 'wave' && v.type !== 'graph' && v.type !== 'number_line')) return null;
+                const visuals = (toolBlock?data.visualizations.slice(0,3):data.visualizations).map(function(v) {
+                    if (!v || typeof v !== 'object') return null;
+                    if (!['wave','graph','number_line'].includes(v.type)) return cleanInteractiveTool(v);
                     const clean = {
                         type: v.type === 'number_line' ? 'graph' : v.type,
                         title: String(v.title || (v.type === 'wave' ? 'Wave simulation' : v.type === 'number_line' ? 'Number line' : 'Interactive graph')).slice(0, 160),
@@ -9627,7 +9673,7 @@ body.gsa-chat #plusMenu #workMenuItems small{display:none}
                     return clean;
                 }).filter(Boolean);
                 if (!visuals.length) return null;
-                return { text: String(data.text || 'Here is an interactive visual to explore.'), visualizations: visuals };
+                return { text: prose || String(data.text || 'Try the interactive tool below.'), visualizations: visuals };
             } catch (_) { return null; }
         }
 
@@ -9769,11 +9815,61 @@ body.gsa-chat #plusMenu #workMenuItems small{display:none}
             });
             parts.push('</svg>');return parts.join('');
         }
+        function calculateInteractiveValue(operation,a,b) {
+            switch(operation){
+                case 'add': return a+b;
+                case 'subtract': return a-b;
+                case 'multiply': return a*b;
+                case 'divide': return a/b;
+                case 'percent_of': return a/100*b;
+                case 'percent_change': return a===0?NaN:(b-a)/a*100;
+                case 'power': return a**b;
+                case 'sqrt': return Math.sqrt(a);
+                case 'hypotenuse': return Math.hypot(a,b);
+                default: return NaN;
+            }
+        }
+
+        function formatInteractiveValue(operation,value) {
+            return Number.isFinite(value)?new Intl.NumberFormat(undefined,{maximumSignificantDigits:10}).format(value)+(operation==='percent_change'?'%':''):'No result for these values';
+        }
+
+        function updateInteractiveCalculator(input) {
+            const card=input.closest('.interactive-calculator');
+            const values=[...card.querySelectorAll('input')].map(field=>field.valueAsNumber);
+            const operation=card.dataset.operation;
+            card.querySelector('output').textContent=values.every(Number.isFinite)
+                ? formatInteractiveValue(operation,calculateInteractiveValue(operation,...values))
+                : 'Enter a number in each field';
+        }
+
+        function chooseInteractiveAnswer(button) {
+            const card=button.closest('.interactive-knowledge_check');
+            card.querySelectorAll('button').forEach(option=>option.setAttribute('aria-pressed',String(option===button)));
+            const correct=button.dataset.correct==='true';
+            card.querySelector('.interactive-feedback').textContent=(correct?'Correct.':'Try again.')+(correct&&card.dataset.explanation?' '+card.dataset.explanation:'');
+        }
+
+        function renderInteractiveTool(sim,title,desc) {
+            const start='<section class="visualization-card interactive-tool interactive-'+sim.type+'"'+(sim.type==='calculator'?' data-operation="'+escapeAttr(sim.operation)+'"':sim.type==='knowledge_check'?' data-explanation="'+escapeAttr(sim.explanation)+'"':'')+'><h3 class="visualization-title">'+title+'</h3>'+desc;
+            if(sim.type==='calculator'){
+                const fields=sim.inputs.map(input=>'<label><span>'+escapeHtmlRaw(input.label)+'</span><input type="number" step="any" value="'+Number(input.value)+'" oninput="updateInteractiveCalculator(this)"></label>').join('');
+                const result=formatInteractiveValue(sim.operation,calculateInteractiveValue(sim.operation,...sim.inputs.map(input=>Number(input.value))));
+                return start+'<div class="interactive-fields">'+fields+'</div><div class="interactive-result"><span>'+escapeHtmlRaw(sim.resultLabel)+'</span><output aria-live="polite">'+escapeHtmlRaw(result)+'</output></div></section>';
+            }
+            if(sim.type==='knowledge_check'){
+                const options=sim.options.map((option,index)=>'<button type="button" aria-pressed="false" data-correct="'+(index===sim.correctIndex)+'" onclick="chooseInteractiveAnswer(this)">'+escapeHtmlRaw(option)+'</button>').join('');
+                return start+'<p>'+escapeHtmlRaw(sim.question)+'</p><div class="interactive-choices">'+options+'</div><p class="interactive-feedback" role="status"></p></section>';
+            }
+            return start+sim.steps.map(step=>'<details><summary>'+escapeHtmlRaw(step.title)+'</summary><p>'+escapeHtmlRaw(step.detail)+'</p></details>').join('')+'</section>';
+        }
+
         function renderInteractiveVisualizationHtml(visuals, messageIndex) {
             if (!Array.isArray(visuals) || !visuals.length) return '';
             const cards = visuals.map(function(sim, visualIndex) {
                 const title = escapeHtmlRaw(sim.title || 'Interactive visual');
                 const desc = sim.description ? '<p class="visualization-description">' + escapeHtmlRaw(sim.description) + '</p>' : '';
+                if (['calculator','knowledge_check','walkthrough'].includes(sim.type)) return renderInteractiveTool(sim,title,desc);
                 if (sim.type === 'wave') {
                     const a = Number(sim.amplitude) || 2, f = Number(sim.frequency) || 1, l = Number(sim.wavelength) || 4;
                     return '<section class="visualization-card wave-simulation" data-message-index="' + messageIndex + '" data-visual-index="' + visualIndex + '">' +

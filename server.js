@@ -11,6 +11,7 @@ const {
     getProductPricingContext,
     priceStudioCredits,
     priceCustomPlan,
+    priceCreditCustomPlan,
     OMT_DESTINATION
 } = require('./plans');
 const {
@@ -4226,7 +4227,9 @@ app.get('/api/my-plan', (req, res) => {
 app.post('/api/upgrade/quote', (req,res) => {
     const body=req.body||{};
     const quote=body.plan==='credits' ? priceStudioCredits(body.studioCredits||{},true)
-        : body.plan==='custom' ? priceCustomPlan(body.customPlan||{},false,true)
+        : body.plan==='custom' ? (body.customPlan?.priceVersion==='credits-v2'
+            ? priceCreditCustomPlan(body.customPlan)
+            : priceCustomPlan(body.customPlan||{},false,true))
         : {ok:false,error:'Choose a Studio credit purchase or Custom plan.'};
     return res.status(quote.ok?200:400).json(quote.ok?{ok:true,amountUsd:quote.amountUsd}:quote);
 });

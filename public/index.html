@@ -4878,7 +4878,7 @@ body.gsa-chat .message.ai .ai-block{padding-inline-start:clamp(10px,1.3vw,16px);
 .mode-picker button[aria-pressed=true],.mode-picker button:hover{border-color:var(--product-accent)}
 .mode-picker strong,.mode-picker small{display:block}.mode-picker small{margin-top:6px;line-height:1.4;color:var(--text-muted)}
 @media(max-width:600px){.mode-picker{grid-template-columns:1fr}.mode-picker button{padding:11px 14px}.mode-picker small{margin-top:2px}}
-</style><link rel="stylesheet" href="/native-work.css?v=5"><script id="welcomeToolsScript" src="/native-work.js?v=6" defer></script><style>
+</style><link rel="stylesheet" href="/native-work.css?v=6"><script id="welcomeToolsScript" src="/native-work.js?v=7" defer></script><style>
 .home-suggestions{grid-row:3;display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 0}
 .home-suggestions button{border:1px solid var(--product-line);border-radius:12px;padding:9px 13px;min-height:42px;background:var(--product-surface);color:var(--product-ink);font:500 .88rem Inter,system-ui,sans-serif;cursor:pointer}
 .home-suggestions button:hover,.home-suggestions button:focus-visible{border-color:var(--product-accent);background:var(--product-accent-wash)}
@@ -8420,7 +8420,7 @@ dialog.native-artifact-preview{width:min(calc(100% - 28px),800px)}
             const artifactName=workKind==='game'?'game':wantsPreview?'interactive preview':isDocumentReply?(documentFormats.includes('pptx')?'presentation':'document'):isQuizReply?'quiz':expectedStudy?requestedArtifact:null;
             const creation=artifactName && !liveModeActive ? {
                 title: '',
-                stages: ['Preparing the request',wantsPreview?'Writing code':'Generating '+artifactName,wantsPreview?'Rendering the preview':'Preparing the result']
+                stages: ['Sending the request','Waiting for the model',wantsPreview?'Writing code':'Generating '+artifactName,wantsPreview?'Rendering the preview':'Preparing the result']
             } : null;
             const thinkingId = showThinkingIndicator(requestedArtifact ? 'Generating your ' + requestedArtifact : initialThinkingStatus(),creation);
             streamAbort = new AbortController();
@@ -8634,6 +8634,7 @@ dialog.native-artifact-preview{width:min(calc(100% - 28px),800px)}
                             throw interruption;
                         }
                         if (obj.status) {
+                            if(creation)advanceCreationProgress(thinkingId,1);
                             setThinkingStatus(thinkingId, obj.status);
                             if (studyTurn && obj.status === 'thinking') activitySnap.processed = true;
                             if (chromeReady) {
@@ -8663,8 +8664,9 @@ dialog.native-artifact-preview{width:min(calc(100% - 28px),800px)}
                                 streamedText+=obj.text;
                                 if(workKind){
                                     updateCreationReply(thinkingId,readWorkPlan(streamedText));
-                                    if(/<!doctype\s+html\s*>|<html(?:\s|>)/i.test(streamedText))advanceCreationProgress(thinkingId,1);
-                                }else advanceCreationProgress(thinkingId,1);
+                                    if(/<!doctype\s+html\s*>|<(?:html|head|body)(?:\s|>)/i.test(streamedText))advanceCreationProgress(thinkingId,2);
+                                    else advanceCreationProgress(thinkingId,1);
+                                }else advanceCreationProgress(thinkingId,2);
                             }
                             if (!creation && !chromeReady) {
                                 setThinkingStatus(thinkingId, 'streaming');
@@ -8701,7 +8703,7 @@ dialog.native-artifact-preview{width:min(calc(100% - 28px),800px)}
                     interruption.name = streamedText ? 'StreamInterruptedError' : 'Error';
                     throw interruption;
                 }
-                if(creation)advanceCreationProgress(thinkingId,2);
+                if(creation)advanceCreationProgress(thinkingId,3);
                 if (isDocumentReply && String(finalText).trim()) {
                     parsedArtifact = parseDocumentArtifact(finalText, documentFormats);
                     finalText = parsedArtifact ? 'Your designed file is ready. Use the download button below to save it.' : 'I could not prepare the downloadable document this time. Please try asking for the PowerPoint or Word document again.';
@@ -10186,7 +10188,7 @@ dialog.native-artifact-preview{width:min(calc(100% - 28px),800px)}
 
         function removeThinkingIndicator(id) {
             const el = document.getElementById(id);
-            if (el) el.remove();
+            if (el) {clearInterval(el._creationClock);el.remove();}
         }
 
         // Back-compat aliases

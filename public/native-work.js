@@ -45,8 +45,9 @@ function renderGeneratedWorkMedia(media,url){
     const title=video?'Generated video':media.edited?'Edited image':'Generated image';
     const aspect=media.format==='9:16'?'9:16':media.format==='16:9'?'16:9':'';
     const details=video?[
-        [5,8].includes(Number(media.duration))?Number(media.duration)+' sec':'',
-        ['480p','720p'].includes(media.quality)?media.quality:'',
+        media.model==='heavy'?'Heavy':media.model==='lite'?'Lite':'',
+        [5,8,15,30].includes(Number(media.duration))?Number(media.duration)+' sec':'',
+        ['480p','720p','1080p'].includes(media.quality)?media.quality:'',
         aspect
     ].filter(Boolean).join(' · '):'';
     const icon=video?'<rect x="3" y="5" width="18" height="14" rx="3"/><path d="m10 9 5 3-5 3z"/>':'<rect x="3" y="4" width="18" height="16" rx="3"/><path d="m4 16 5-5 4 4 2-2 5 5"/><circle cx="16" cy="9" r="1"/>';
@@ -99,11 +100,16 @@ function confirmWorkMedia(tool,wallet,signal){
     dialog.className='native-media-dialog';
     dialog.setAttribute('aria-labelledby','mediaConfirmTitle');
     dialog.innerHTML='<form method="dialog"><h2 id="mediaConfirmTitle">'+ (tool==='video'?'Generate video':tool==='edit-image'?'Edit image':'Generate image') +'</h2>'+
-        (tool==='video'?'<div class="native-video-options"><label>Quality<select name="quality"><option>480p</option><option>720p</option></select></label><label>Duration<select name="duration"><option value="5">5 seconds</option><option value="8">8 seconds</option></select></label><label>Format<select name="format"><option>16:9</option><option>9:16</option></select></label></div>':'')+
+        (tool==='video'?'<div class="native-video-options"><label>Model<select name="model"><option value="lite">Lite</option><option value="heavy">Heavy</option></select></label><label>Quality<select name="quality"><option>480p</option><option>720p</option><option>1080p</option></select></label><label>Duration<select name="duration"><option value="5">5 seconds</option><option value="8">8 seconds</option><option value="15">15 seconds</option><option value="30">30 seconds · two scenes</option></select></label><label>Format<select name="format"><option>16:9</option><option>9:16</option></select></label></div>':'')+
         '<p role="status" class="native-quote"></p><div class="native-preview-actions"><button value="cancel">Cancel</button><button value="generate">Confirm &amp; generate</button></div></form>';
     const form=dialog.querySelector('form');
     const settings=()=>Object.fromEntries(new FormData(form));
-    const quote=()=>tool==='video'?wallet.mediaQuotes?.video?.[settings().quality+':'+settings().duration]:tool==='edit-image'?wallet.mediaQuotes?.imageEdit:wallet.mediaQuotes?.image;
+    const quote=()=>{
+        if(tool!=='video')return tool==='edit-image'?wallet.mediaQuotes?.imageEdit:wallet.mediaQuotes?.image;
+        const {model,quality,duration}=settings();
+        const prices=wallet.mediaQuotes?.videoModels?.[model]||(model==='lite'?wallet.mediaQuotes?.video:null);
+        return prices?.[quality+':'+duration];
+    };
     const update=()=>{
         const value=quote();
         form.querySelector('p').textContent=value?value.credits+' Media credits · '+wallet.available.media+' available':'Price unavailable';
@@ -170,11 +176,13 @@ async function sendWorkMedia(tool,text){
             const result=await workRequest('/api/studio/generate-video',controller.signal,{prompt:text,...options,duration:Number(options.duration)});
             started=true;
             advanceCreationProgress(thinking,1);
-            for(let attempt=0;attempt<55;attempt++){
+            const maxPolls=Number(options.duration)>15?280:140;
+            for(let attempt=0;attempt<maxPolls;attempt++){
                 await new Promise(resolve=>setTimeout(resolve,4000));
                 const status=await workRequest('/api/studio/video-status/'+encodeURIComponent(result.jobId),controller.signal);
-                if(status.status==='failed')throw Error('Video generation failed. Check your Media balance before retrying.');
-                if(status.status==='completed'){advanceCreationProgress(thinking,2);media={kind:'video',url:status.videoUrl,quality:options.quality,duration:Number(options.duration),format:options.format};break;}
+                if(status.status==='assembling')advanceCreationProgress(thinking,2);
+                if(status.status==='failed')throw Error(status.error||'Video generation did not finish.');
+                if(status.status==='completed'){advanceCreationProgress(thinking,2);media={kind:'video',url:status.videoUrl,quality:options.quality,duration:Number(options.duration),format:options.format,model:options.model};break;}
             }
             if(!media)throw Error('The video is taking longer than expected. Completed videos appear in Profile.');
         }else{

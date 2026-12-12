@@ -65,6 +65,7 @@ function metadata(row) {
         title: row.title,
         description: row.description,
         active: !!row.slug,
+        showCreator: row.show_creator === true,
         revision: row.revision,
         plays: Number(row.plays) || 0,
         createdAt: row.created_at,
@@ -74,7 +75,7 @@ function metadata(row) {
     };
 }
 
-const draftFields = `d.id,d.title,d.description,d.plays,d.revision,d.created_at,d.updated_at,
+const draftFields = `d.id,d.title,d.description,d.plays,d.show_creator,d.revision,d.created_at,d.updated_at,
     (d.html <> '') AS has_saved_code,p.slug,p.expires_at`;
 const activeJoin = 'LEFT JOIN studio_game_links p ON p.game_id=d.id AND p.expires_at>clock_timestamp()';
 
@@ -96,6 +97,7 @@ function createPublicationsStore({ getPool, getSecret, review, charge, ensureUse
                     );
                     ALTER TABLE studio_publications ADD COLUMN IF NOT EXISTS description TEXT NOT NULL DEFAULT '';
                     ALTER TABLE studio_publications ADD COLUMN IF NOT EXISTS plays BIGINT NOT NULL DEFAULT 0;
+                    ALTER TABLE studio_publications ADD COLUMN IF NOT EXISTS show_creator BOOLEAN NOT NULL DEFAULT FALSE;
                     CREATE INDEX IF NOT EXISTS studio_publications_owner_idx
                         ON studio_publications(owner_id,active,updated_at DESC);
                     CREATE TABLE IF NOT EXISTS studio_game_links (
@@ -174,13 +176,14 @@ function createPublicationsStore({ getPool, getSecret, review, charge, ensureUse
                 }
                 if (publish && await countActive(client, user.id) >= MAX_ACTIVE) throw publicationLimit();
 
-                const fields = 'id,title,description,revision,created_at,updated_at';
+                const fields = 'id,title,description,revision,created_at,updated_at,show_creator';
+                const showCreator=typeof input?.showCreator==='boolean'?input.showCreator:row?.show_creator===true;
                 const { rows } = row
-                    ? await client.query(`UPDATE studio_publications SET title=$3,description=$4,html=$5,
+                    ? await client.query(`UPDATE studio_publications SET title=$3,description=$4,html=$5,show_creator=$6,
                         revision=revision+1,updated_at=NOW() WHERE id=$1 AND owner_id=$2 RETURNING ${fields}`,
-                        [gameId, user.id, data.title, data.description, data.html])
-                    : await client.query(`INSERT INTO studio_publications (id,owner_id,title,description,html,active)
-                        VALUES ($1,$2,$3,$4,$5,FALSE) RETURNING ${fields}`, [gameId, user.id, data.title, data.description, data.html]);
+                        [gameId, user.id, data.title, data.description, data.html, showCreator])
+                    : await client.query(`INSERT INTO studio_publications (id,owner_id,title,description,html,active,show_creator)
+                        VALUES ($1,$2,$3,$4,$5,FALSE,$6) RETURNING ${fields}`, [gameId, user.id, data.title, data.description, data.html, showCreator]);
 
                 if (!publish) {
                     await client.query('COMMIT');
@@ -238,7 +241,7 @@ function createPublicationsStore({ getPool, getSecret, review, charge, ensureUse
     async function read(slug, includeHtml = false) {
         if (!validSlug(slug)) return null;
         const pool = await ready();
-        const { rows } = await pool.query(`SELECT p.slug,p.creator_name,p.expires_at,
+        const { rows } = await pool.query(`SELECT p.slug,CASE WHEN d.show_creator THEN p.creator_name END AS creator_name,p.expires_at,
             d.title,d.description,d.revision${includeHtml ? ',d.html' : ''} FROM studio_game_links p
             JOIN studio_publications d ON d.id=p.game_id WHERE p.slug=$1 AND p.expires_at>clock_timestamp()`, [slug]);
         return rows[0] || null;
@@ -246,12 +249,12 @@ function createPublicationsStore({ getPool, getSecret, review, charge, ensureUse
 
     async function browse(page, query = '', category = 'New', sort = 'newest') {
         const pool = await ready();
-        const { rows } = await pool.query(`SELECT p.slug,p.creator_name,d.title,d.description,d.plays
+        const { rows } = await pool.query(`SELECT p.slug,CASE WHEN d.show_creator THEN p.creator_name END AS creator_name,d.title,d.description,d.plays
             FROM studio_game_links p JOIN studio_publications d ON d.id=p.game_id
             WHERE p.expires_at>clock_timestamp()
                 AND ($3 = '' OR strpos(lower(d.title), lower($3)) > 0
                     OR strpos(lower(d.description), lower($3)) > 0
-                    OR strpos(lower(p.creator_name), lower($3)) > 0)
+                    OR (d.show_creator AND strpos(lower(p.creator_name), lower($3)) > 0))
             AND ($4 NOT IN ('Puzzle','Arcade') OR
                     CASE WHEN concat(d.title,' ',d.description) ~* '(puzzle|sudoku|crossword|logic|word game|match.?three)' THEN 'Puzzle'
                          WHEN concat(d.title,' ',d.description) ~* '(arcade|snake|runner|platform|pong|breakout|shooter)' THEN 'Arcade' END = $4)
@@ -306,18 +309,27 @@ function wrapper(row) {
         details[open] .show-label,details:not([open]) .hide-label{display:none}
         footer{font-size:.88rem;border-top:1px solid #2b3039}
         @media(max-width:540px){#stage{height:max(340px,66dvh);border-radius:12px}.controls button{min-height:44px}}
+        html,body{height:100%;overflow:hidden}
+        body{display:grid;grid-template-rows:minmax(0,1fr)}
+        body>header,body>footer{display:none}
+        main.shell{display:flex;flex-direction:column;width:100%;height:100dvh;max-width:none;padding:0;overflow:auto}
+        .game-bar{flex:none;align-items:center;margin:0;padding:8px max(10px,env(safe-area-inset-right));background:#16181d}
+        .game-bar h1{font-size:clamp(1rem,2.8vw,1.4rem)}
+        #stage{flex:1 1 auto;min-height:0;height:auto;width:100%;border:0;border-radius:0;box-shadow:none}
+        #stage:fullscreen{height:100%;width:100%}
+        main>details{flex:none;margin:0;border-radius:0;padding-block:4px}
+        .player-footer{padding-block:3px max(3px,env(safe-area-inset-bottom))}
+        @media(max-width:540px){#stage{height:auto;min-height:0;border-radius:0}.game-bar button{min-height:38px;padding:5px 8px}}
         </style></head><body>
-        <header><div class="shell"><a href="/games" id="back">← Back to Games</a><a href="/">GoldenoAI</a></div></header>
         <main class="shell"><div class="game-bar">
-            <div class="identity"><h1>${title}</h1><p class="byline"><span id="by">By</span> ${creator}</p></div>
+            <div class="identity"><h1>${title}</h1>${creator ? `<p class="byline"><span id="by">By</span> ${creator}</p>` : ''}</div>
             <div class="controls"><button type="button" id="restart">Restart</button><button type="button" id="fullscreen">Full screen</button></div>
         </div>
         <div id="stage"><iframe id="game" title="${title}" sandbox="allow-scripts" credentialless referrerpolicy="no-referrer" src="${src}"></iframe>
-        <div class="player-footer"><span id="builtBy">Made with GoldenoAI Studio</span><div class="controls">
+        <div class="player-footer"><a href="/?mode=game" id="builtBy">Made with GoldenoAI</a><div class="controls">
         <a href="/games" id="playerBack">Back to Games</a><button type="button" id="exitFullscreen" hidden>Exit full screen</button></div></div></div>
         ${description ? '<details><summary><span class="show-label">Show description</span><span class="hide-label">Hide description</span></summary><p>' + description + '</p></details>' : ''}
         </main>
-        <footer class="shell"><a id="buildYours" href="/?mode=game" target="_blank" rel="noopener">Build yours now ↗</a></footer>
         <script nonce="${nonce}">
         const game=document.getElementById('game'),stage=document.getElementById('stage');
         document.getElementById('restart').onclick=()=>{game.src=game.getAttribute('src')};
@@ -333,7 +345,7 @@ function wrapper(row) {
             if(localStorage.getItem('goldenspaceai_language')==='ar'){
                 document.documentElement.lang='ar';document.documentElement.dir='rtl';
                 const labels={back:'العودة إلى الألعاب',playerBack:'العودة إلى الألعاب',exitFullscreen:'الخروج من ملء الشاشة',by:'المنشئ:',restart:'إعادة التشغيل',fullscreen:'ملء الشاشة',builtBy:'صُنعت باستخدام استوديو جولدن سبيس',buildYours:'أنشئ لعبتك الآن ↗'};
-                for(const [id,label] of Object.entries(labels))document.getElementById(id).textContent=label;
+                for(const [id,label] of Object.entries(labels)){const element=document.getElementById(id);if(element)element.textContent=label;}
                 const show=document.querySelector('.show-label'),hide=document.querySelector('.hide-label');
                 if(show)show.textContent='إظهار الوصف';if(hide)hide.textContent='إخفاء الوصف';
             }
@@ -489,7 +501,7 @@ function galleryCard(game) {
     return `<article class="card">
         <div class="cover" style="--accent:${accent};--base:${base}" aria-hidden="true"><span>${escape(initial.toUpperCase())}</span></div>
         <div class="card-copy">
-            <div><h3>${escape(game.title)}</h3><p class="byline">By ${escape(game.creator_name)} · ${Number(game.plays)||0} plays</p></div>
+            <div><h3>${escape(game.title)}</h3><p class="byline">${game.creator_name ? 'By '+escape(game.creator_name)+' · ' : ''}${Number(game.plays)||0} plays</p></div>
             ${galleryDescription(game.description)}
             <a class="button play" href="/play/${escape(game.slug)}" aria-label="Play ${escape(game.title)}">Play now <span aria-hidden="true">&nbsp;↗</span></a>
         </div></article>`;
@@ -500,7 +512,7 @@ function gamesPage(res, { page, query, rows, category = 'New', sort = 'newest', 
     const featured = !query && page === 1 ? games[0] : null;
     const hero = featured ? `<section class="hero" aria-labelledby="hero-title">
         <div class="hero-copy"><span class="eyebrow">New in the gallery</span>
-        <h1 id="hero-title">${escape(featured.title)}</h1><p>By ${escape(featured.creator_name)}</p>
+        <h1 id="hero-title">${escape(featured.title)}</h1>${featured.creator_name ? `<p>By ${escape(featured.creator_name)}</p>` : ''}
         ${galleryDescription(featured.description)}
         <a class="button primary" href="/play/${escape(featured.slug)}">Play featured game ↗</a></div>
         <div class="art" aria-hidden="true"><span>✦</span></div></section>` :

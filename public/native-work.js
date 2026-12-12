@@ -115,11 +115,10 @@ async function sendWorkMedia(tool,text){
         const isImage=tool==='image'||tool==='edit-image';
         if(currentChatId===id){
             if(isImage)thinking=showThinkingIndicator('thinking',{
-                title:tool==='edit-image'?'I’ll edit your image.':'I’ll create your image.',
-                kind:'image',brief:text,stages:[tool==='edit-image'?'Editing the image':'Generating the image','Preparing the preview']
+                kind:'image',stages:[tool==='edit-image'?'Editing the image':'Generating the image','Preparing the preview']
             });
             else if(tool==='video')thinking=showThinkingIndicator('thinking',{
-                title:'I’ll create your video.',brief:text,stages:['Submitting the video request','Generating video','Preparing the preview']
+                stages:['Submitting the video request','Generating video','Preparing the preview']
             });
             else thinking=showThinkingIndicator('Searching for media');
         }
@@ -200,20 +199,13 @@ function previewWorkDocument(index){
     openNativePreview(artifact.title||'Document preview',list);
 }
 
-function mountCreationProgress(message,{title,brief,stages,kind}){
+function mountCreationProgress(message,{stages,kind}){
     message.classList.add('creation-progress');
     message._creationStages=stages;
     const indicator=message.querySelector('.thinking-indicator');
     const intro=document.createElement('div');
     intro.className='creation-intro';
-    const heading=document.createElement('strong');
-    heading.textContent=title;
-    intro.append(heading);
-    if(brief){
-        const context=document.createElement('p');
-        context.textContent=String(brief).trim().replace(/\s+/g,' ').slice(0,180);
-        intro.append(context);
-    }
+    intro.hidden=true;
     indicator.prepend(intro);
     if(kind==='image'){
         const canvas=document.createElement('div');
@@ -255,4 +247,12 @@ function renderCompletedCreation(stages){
     if(!Array.isArray(stages)||!stages.length)return '';
     return '<details class="creation-timeline creation-complete"><summary>View completed steps</summary><ol>'+
         stages.map(stage=>'<li class="step-complete">'+escapeHtmlRaw(stage)+'</li>').join('')+'</ol></details>';
+}
+
+function updateCreationReply(id,reply){
+    if(!reply)return;
+    const intro=document.getElementById(id)?.querySelector('.creation-intro');
+    if(!intro||!intro.hidden)return;
+    intro.textContent=reply;
+    intro.hidden=false;
 }

@@ -61,3 +61,5 @@ body.gsa-chat .message.ai.creation-progress .ai-block{padding-inline-start:0;bor
 .gsa-chat .creation-progress .creation-intro[hidden]{display:none}
 .gsa-chat .creation-progress .thinking-indicator{gap:10px}
 .gsa-chat .creation-progress .thinking-mode-pill{display:none}
+
+.creation-elapsed{margin-inline-start:auto;padding:4px 8px;white-space:nowrap;border:1px solid var(--product-line);border-radius:8px;font-size:.8rem;font-variant-numeric:tabular-nums;color:var(--product-muted)}

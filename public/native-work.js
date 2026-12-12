@@ -203,6 +203,21 @@ function mountCreationProgress(message,{stages,kind}){
     message.classList.add('creation-progress');
     message._creationStages=stages;
     const indicator=message.querySelector('.thinking-indicator');
+    const elapsed=document.createElement('span');
+    elapsed.className='creation-elapsed';
+    elapsed.setAttribute('aria-live','off');
+    indicator.querySelector('.thinking-row').append(elapsed);
+    const started=performance.now();
+    const updateClock=()=>{
+        const seconds=Math.floor((performance.now()-started)/1000);
+        elapsed.textContent=Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
+        elapsed.setAttribute('aria-label',seconds+' seconds elapsed');
+    };
+    updateClock();
+    message._creationClock=setInterval(()=>{
+        if(!message.isConnected){clearInterval(message._creationClock);return}
+        updateClock();
+    },1000);
     const intro=document.createElement('div');
     intro.className='creation-intro';
     intro.hidden=true;

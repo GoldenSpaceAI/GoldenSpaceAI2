@@ -161,6 +161,9 @@ const PLAN_DEFS = {
     }
 };
 
+const SHARED_AI_CREDITS_CUTOFF = Date.parse('2026-12-12T17:15:00Z');
+const SHARED_AI_CREDITS_ENABLED = process.env.SHARED_AI_CREDITS !== 'false';
+
 const PLAN_RANK = { free: 0, plus: 1, pro: 2, max: 3, custom: 1 };
 const CUSTOM_MODEL_ACCESS_FEES = { thinking: 2.50, expert4: 3.50, expert16: 7.00 };
 const CUSTOM_MODEL_USAGE = { thinking: 1.00, expert4: 2.50, expert16: 5.00 };
@@ -2337,7 +2340,7 @@ function createPlansStore(dataDir, options = {}) {
             ));
         }
 
-        const shared=String(deviceId||'').startsWith('u_')&&process.env.SHARED_AI_CREDITS==='true'&&Number.isFinite(Date.parse(process.env.SHARED_AI_CREDITS_CUTOFF||''));
+        const shared=String(deviceId||'').startsWith('u_')&&SHARED_AI_CREDITS_ENABLED;
         let displayQuotas=quotas;
         if(shared){
             const {available}=getCredits(deviceId);
@@ -2591,8 +2594,8 @@ function createPlansStore(dataDir, options = {}) {
             changed = true;
         }
         c.creditScheduleVersion=2;
-        if(process.env.SHARED_AI_CREDITS==='true') {
-            changed=carryLegacyAiBalance(ownerKey,c,effective,Date.parse(process.env.SHARED_AI_CREDITS_CUTOFF||''))||changed;
+        if(SHARED_AI_CREDITS_ENABLED&&String(ownerKey).startsWith('u_')) {
+            changed=carryLegacyAiBalance(ownerKey,c,effective,SHARED_AI_CREDITS_CUTOFF)||changed;
         }
         if(changed){store.credits[ownerKey]=c;save();}
         return c;
@@ -3807,6 +3810,7 @@ module.exports = {
     priceStudioCredits,
     priceCustomPlan,
     priceCreditCustomPlan,
+    SHARED_AI_CREDITS_ENABLED,
     adminTokenFromPasskey,
     parseCookies,
     isAdminAuthed,

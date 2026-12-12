@@ -4,7 +4,8 @@
  */
 const LONG_CONTEXT_PROMPT_TOKENS = 200000;
 const MODEL_PRICING = {
-  'deepseek-flash': { input: 0.30, output: 1.20, inputLong: 0.30, outputLong: 1.20 },
+  'deepseek-flash': { input: 0.30, output: 1.20, cacheHit: 0.006, inputLong: 0.30, outputLong: 1.20 },
+  'deepseek-v4-pro': { input: 1.32, output: 3.96, cacheHit: 0.044 },
   'gpt-4o-mini': { input: 0.15, output: 0.60 },
   'grok-4.3': { input: 1.25, output: 2.50, inputLong: 2.50, outputLong: 5.00 },
   'grok-4.20-multi-agent-0309': { input: 1.25, output: 2.50, inputLong: 2.50, outputLong: 5.00 },
@@ -35,6 +36,17 @@ function isDeepSeekPeakTime(date = new Date()) {
   const day = d.getUTCDay(), hour = d.getUTCHours();
   return day >= 1 && day <= 5 && ((hour >= 1 && hour < 4) || (hour >= 6 && hour < 10));
 }
+// DeepSeek's peak windows are off-peak on mainland China's published holidays.
+const DEEPSEEK_PRO_HOLIDAYS_2027 = [
+  ['2027-01-01','2027-01-03'], ['2027-02-05','2027-02-13'],
+  ['2027-04-03','2027-04-05'], ['2027-05-01','2027-05-05'],
+  ['2027-06-09','2027-06-09'], ['2027-09-15','2027-09-15'],
+  ['2027-10-01','2027-10-07']
+];
+function isDeepSeekProHoliday(at) {
+  const date = new Date(new Date(at).getTime() + 8 * 3600000).toISOString().slice(0, 10);
+  return DEEPSEEK_PRO_HOLIDAYS_2027.some(([first,last]) => first <= date && date <= last);
+}
 function costFromUsage(model, promptTokens, completionTokens, options = {}) {
   const prompt = Math.max(0, Number(promptTokens) || 0);
   const completion = Math.max(0, Number(completionTokens) || 0);
@@ -47,11 +59,14 @@ function costFromUsage(model, promptTokens, completionTokens, options = {}) {
   let cacheMissTokens = Math.min(prompt - cacheHitTokens, Math.max(0, Number(options.cacheMissTokens) || 0));
   let costUsd;
   if (provider === 'deepseek') {
-    const multiplier = isDeepSeekPeakTime(options.at || new Date()) ? 1 : 0.5;
-    inputRate = 0.30 * multiplier;
-    outputRate = 1.20 * multiplier;
+    const at = options.at || new Date();
+    const deepseekRates = rates.cacheHit == null ? MODEL_PRICING['deepseek-flash'] : rates;
+    const holiday = normalizeModelId(model).startsWith('deepseek-v4-pro') && isDeepSeekProHoliday(at);
+    const multiplier = isDeepSeekPeakTime(at) && !holiday ? 1 : 0.5;
+    inputRate = deepseekRates.input * multiplier;
+    outputRate = deepseekRates.output * multiplier;
     if (cacheHitTokens + cacheMissTokens < prompt) cacheMissTokens = prompt - cacheHitTokens;
-    costUsd = cacheHitTokens / 1e6 * 0.006 * multiplier +
+    costUsd = cacheHitTokens / 1e6 * deepseekRates.cacheHit * multiplier +
       cacheMissTokens / 1e6 * inputRate + completion / 1e6 * outputRate;
   } else {
     costUsd = prompt / 1e6 * inputRate + completion / 1e6 * outputRate;

@@ -4,10 +4,27 @@ let openWorkPreview = null;
 let workPublishingTarget = null;
 let pendingWorkEdit = null;
 
+function getChatWorkArtifact(message, index, source) {
+    if (message?.workArtifact) return message.workArtifact;
+    if (!source || index < 1) return null;
+    // Older inline previews may predate Work metadata. Recover only explicit game requests.
+    const messages = chats[currentChatId]?.messages || [];
+    const request = messages.slice(0, index).reverse().find(turn => turn?.role === 'user');
+    if (requestedWorkKind(request?.content) !== 'game') return null;
+    const title = (source.match(/<title\b[^>]*>([^<]*)<\/title>/i)?.[1] || '').trim().slice(0, 100);
+    return { kind: 'game', title: title || 'Game' };
+}
+
+function chatGamePublishLabel(artifact) {
+    const publication = artifact.publication;
+    return publication?.active && Date.parse(publication.expiresAt) > Date.now()
+        ? 'Share game' : 'Publish game';
+}
+
 function renderChatWorkCard(artifact, index) {
     const publish = artifact.kind === 'game' && isLoggedIn()
         ? '<button type="button" onclick="publishChatWork(' + index + ')">' +
-            (artifact.publication?.active ? 'Share game' : 'Publish game') + '</button>'
+            chatGamePublishLabel(artifact) + '</button>'
         : '';
     return '<section class="chat-work-card"><strong>' + escapeHtmlRaw(artifact.title) + '</strong>' +
         '<button type="button" onclick="openChatWorkPreview(' + index + ')">Preview</button>' +
@@ -47,14 +64,20 @@ function selectChatWorkVersion(text, chatId) {
 function openChatWorkPreview(index, edit = false) {
     const message = chats[currentChatId]?.messages[index];
     const source = extractRunnableChatHtml(message?.runnablePreview);
-    if (!source || !message.workArtifact) return;
+    const artifact = getChatWorkArtifact(message, index, source);
+    if (!source || !artifact) return;
     const dialog = document.getElementById('chatWorkPreview');
     openWorkPreview = {
         chatId: currentChatId,
         message,
         returnFocus: dialog.open ? openWorkPreview?.returnFocus : document.activeElement
     };
-    document.getElementById('chatWorkTitle').textContent = message.workArtifact.title;
+    document.getElementById('chatWorkTitle').textContent = artifact.title;
+    const publish = document.getElementById('chatWorkPublish');
+    if (publish) {
+        publish.hidden = artifact.kind !== 'game' || !isLoggedIn();
+        publish.textContent = chatGamePublishLabel(artifact);
+    }
     document.getElementById('chatWorkBody').innerHTML = renderRunnableChatPreview(source);
     document.getElementById('chatWorkStatus').hidden = true;
     document.getElementById('chatWorkEdit').hidden = false;
@@ -85,6 +108,8 @@ function editChatWorkSource() {
     input.value = openWorkPreview.message.runnablePreview;
     document.getElementById('chatWorkBody').replaceChildren(input);
     document.getElementById('chatWorkEdit').hidden = true;
+    const publish = document.getElementById('chatWorkPublish');
+    if (publish) publish.hidden = true;
     document.getElementById('chatWorkSave').hidden = false;
     input.focus();
 }
@@ -101,7 +126,8 @@ function saveChatWorkVersion() {
         return;
     }
     const time = new Date().toISOString();
-    const previous = openWorkPreview.message.workArtifact;
+    const previous = getChatWorkArtifact(openWorkPreview.message, chat.messages.indexOf(openWorkPreview.message), source);
+    if (!previous) return;
     const index = chat.messages.push({
         role: 'ai', content: 'Edited version saved.', timestamp: time,
         tool: 'work', generationStatus: 'completed',
@@ -121,8 +147,9 @@ function saveChatWorkVersion() {
 function downloadChatWork(index) {
     const message = chats[currentChatId]?.messages[index];
     const source = extractRunnableChatHtml(message?.runnablePreview);
-    if (!source || !message.workArtifact) return;
-    const title = message.workArtifact.title.replace(/[^a-z0-9_-]+/gi, '-').replace(/^-+|-+$/g, '');
+    const artifact = getChatWorkArtifact(message, index, source);
+    if (!source || !artifact) return;
+    const title = artifact.title.replace(/[^a-z0-9_-]+/gi, '-').replace(/^-+|-+$/g, '');
     const url = URL.createObjectURL(new Blob([source], { type: 'text/html' }));
     const link = document.createElement('a');
     link.href = url;
@@ -131,11 +158,18 @@ function downloadChatWork(index) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+function publishOpenChatWork() {
+    if (openWorkPreview?.chatId !== currentChatId) return;
+    const index = chats[currentChatId]?.messages.indexOf(openWorkPreview.message);
+    if (index >= 0) publishChatWork(index);
+}
+
 function publishChatWork(index) {
     const message = chats[currentChatId]?.messages[index];
     const source = extractRunnableChatHtml(message?.runnablePreview);
-    if (!window.StudioPublishing || message?.workArtifact?.kind !== 'game' || !source || !isLoggedIn()) return;
-    const artifact = { kind: 'code', data: source, title: message.workArtifact.title, publication: message.workArtifact.publication };
+    const work = getChatWorkArtifact(message, index, source);
+    if (!window.StudioPublishing || work?.kind !== 'game' || !source || !isLoggedIn()) return;
+    const artifact = { kind: 'code', data: source, title: work.title, publication: work.publication };
     workPublishingTarget = { chatId: currentChatId, message, artifact };
     window.StudioPublishing.open(artifact);
 }
@@ -153,7 +187,13 @@ window.studioPublicationContext = {
     refreshCredits: () => loadPlanStatus(),
     save: (artifact) => {
         if (workPublishingTarget?.artifact !== artifact) return;
-        workPublishingTarget.message.workArtifact.publication = artifact.publication;
+        const message = workPublishingTarget.message;
+        message.workArtifact ||= { kind: 'game', title: artifact.title };
+        message.workArtifact.publication = artifact.publication;
+        if (openWorkPreview?.message === message) {
+            const button = document.getElementById('chatWorkPublish');
+            if (button) button.textContent = chatGamePublishLabel(message.workArtifact);
+        }
         saveChatsLocal();
         void syncChatToServer(workPublishingTarget.chatId);
         if (currentChatId === workPublishingTarget.chatId && !isSending) loadChat();

@@ -4418,7 +4418,7 @@ html:not(.light) .quiz-card{color:#f4f0e7}html.light .quiz-card{color:#201b12;ba
   <link rel="stylesheet" href="/chat-work.css">
   <link rel="stylesheet" href="/studio-publishing.css?v=2">
   <script defer src="/studio-publishing.js?v=3"></script>
-  <script defer src="/chat-work.js"></script>
+  <script defer src="/chat-work.js?v=2"></script>
   <link rel="stylesheet" href="/product.css?v=20261123-2">
 <style id="live-professional-polish">
 .live-page{background:radial-gradient(900px 520px at 50% 8%,rgba(212,175,55,.09),transparent 62%),var(--bg,#0a0a0a)}
@@ -5402,6 +5402,7 @@ body.gsa-chat .interactive-tool p{margin:.6rem 0;overflow-wrap:anywhere}
             <button id="chatWorkClose" type="button" onclick="closeChatWorkPreview()">Back to chat</button>
             <h2 id="chatWorkTitle"></h2>
             <button type="button" class="chat-work-expand" aria-pressed="false" onclick="expandChatWorkPreview(this)">Expand</button>
+            <button type="button" id="chatWorkPublish" hidden onclick="publishOpenChatWork()">Publish game</button>
             <button type="button" id="chatWorkEdit" onclick="editChatWorkSource()">Edit code</button>
             <button type="button" id="chatWorkSave" hidden onclick="saveChatWorkVersion()">Save version</button>
         </header>
@@ -7576,10 +7577,10 @@ body.gsa-chat .interactive-tool p{margin:.6rem 0;overflow-wrap:anywhere}
 
         function requestedWorkKind(text) {
             const prompt = String(text || '').trim();
-            const command = /^(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:build|create|make|generate|develop|design|code)\s+(?:me\s+)?(?!\b(?:the|this|our|my|that)\b)(?:(?:a|an|another)\s+)?((?:(?!\b(?:for|about|of|using|to|description|review|summary|guide|story|instructions)\b)[\w-]+\s+){0,5})(games?|web\s+(?:sites?|apps?)|websites?|webpages?|landing\s+pages?)\b(?!\s+(?:description|review|guide|summary|instructions)\b)/i.exec(prompt);
+            const command = /^(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:build|create|make|generate|develop|design|code)\s+(?:me\s+)?(?!\b(?:the|this|our|my|that)\b)(?:(?:a|an|another)\s+)?((?:(?!\b(?:for|about|of|using|to|description|review|summary|guide|story|instructions)\b)[\w-]+,?\s+){0,5})(mini[ -]?games?|games?|web\s+(?:sites?|apps?)|websites?|webpages?|landing\s+pages?)\b(?!\s+(?:description|review|guide|summary|instructions)\b)/i.exec(prompt);
             if (!command && /^(?:please\s+)?(?:build|make|create|generate)\s+(?:the|this|that|my)\s+ga(?:m|n)e[.!]?$/i.test(prompt))return 'game';
             if (!command) return wantsRunnableChatPreview(prompt) ? 'website' : null;
-            return /^games?$/i.test(command[2]) ? 'game' : 'website';
+            return /^(?:mini[ -]?)?games?$/i.test(command[2]) ? 'game' : 'website';
         }
 
         function requestedStudyArtifact(messages) {
@@ -10301,7 +10302,9 @@ body.gsa-chat .interactive-tool p{margin:.6rem 0;overflow-wrap:anywhere}
                 if (msg.documentArtifact) inner += renderDocumentArtifactHtml(msg.documentArtifact, typeof index === 'number' ? index : -1);
                 if (msg.visualizations) inner += renderInteractiveVisualizationHtml(msg.visualizations, typeof index === 'number' ? index : -1);
                 const preview = extractRunnableChatHtml(msg.runnablePreview);
-                if (preview && msg.workArtifact && typeof index === 'number' && typeof renderChatWorkCard === 'function') inner += renderChatWorkCard(msg.workArtifact, index);
+                const workArtifact = preview && typeof index === 'number' && typeof getChatWorkArtifact === 'function'
+                    ? getChatWorkArtifact(msg, index, preview) : msg.workArtifact;
+                if (preview && workArtifact && typeof index === 'number' && typeof renderChatWorkCard === 'function') inner += renderChatWorkCard(workArtifact, index);
                 else if (preview) inner += renderRunnableChatPreview(preview);
                 if (msg.studyArtifact) inner += renderStudyArtifactHtml(msg.studyArtifact, typeof index === 'number' ? index : -1);
                 inner += '<div class="message-actions">' +

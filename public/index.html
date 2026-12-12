@@ -4877,7 +4877,7 @@ body.gsa-chat .message.ai .ai-block{padding-inline-start:0;border-inline-start:0
 .mode-picker button[aria-pressed=true],.mode-picker button:hover{border-color:var(--product-accent)}
 .mode-picker strong,.mode-picker small{display:block}.mode-picker small{margin-top:6px;line-height:1.4;color:var(--text-muted)}
 @media(max-width:600px){.mode-picker{grid-template-columns:1fr}.mode-picker button{padding:11px 14px}.mode-picker small{margin-top:2px}}
-</style><link rel="stylesheet" href="/native-work.css?v=6"><script id="welcomeToolsScript" src="/native-work.js?v=8" defer></script><style>
+</style><link rel="stylesheet" href="/native-work.css?v=6"><script id="welcomeToolsScript" src="/native-work.js?v=9" defer></script><style>
 .home-suggestions{grid-row:3;display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 0}
 .home-suggestions button{border:1px solid var(--product-line);border-radius:12px;padding:9px 13px;min-height:42px;background:var(--product-surface);color:var(--product-ink);font:500 .88rem Inter,system-ui,sans-serif;cursor:pointer}
 .home-suggestions button:hover,.home-suggestions button:focus-visible{border-color:var(--product-accent);background:var(--product-accent-wash)}
@@ -4928,6 +4928,15 @@ body.gsa-chat .pull-new-chat-ring>span{width:45px;height:45px;font-size:1.5rem}
 </style><style>
 body.gsa-chat #messagesContainer{translate:0 var(--pull-content-offset,0px);transition:translate .2s cubic-bezier(.2,.65,.35,1)}
 body.gsa-chat #messagesContainer.pull-content-active{transition:none}
+body.gsa-chat .message[data-index] :is(.message-bubble,.ai-block){-webkit-touch-callout:none}
+body.gsa-chat .message[data-index]:focus-visible{outline:2px solid var(--product-accent);outline-offset:3px;border-radius:10px}
+body.gsa-chat .message-context-menu{position:fixed;z-index:2000;min-width:168px;max-width:calc(100vw - 16px);padding:6px;border:1px solid var(--product-line);border-radius:14px;background:var(--product-surface);color:var(--product-ink);box-shadow:0 12px 36px #0003;text-align:start}
+body.gsa-chat .message-context-menu[hidden]{display:none}
+.message-context-time{padding:8px 10px;color:var(--product-muted);font-size:.78rem;font-variant-numeric:tabular-nums}
+.message-context-menu button{display:flex;align-items:center;gap:9px;width:100%;min-height:44px;padding:8px 10px;border:0;border-radius:8px;background:transparent;color:inherit;font:inherit;text-align:start;cursor:pointer}
+.message-context-menu button:is(:hover,:focus-visible){background:var(--product-raised)}
+.message-context-menu button svg{color:var(--product-accent)}
+.work-stream-code .live-code-title{display:block;margin-top:12px;font-size:.78rem;font-weight:650;color:var(--product-muted)}
 body.gsa-chat #plusMenu{max-height:min(58vh,520px);max-height:min(58dvh,520px);overflow-y:auto;overscroll-behavior:contain}
 body.gsa-chat #plusMenu .composer-work-tools{min-width:0}
 body.gsa-chat #plusMenu #workMenuItems{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding:0}
@@ -7548,6 +7557,8 @@ body.gsa-chat #plusMenu #workMenuItems small{display:none}
         function loadChat() {
             const container = document.getElementById('messagesContainer');
             nativeWorkTool='';
+            const menu=document.getElementById('messageContextMenu');
+            if(menu)menu.hidden=true;
             document.getElementById('requestTool').value='auto';
             document.getElementById('messageInput').placeholder=defaultChatPlaceholder;
             container.innerHTML = '';
@@ -9048,11 +9059,6 @@ body.gsa-chat #plusMenu #workMenuItems small{display:none}
                 }
                 if (regen) regen.style.display = isLast ? 'inline-flex' : 'none';
             }
-            const users = document.querySelectorAll('#messagesContainer .message.user');
-            for (let i = 0; i < users.length; i++) {
-                const edit = users[i].querySelector('.edit-btn');
-                if (edit) edit.style.display = (i === users.length - 1) ? 'inline-flex' : 'none';
-            }
         }
 
         function friendlyError(err) {
@@ -9190,20 +9196,103 @@ body.gsa-chat #plusMenu #workMenuItems small{display:none}
             } catch (e) { return ''; }
         }
 
-        function bindMessageTimeGestures(div) {
-            if (!div || div._timeBound) return;
-            div._timeBound = true;
-            let timer = null;
-            div.addEventListener('pointerdown', function() {
-                timer = setTimeout(function() {
-                    div.classList.add('show-time');
-                    setTimeout(function() { div.classList.remove('show-time'); }, 2600);
-                }, 480);
+        function bindMessageActions(messages) {
+            const menu=document.createElement('div');
+            menu.id='messageContextMenu';
+            menu.className='message-context-menu';
+            menu.hidden=true;
+            menu.tabIndex=-1;
+            menu.setAttribute('role','group');
+            menu.setAttribute('aria-label','Message options');
+            document.body.append(menu);
+            const interactive='a,button,input,textarea,select,summary,pre,video,iframe,[contenteditable]';
+            let pending=null, origin=null;
+
+            function cancelHold(){
+                if(pending)clearTimeout(pending.timer);
+                pending=null;
+            }
+
+            function closeMenu(restoreFocus=false){
+                menu.hidden=true;
+                if(restoreFocus&&origin?.isConnected)origin.focus({preventScroll:true});
+                origin=null;
+            }
+
+            function openMenu(message,x,y,keyboard=false){
+                const index=Number(message.dataset.index);
+                const turns=chats[currentChatId]?.messages;
+                const time=formatMsgTime(turns?.[index]?.timestamp);
+                const editable=turns?.[index]?.role==='user' && turns.findLastIndex(turn=>turn.role==='user')===index;
+                if(!time&&!editable)return false;
+                const chatId=currentChatId;
+                origin=message;
+                menu.replaceChildren();
+                if(time){
+                    const label=document.createElement('div');
+                    label.className='message-context-time';
+                    label.textContent=(editable||message.classList.contains('user')?'Sent at ':'Replied at ')+time;
+                    menu.append(label);
+                }
+                if(editable){
+                    const edit=document.createElement('button');
+                    edit.type='button';
+                    edit.innerHTML=ICO.edit+'<span>Edit message</span>';
+                    edit.addEventListener('click',()=>{
+                        closeMenu();
+                        if(chatId===currentChatId)void editLastUserMessage(index);
+                    });
+                    menu.append(edit);
+                }
+                menu.hidden=false;
+                const viewport=window.visualViewport;
+                const left=viewport?.offsetLeft||0, top=viewport?.offsetTop||0;
+                const right=left+(viewport?.width||window.innerWidth), bottom=top+(viewport?.height||window.innerHeight);
+                const box=menu.getBoundingClientRect();
+                menu.style.left=Math.max(left+8,Math.min(x,right-box.width-8))+'px';
+                menu.style.top=Math.max(top+8,Math.min(y+10,bottom-box.height-8))+'px';
+                if(keyboard)(menu.querySelector('button')||menu).focus({preventScroll:true});
+                return true;
+            }
+
+            function messageAt(target){
+                return target.closest(interactive)?null:target.closest('.message[data-index]');
+            }
+
+            messages.addEventListener('contextmenu',event=>{
+                const message=messageAt(event.target);
+                if(!message)return;
+                cancelHold();
+                if(openMenu(message,event.clientX,event.clientY))event.preventDefault();
             });
-            const clear = function() { if (timer) { clearTimeout(timer); timer = null; } };
-            div.addEventListener('pointerup', clear);
-            div.addEventListener('pointerleave', clear);
-            div.addEventListener('pointercancel', clear);
+            messages.addEventListener('pointerdown',event=>{
+                cancelHold();
+                if(event.pointerType!=='touch'||!event.isPrimary)return;
+                const message=messageAt(event.target);
+                if(!message)return;
+                const {clientX:x,clientY:y,pointerId}=event;
+                pending={pointerId,x,y,timer:setTimeout(()=>{
+                    pending=null;
+                    openMenu(message,x,y);
+                },500)};
+            });
+            messages.addEventListener('pointermove',event=>{
+                if(pending?.pointerId===event.pointerId&&Math.hypot(event.clientX-pending.x,event.clientY-pending.y)>10)cancelHold();
+            });
+            for(const name of ['pointerup','pointercancel','pointerleave'])messages.addEventListener(name,cancelHold);
+            messages.addEventListener('scroll',()=>{cancelHold();closeMenu()},{passive:true});
+            messages.addEventListener('keydown',event=>{
+                if(event.key!=='ContextMenu'&&!(event.shiftKey&&event.key==='F10'))return;
+                const message=messageAt(event.target);
+                if(!message)return;
+                const box=message.getBoundingClientRect();
+                if(openMenu(message,box.left+12,box.top+18,true))event.preventDefault();
+            });
+            document.addEventListener('pointerdown',event=>{if(!menu.contains(event.target))closeMenu()},true);
+            document.addEventListener('keydown',event=>{
+                if(event.key==='Escape'&&!menu.hidden){event.preventDefault();closeMenu(true)}
+            });
+            window.addEventListener('resize',()=>closeMenu());
         }
 
         function isQuizGenerationRequest(text) {
@@ -10024,7 +10113,10 @@ body.gsa-chat #plusMenu #workMenuItems small{display:none}
             if (empty) empty.remove();
             const div = document.createElement('div');
             div.className = 'message ' + msg.role;
-            if (typeof index === 'number') div.setAttribute('data-index', String(index));
+            if (typeof index === 'number') {
+                div.dataset.index=String(index);
+                if(msg.role==='user'||msg.role==='ai')div.tabIndex=0;
+            }
 
             const rawText = msg.content || '';
             let inner = '';
@@ -10062,9 +10154,7 @@ body.gsa-chat #plusMenu #workMenuItems small{display:none}
                 if (preview && msg.workArtifact && typeof index === 'number' && typeof renderChatWorkCard === 'function') inner += renderChatWorkCard(msg.workArtifact, index);
                 else if (preview) inner += renderRunnableChatPreview(preview);
                 if (msg.studyArtifact) inner += renderStudyArtifactHtml(msg.studyArtifact, typeof index === 'number' ? index : -1);
-                const tAi = formatMsgTime(msg.timestamp);
-                inner += (tAi ? '<div class="msg-time">' + escapeHtmlRaw(tAi) + '</div>' : '') +
-                    '<div class="message-actions">' +
+                inner += '<div class="message-actions">' +
                     '<button class="msg-btn" title="Copy" onclick="copyMessage(this)">' + ICO.copy + '</button>' +
                     '<button class="msg-btn" type="button" title="Open reply in editor" aria-label="Open reply in editor" aria-haspopup="dialog" onclick="openReplyInEditor(this)">↗</button>' +
                     '<button class="msg-btn" title="Share" onclick="shareMessage(this)">' + ICO.share + '</button>' +
@@ -10095,11 +10185,6 @@ body.gsa-chat #plusMenu #workMenuItems small{display:none}
                 if (rawText) {
                     inner += '<div data-text="' + escapeAttr(rawText) + '">' + escapeHtml(rawText) + '</div>';
                 }
-                const tUser = formatMsgTime(msg.timestamp);
-                inner += (tUser ? '<div class="msg-time">' + escapeHtmlRaw(tUser) + '</div>' : '') +
-                    '<div class="message-actions">' +
-                    '<button type="button" class="msg-btn edit-btn wide" title="Edit & resend" onclick="editLastUserMessage(' + (typeof index === 'number' ? index : -1) + ')">' + ICO.edit + ' Edit</button>' +
-                    '</div>';
                 inner += '</div>';
                 div.innerHTML = inner;
             }
@@ -11869,6 +11954,7 @@ body.gsa-chat #plusMenu #workMenuItems small{display:none}
             if (!mc || mc._scrollBound) return;
             mc._scrollBound = true;
             bindPullForNewChat(mc);
+            bindMessageActions(mc);
             mc.addEventListener('scroll', function() {
                 stickToBottom = isNearBottom(mc);
                 updateJumpLatestBtn();

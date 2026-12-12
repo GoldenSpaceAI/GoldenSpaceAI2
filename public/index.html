@@ -4926,13 +4926,6 @@ body.gsa-chat .pull-new-chat-ring>span{width:45px;height:45px;font-size:1.5rem}
 </style><style>
 body.gsa-chat #messagesContainer{translate:0 var(--pull-content-offset,0px);transition:translate .2s cubic-bezier(.2,.65,.35,1)}
 body.gsa-chat #messagesContainer.pull-content-active{transition:none}
-.desktop-new-chat-pull{display:none}
-@media(min-width:761px){
-  body.gsa-chat .chat-area:has(.message.user):not(:has(#jumpLatestBtn.show,#sendBtn.stop-mode,#messageInput:not(:placeholder-shown),.attach-previews.show)) .desktop-new-chat-pull{display:grid}
-  body.gsa-chat .desktop-new-chat-pull{position:absolute;z-index:7;inset-inline-start:50%;bottom:calc(100% + 3px);translate:-50% 0;place-items:center;width:48px;height:28px;border:1px solid var(--product-line);border-radius:18px;background:var(--product-surface);color:var(--product-muted);cursor:grab;touch-action:none;user-select:none}
-  body.gsa-chat .desktop-new-chat-pull:is(:hover,:focus-visible){color:var(--product-accent);border-color:var(--product-accent)}
-  body.gsa-chat .desktop-new-chat-pull.dragging{cursor:grabbing;opacity:.28}
-}
 body.gsa-chat .message[data-index] :is(.message-bubble,.ai-block){-webkit-touch-callout:none}
 body.gsa-chat .message[data-index]:focus-visible{outline:2px solid var(--product-accent);outline-offset:3px;border-radius:10px}
 body.gsa-chat .message-context-menu{position:fixed;z-index:2000;min-width:168px;max-width:calc(100vw - 16px);padding:6px;border:1px solid var(--product-line);border-radius:14px;background:var(--product-surface);color:var(--product-ink);box-shadow:0 12px 36px #0003;text-align:start}
@@ -5129,7 +5122,6 @@ body.gsa-chat .interactive-tool p{margin:.6rem 0;overflow-wrap:anywhere}
                     <div class="pull-new-chat" id="pullNewChat" hidden aria-hidden="true">
                         <span class="pull-new-chat-ring"><span>+</span></span>
                     </div>
-                    <button type="button" id="desktopNewChatPull" class="desktop-new-chat-pull" aria-label="New chat, drag up and release" title="Drag up, then release for a new chat"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 13 5-5 5 5M7 18l5-5 5 5"/></svg></button>
                     <button type="button" class="jump-latest" id="jumpLatestBtn" onclick="jumpToLatest()" aria-label="Jump to latest">↓</button>
 <nav class="study-tool-dock" data-study-only hidden aria-label="Study tools"><span>STUDY WORKSPACE</span><button type="button" onclick="studyTool('flashcards')">Flashcards</button><button type="button" onclick="studyTool('notes')">Notes</button><button type="button" onclick="studyTool('graph')">Graph</button><button type="button" onclick="studyTool('exam')">Practice exam</button></nav>
                     <div class="writing-entry" id="writingEntry">
@@ -8142,7 +8134,7 @@ body.gsa-chat .interactive-tool p{margin:.6rem 0;overflow-wrap:anywhere}
         const LIVE_VOICE_INSTRUCTIONS = 'LIVE VOICE MODE: Keep every reply short and speakable — 1 to 3 sentences, under ~60 words. Lead with the answer in the first sentence. No markdown, bullets, code, or headings. Conversational only.';
         function liveAwareInstructions() {
             let s = combinedInstructions();
-            if (!liveModeActive) s = (s ? s + '\n\n' : '') + 'When the user asks for an interactive graph, simulation, or calculator, use a supported interactive artifact when helpful.';
+            if (!liveModeActive) s += '\n\nREPLY STRUCTURE: Lead with the direct answer or key result. Keep simple answers short. For longer answers, group related points under short descriptive Markdown headings with a blank line after each heading. Use numbered steps for instructions and short bullets for separate points. Keep examples, calculations, and evidence beside the point they explain. Use a compact table when the user needs to compare several items on the same criteria. Use bold selectively for the most important words. Avoid repeating the opening in a closing summary. Follow requested formats and dedicated artifact schemas.';
             if (liveModeActive) s = (s ? s + '\n\n' : '') + LIVE_VOICE_INSTRUCTIONS;
             return s;
         }
@@ -11959,7 +11951,11 @@ body.gsa-chat .interactive-tool p{margin:.6rem 0;overflow-wrap:anywhere}
             if(!indicator)return;
             const threshold=150;
             let gesture=null;
-            const desktopHandle=document.getElementById('desktopNewChatPull');
+            const desktop=matchMedia('(min-width: 761px)');
+            const desktopDistance=620;
+            const desktopHold=350;
+            const desktopIdle=240;
+            let wheelRelease=0;
             const ignoredTarget='button,a,input,textarea,select,iframe,video,pre,[contenteditable],.md-table-wrap,.table-scroll';
             let frame=0, displayed=0, target=0, lastFrame=0;
             const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
@@ -11979,10 +11975,9 @@ body.gsa-chat .interactive-tool p{margin:.6rem 0;overflow-wrap:anywhere}
                 if(displayed!==target)frame=requestAnimationFrame(draw);
             }
             function reset(){
-                const pointerId=gesture?.pointerId;
                 gesture=null;
-                if(pointerId!==undefined&&desktopHandle.hasPointerCapture(pointerId))desktopHandle.releasePointerCapture(pointerId);
-                desktopHandle?.classList.remove('dragging');
+                clearTimeout(wheelRelease);
+                wheelRelease=0;
                 if(frame)cancelAnimationFrame(frame);
                 frame=0;displayed=0;target=0;lastFrame=0;
                 indicator.hidden=true;
@@ -12005,11 +12000,11 @@ body.gsa-chat .interactive-tool p{margin:.6rem 0;overflow-wrap:anywhere}
                 if(!eligible()||event.touches.length!==1||
                     event.target.closest(ignoredTarget))return;
                 const touch=event.touches[0];
-                gesture={id:touch.identifier,chatId:currentChatId,x:touch.clientX,y:touch.clientY,
+                gesture={kind:'touch',id:touch.identifier,chatId:currentChatId,x:touch.clientX,y:touch.clientY,
                     edge:atBottom()?touch.clientY:null,ready:false};
             },{passive:true});
             messages.addEventListener('touchmove',event=>{
-                if(!gesture||gesture.pointerId!==undefined)return;
+                if(!gesture||gesture.kind!=='touch')return;
                 const touch=event.touches[0];
                 if(!eligible()||currentChatId!==gesture.chatId||event.touches.length!==1||
                     touch.identifier!==gesture.id){reset();return}
@@ -12024,43 +12019,41 @@ body.gsa-chat .interactive-tool p{margin:.6rem 0;overflow-wrap:anywhere}
 
             },{passive:false});
             messages.addEventListener('touchend',event=>{
-                if(gesture?.pointerId!==undefined)return;
+                if(gesture?.kind!=='touch')return;
                 const completed=gesture?.ready&&currentChatId===gesture.chatId&&eligible()&&
                     Array.from(event.changedTouches).some(touch=>touch.identifier===gesture.id);
                 reset();
                 if(completed)createNewChat();
             },{passive:true});
             messages.addEventListener('touchcancel',reset,{passive:true});
-            if(!desktopHandle)return;
-            const desktopEligible=()=>eligible()&&atBottom()&&!composerHasContent();
-            const dragDistance=event=>gesture.y-event.clientY;
-            const staysInLane=event=>Math.abs(event.clientX-gesture.x)<=80;
-            desktopHandle.addEventListener('pointerdown',event=>{
-                if(!event.isPrimary||event.button!==0||!desktopEligible())return;
-                reset();
-                gesture={chatId:currentChatId,pointerId:event.pointerId,x:event.clientX,y:event.clientY,ready:false};
-                desktopHandle.setPointerCapture(event.pointerId);
-                desktopHandle.classList.add('dragging');
-            });
-            desktopHandle.addEventListener('pointermove',event=>{
-                if(gesture?.pointerId!==event.pointerId)return;
-                if(!desktopEligible()||currentChatId!==gesture.chatId||!staysInLane(event)){reset();return}
-                const distance=dragDistance(event);
-                if(distance>5||!indicator.hidden)updateProgress(distance/threshold);
-            });
-            desktopHandle.addEventListener('pointerup',event=>{
-                if(gesture?.pointerId!==event.pointerId)return;
-                const completed=gesture.ready&&dragDistance(event)>=threshold&&staysInLane(event)&&
-                    desktopEligible()&&currentChatId===gesture.chatId;
-                reset();
-                if(completed)createNewChat();
-            });
-            for(const type of ['pointercancel','lostpointercapture'])desktopHandle.addEventListener(type,()=>{if(gesture?.pointerId!==undefined)reset()});
-            desktopHandle.addEventListener('click',event=>{
-                if(event.detail===0&&desktopEligible())createNewChat();
-            });
-            window.addEventListener('blur',()=>{if(gesture?.pointerId!==undefined)reset()});
-            desktopHandle.addEventListener('keydown',event=>{if(event.key==='Escape'&&gesture?.pointerId!==undefined)reset()});
+            const desktopEligible=()=>desktop.matches&&eligible()&&atBottom()&&!composerHasContent();
+            messages.addEventListener('wheel',event=>{
+                if(gesture?.kind==='touch')return;
+                if(!desktopEligible()||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey||
+                    event.deltaY<=0||Math.abs(event.deltaX)>=event.deltaY||
+                    event.target.closest(ignoredTarget)){
+                    if(gesture?.kind==='wheel')reset();
+                    return;
+                }
+                if(gesture&&gesture.chatId!==currentChatId)reset();
+                if(!gesture)gesture={kind:'wheel',chatId:currentChatId,started:performance.now(),distance:0,ready:false};
+                if(event.cancelable)event.preventDefault();
+                const pixels=event.deltaY*(event.deltaMode===1?16:event.deltaMode===2?messages.clientHeight:1);
+                gesture.distance+=Math.min(52,pixels);
+                const heldLongEnough=performance.now()-gesture.started>=desktopHold;
+                updateProgress(Math.min(heldLongEnough?1:.96,gesture.distance/desktopDistance));
+                clearTimeout(wheelRelease);
+                // Wheel events have no release signal. A quiet period ends the gesture.
+                wheelRelease=setTimeout(()=>{
+                    const completed=gesture?.kind==='wheel'&&gesture.ready&&
+                        currentChatId===gesture.chatId&&desktopEligible();
+                    reset();
+                    if(completed)createNewChat();
+                },desktopIdle);
+            },{passive:false});
+            window.addEventListener('blur',()=>{if(gesture?.kind==='wheel')reset()});
+            window.addEventListener('keydown',event=>{if(event.key==='Escape'&&gesture?.kind==='wheel')reset()});
+            document.addEventListener('pointerdown',()=>{if(gesture?.kind==='wheel')reset()});
         }
 
         function bindMessagesScroll() {

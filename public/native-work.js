@@ -273,16 +273,26 @@ function updateCreationReply(id,reply){
 }
 
 function paintWorkCode(id,source){
-    const indicator=document.getElementById(id)?.querySelector('.thinking-indicator');
-    if(!indicator||!source)return;
-    let code=indicator.querySelector('.work-stream-code code');
-    if(!code){
-        const box=document.createElement('details'),summary=document.createElement('summary'),pre=document.createElement('pre');
-        code=document.createElement('code');
+    const progress=document.getElementById(id)?.querySelector('.creation-timeline');
+    if(!progress||!source)return;
+    let pre=progress.querySelector('.work-stream-code pre');
+    if(!pre){
+        const box=document.createElement('div');
+        const label=document.createElement('span');
+        pre=document.createElement('pre');
         box.className='work-stream-code';
-        box.open=true;
-        summary.textContent='Code arriving';
-        pre.append(code);box.append(summary,pre);indicator.append(box);
+        label.className='live-code-title';
+        label.textContent='Live code';
+        pre.append(document.createElement('code'));
+        box.append(label,pre);
+        progress.append(box);
+        progress.addEventListener('toggle',()=>{
+            if(progress.open&&pre._followCode!==false)pre.scrollTop=pre.scrollHeight;
+        });
     }
-    code.textContent=source;
+    if(progress.open&&pre.clientHeight){
+        pre._followCode=pre.scrollHeight-pre.clientHeight-pre.scrollTop<=24;
+    }
+    pre.firstElementChild.textContent=source;
+    if(progress.open&&pre._followCode!==false)pre.scrollTop=pre.scrollHeight;
 }

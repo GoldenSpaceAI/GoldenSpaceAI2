@@ -117,8 +117,8 @@ function gameForm() {
     const gallery = '<a href="/games" target="_blank" rel="noopener">' +
         t('GoldenoAI Games', 'ألعاب GoldenoAI') + '</a>';
     const visibility = gallery + ' ' + t(
-        'is a public gallery. Anyone can play your game and see its name, description, and creator name. Your Studio chat stays private.',
-        'معرض عام. يمكن للجميع لعب لعبتك ورؤية اسمها ووصفها واسم منشئها. تبقى محادثتك في الاستوديو خاصة.');
+        'is a public gallery. Anyone can play your game and see its name and description. Your Studio chat stays private.',
+        'معرض عام. يمكن للجميع لعب لعبتك ورؤية اسمها ووصفها. تبقى محادثتك في الاستوديو خاصة.');
     const safety = t(
         'AI reviews your game and listing before they go live. Harmful content and games that request personal information are blocked. If the review rejects your game, nothing goes live and you aren’t charged.',
         'يراجع الذكاء الاصطناعي لعبتك وبياناتها قبل النشر. تُحظر الألعاب التي تتضمن محتوى ضارًا أو تطلب معلومات شخصية. إذا رُفضت اللعبة، فلن تُنشر ولن يُخصم أي رصيد.');
@@ -136,8 +136,8 @@ function gameForm() {
         '<input name="title" maxlength="110" required value="' + esc(titleFor()) + '"></label>' +
         '<label class="publication-label">' + t('Description', 'الوصف') +
         '<textarea name="description" maxlength="400" rows="3" required>' + esc(current?.description || '') + '</textarea></label>' +
-        '<p class="publication-note">' + t('Creator name in the public gallery', 'اسم المنشئ في معرض الألعاب') +
-        ' <strong>' + esc(account.creatorName) + '</strong></p>' +
+        '<label class="publication-creator"><input type="checkbox" name="showCreator"' + (current?.showCreator ? ' checked' : '') +
+        '><span><strong>' + t('Show my creator name', 'أظهر اسمي كمنشئ') + '</strong><small>' + t('Display your name in the gallery and on the game page.', 'اعرض اسمك في المعرض وصفحة اللعبة.') + '</small></span></label>' +
         (live ? '<div class="publication-link"><label>' + t('Link expires ', 'ينتهي الرابط في ') + esc(expiry(current)) +
             '</label><input aria-label="' + t('Public game link', 'رابط اللعبة العام') + '" readonly value="' + esc(pubUrl(current)) +
             '"><button type="button" data-copy>' + t('Copy link', 'نسخ الرابط') + '</button><a href="' + esc(pubUrl(current)) +
@@ -182,7 +182,7 @@ async function publish(event) {
     status(privateSave ? t('Saving your game…', 'جارٍ حفظ اللعبة…') :
         t('AI is checking your game…', 'جارٍ مراجعة أمان اللعبة…'));
     try {
-        const data = await request(path, update ? 'PUT' : 'POST', { title, description, html });
+        const data = await request(path, update ? 'PUT' : 'POST', { title, description, html, showCreator: fields.has('showCreator') });
         save(data.publication);
         busy = false;
         gameForm();

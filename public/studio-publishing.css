@@ -2,3 +2,10 @@
 .publication-dialog textarea{width:100%;min-width:0;resize:vertical;padding:11px 12px;border:1px solid var(--line,#444);border-radius:10px;font:inherit;color:var(--text,#fff);background:var(--bg,#090c12)}
 .publication-dialog textarea:focus-visible{outline:2px solid var(--gold,#d4af37);outline-offset:3px}
 .publication-link label{flex-basis:100%;font-size:12px;color:var(--muted,#aaa)}
+
+dialog.publication-dialog{position:fixed;inset:0;margin:auto;width:min(600px,calc(100% - 28px));max-height:min(88dvh,calc(100dvh - 28px));padding:clamp(18px,4vw,28px);border-color:var(--product-line,var(--line));background:var(--product-surface,var(--panel));color:var(--product-ink,var(--text))}
+.publication-dialog form{margin-top:16px}
+.publication-creator{display:flex;align-items:flex-start;gap:12px;padding:13px;border:1px solid var(--product-line,var(--line));border-radius:12px;margin-block:16px;cursor:pointer}
+.publication-dialog .publication-creator input{width:18px;height:18px;flex:none;margin:3px 0 0;padding:0;accent-color:var(--product-accent,var(--gold))}
+.publication-creator span{display:grid;gap:3px}
+.publication-creator small{color:var(--product-muted,var(--muted))}

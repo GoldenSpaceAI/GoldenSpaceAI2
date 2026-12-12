@@ -791,6 +791,8 @@ async function reserveGuestChatMessage(req) {
     return { status: 429, code: 'guest_chat_limit', reply: 'You’ve used your 10 guest messages. Sign in to keep chatting.', upgradeUrl: '/login' };
 }
 
+const sharedAiCreditsEnabled=process.env.SHARED_AI_CREDITS==='true'&&Number.isFinite(Date.parse(process.env.SHARED_AI_CREDITS_CUTOFF||''));
+const activeAiCreditRequests=new Set();
 async function enforceChatCaps(req, res, { sse = false, sendSse = null } = {}) {
     const deviceId = resolvePlanOwnerKey(req) || getClientId(req);
     const mode = req.body?.mode;
@@ -813,9 +815,17 @@ async function enforceChatCaps(req, res, { sse = false, sendSse = null } = {}) {
     }
     const gameGeneration=isStudioGameGeneration(req.body);
     const billingSurface=gameGeneration?'chat':surface;
-    const check = plansStore.checkChatAllowed(deviceId, gameGeneration?'fast':mode, gameGeneration?undefined:agents, {hasImage,surface:billingSurface});
+    const sharedAi=sharedAiCreditsEnabled&&!!auth?.readUserFromReq(req)?.id;
+    const noCharge=isAutoTitleRequest(req.body)||!!shortConversationalReply(req.body);
+    const check = plansStore.checkChatAllowed(deviceId, gameGeneration?'fast':mode, gameGeneration?undefined:agents, {hasImage,surface:billingSurface,sharedAi,noCharge});
+    if(check.ok&&sharedAi&&!noCharge&&activeAiCreditRequests.has(deviceId)){
+        const error={status:409,code:'active_ai_request',reply:'Finish your current AI request before starting another.'};
+        if(sse)sendPlanLimitSse(res,sendSse,error);
+        else sendPlanLimitJson(res,error);
+        return {ok:false};
+    }
     let studioCreditHold = null;
-    if (check.ok && billingSurface === 'studio' && !isAutoTitleRequest(req.body)) {
+    if (check.ok && !sharedAi && billingSurface === 'studio' && !isAutoTitleRequest(req.body)) {
         studioCreditHold = plansStore.consumeCredits(deviceId, 'studioUsd', 0.01);
         if (!studioCreditHold.ok) {
             const error = { status: 402, code: 'studio_credits_exhausted', reply: 'You’re out of Studio AI credits. Add Studio credits to continue.', upgradeUrl: '/upgrade' };
@@ -838,7 +848,8 @@ async function enforceChatCaps(req, res, { sse = false, sendSse = null } = {}) {
                 return { ok: false };
             }
         }
-        return { ok: true, deviceId, kind: check.kind, plan: check.plan, hasImage, surface, billingSurface, studioCreditHold, guestFeatures: guestGate.info && guestGate.info.guest ? guestGate.info.features : [] };
+        if(sharedAi&&!noCharge)activeAiCreditRequests.add(deviceId);
+        return { ok: true, deviceId, kind: check.kind, plan: check.plan, hasImage, surface, billingSurface, sharedAi:sharedAi&&!noCharge, studioCreditHold, guestFeatures: guestGate.info && guestGate.info.guest ? guestGate.info.features : [] };
     }
     notifyAccountQuota(req, 'Plan usage limit reached', check.error && (check.error.reply || check.error.message) || 'A plan usage limit was reached. Review your usage in Settings.', 'usage-limit:' + String(check.error && check.error.code || mode || 'plan') + ':' + (plansStore.utcDayKey ? plansStore.utcDayKey() : new Date().toISOString().slice(0, 10)), 'usage_limit');
     if (sse) {
@@ -888,9 +899,14 @@ function holdUsage(deviceId, kind, opts) {
             if (committed || !deviceId || !kind) return null;
             committed = true;
             try {
-                const normalizedSpend = { ...(spend || {}), surface };
+                const normalizedSpend = { ...(spend || {}), surface, sharedAi:!!opts?.sharedAi };
                 const recorded = plansStore.recordSpend(deviceId, kind, normalizedSpend);
-                if (studioCreditHold) {
+                if (opts?.sharedAi) {
+                    const cost=(Number(normalizedSpend.costUsd)||0)+researchCost;
+                    const available=plansStore.getServiceCredits(deviceId,'studioUsd')/100;
+                    const receipt=plansStore.debitAiModelUsage(deviceId,kind,Math.min(cost,available));
+                    if(!receipt.ok)console.error('Shared AI debit could not be settled.');
+                } else if (studioCreditHold) {
                     const totalCredits = Math.max(1, Math.ceil(((Number(normalizedSpend.costUsd) || 0) + researchCost) * 100 - 0.000001));
                     if (totalCredits > 1) {
                         const available = plansStore.getServiceCredits(deviceId, 'studioUsd');
@@ -910,9 +926,12 @@ function holdUsage(deviceId, kind, opts) {
             } catch (e) {
                 console.error('recordSpend failed:', e.message);
                 return null;
+            } finally {
+                if(opts?.sharedAi)activeAiCreditRequests.delete(deviceId);
             }
         },
         rollback() {
+            if(opts?.sharedAi&&!committed)activeAiCreditRequests.delete(deviceId);
             if (studioCreditHold && !committed) {
                 committed = true;
                 plansStore.refundCredits(deviceId, 'studioUsd', studioCreditHold.chargedUsd, studioCreditHold);
@@ -2111,7 +2130,7 @@ app.post('/api/chat', async (req, res) => {
         const deviceId = capGate.deviceId;
         // Reserve before the model call so parallel sends cannot bypass the cap.
         // Rolled back in finally unless the reply is a real success.
-        if (!isAutoTitleRequest(req.body)) usageHold = holdUsage(deviceId, usageKind, { hasImage: !!capGate.hasImage, surface: capGate.billingSurface, studioCreditHold: capGate.studioCreditHold, feature: ['documents', 'code'].includes(req.body?.feature) ? req.body.feature : null, guestFeatures: capGate.guestFeatures || [] });
+        if (!isAutoTitleRequest(req.body)) usageHold = holdUsage(deviceId, usageKind, { hasImage: !!capGate.hasImage, surface: capGate.billingSurface, studioCreditHold: capGate.studioCreditHold, sharedAi: capGate.sharedAi, feature: ['documents', 'code'].includes(req.body?.feature) ? req.body.feature : null, guestFeatures: capGate.guestFeatures || [] });
         const shortReply = shortConversationalReply(req.body);
         if (shortReply) return res.json({ reply: shortReply, model: resolveMode(mode).safeMode });
 
@@ -2352,7 +2371,7 @@ app.post('/api/chat/stream', async (req, res) => {
         const usageKind = capGate.kind;
         const deviceId = capGate.deviceId;
         let usedGrokFallback = false;
-        if (!isAutoTitleRequest(req.body)) usageHold = holdUsage(deviceId, usageKind, { hasImage: !!capGate.hasImage, surface: capGate.billingSurface, studioCreditHold: capGate.studioCreditHold, feature: ['documents', 'code'].includes(req.body?.feature) ? req.body.feature : null, guestFeatures: capGate.guestFeatures || [] });
+        if (!isAutoTitleRequest(req.body)) usageHold = holdUsage(deviceId, usageKind, { hasImage: !!capGate.hasImage, surface: capGate.billingSurface, studioCreditHold: capGate.studioCreditHold, sharedAi: capGate.sharedAi, feature: ['documents', 'code'].includes(req.body?.feature) ? req.body.feature : null, guestFeatures: capGate.guestFeatures || [] });
         const shortReply = shortConversationalReply(req.body);
         if (shortReply) {
             res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
@@ -3923,6 +3942,7 @@ app.get('/api/credits', (req, res) => {
     const user = auth && auth.readUserFromReq(req);
     if (!user || !user.id) return res.status(401).json({ ok: false, error: 'Login required.' });
     const {rateUsd: internalRate, ...credits} = plansStore.getCredits(plansStore.accountOwnerKey(user.id));
+    if(sharedAiCreditsEnabled)credits.available.ai=credits.available.studioAi;
     return res.json({ ok: true, credits });
 });
 

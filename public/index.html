@@ -4877,7 +4877,7 @@ body.gsa-chat .message.ai .ai-block{padding-inline-start:0;border-inline-start:0
 .mode-picker button[aria-pressed=true],.mode-picker button:hover{border-color:var(--product-accent)}
 .mode-picker strong,.mode-picker small{display:block}.mode-picker small{margin-top:6px;line-height:1.4;color:var(--text-muted)}
 @media(max-width:600px){.mode-picker{grid-template-columns:1fr}.mode-picker button{padding:11px 14px}.mode-picker small{margin-top:2px}}
-</style><link rel="stylesheet" href="/native-work.css?v=6"><script id="welcomeToolsScript" src="/native-work.js?v=9" defer></script><style>
+</style><link rel="stylesheet" href="/native-work.css?v=7"><script id="welcomeToolsScript" src="/native-work.js?v=10" defer></script><style>
 .home-suggestions{grid-row:3;display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 0}
 .home-suggestions button{border:1px solid var(--product-line);border-radius:12px;padding:9px 13px;min-height:42px;background:var(--product-surface);color:var(--product-ink);font:500 .88rem Inter,system-ui,sans-serif;cursor:pointer}
 .home-suggestions button:hover,.home-suggestions button:focus-visible{border-color:var(--product-accent);background:var(--product-accent-wash)}
@@ -4905,8 +4905,6 @@ dialog.native-artifact-preview{width:min(calc(100% - 28px),800px)}
 .native-artifact-preview>img,.native-artifact-preview>video{display:block;max-width:100%;max-height:70dvh;margin:auto;border-radius:12px}
 .native-document-preview section{padding:16px;margin-top:10px;border-radius:12px;background:var(--product-raised);white-space:pre-wrap;overflow-wrap:anywhere}
 .native-document-preview section>*+*{margin-top:8px}
-.native-preview-image{display:grid;gap:6px;text-align:start;background:var(--product-surface);color:var(--product-ink);border:1px solid var(--product-line);border-radius:14px;padding:6px;cursor:pointer}
-.native-preview-image span{padding:4px 8px}
 </style><style>
 .gsa-chat .pull-new-chat{position:absolute;z-index:8;bottom:calc(100% + 8px);inset-inline-start:50%;transform:translateX(-50%);display:flex;align-items:center;gap:10px;padding:7px 14px 7px 8px;border:1px solid var(--product-line);border-radius:100px;background:var(--product-surface);box-shadow:0 8px 22px #0002;color:var(--product-ink);font-size:.83rem;font-weight:600;white-space:nowrap;pointer-events:none}
 .gsa-chat .pull-new-chat[hidden]{display:none!important}
@@ -4928,6 +4926,13 @@ body.gsa-chat .pull-new-chat-ring>span{width:45px;height:45px;font-size:1.5rem}
 </style><style>
 body.gsa-chat #messagesContainer{translate:0 var(--pull-content-offset,0px);transition:translate .2s cubic-bezier(.2,.65,.35,1)}
 body.gsa-chat #messagesContainer.pull-content-active{transition:none}
+.desktop-new-chat-pull{display:none}
+@media(min-width:761px){
+  body.gsa-chat .chat-area:has(.message.user):not(:has(#jumpLatestBtn.show,#sendBtn.stop-mode,#messageInput:not(:placeholder-shown),.attach-previews.show)) .desktop-new-chat-pull{display:grid}
+  body.gsa-chat .desktop-new-chat-pull{position:absolute;z-index:7;inset-inline-start:50%;bottom:calc(100% + 3px);translate:-50% 0;place-items:center;width:48px;height:28px;border:1px solid var(--product-line);border-radius:18px;background:var(--product-surface);color:var(--product-muted);cursor:grab;touch-action:none;user-select:none}
+  body.gsa-chat .desktop-new-chat-pull:is(:hover,:focus-visible){color:var(--product-accent);border-color:var(--product-accent)}
+  body.gsa-chat .desktop-new-chat-pull.dragging{cursor:grabbing;opacity:.28}
+}
 body.gsa-chat .message[data-index] :is(.message-bubble,.ai-block){-webkit-touch-callout:none}
 body.gsa-chat .message[data-index]:focus-visible{outline:2px solid var(--product-accent);outline-offset:3px;border-radius:10px}
 body.gsa-chat .message-context-menu{position:fixed;z-index:2000;min-width:168px;max-width:calc(100vw - 16px);padding:6px;border:1px solid var(--product-line);border-radius:14px;background:var(--product-surface);color:var(--product-ink);box-shadow:0 12px 36px #0003;text-align:start}
@@ -5111,6 +5116,7 @@ body.gsa-chat #plusMenu #workMenuItems small{display:none}
                     <div class="pull-new-chat" id="pullNewChat" hidden aria-hidden="true">
                         <span class="pull-new-chat-ring"><span>+</span></span>
                     </div>
+                    <button type="button" id="desktopNewChatPull" class="desktop-new-chat-pull" aria-label="New chat, drag up and release" title="Drag up, then release for a new chat"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 13 5-5 5 5M7 18l5-5 5 5"/></svg></button>
                     <button type="button" class="jump-latest" id="jumpLatestBtn" onclick="jumpToLatest()" aria-label="Jump to latest">↓</button>
 <nav class="study-tool-dock" data-study-only hidden aria-label="Study tools"><span>STUDY WORKSPACE</span><button type="button" onclick="studyTool('flashcards')">Flashcards</button><button type="button" onclick="studyTool('notes')">Notes</button><button type="button" onclick="studyTool('graph')">Graph</button><button type="button" onclick="studyTool('exam')">Practice exam</button></nav>
                     <div class="writing-entry" id="writingEntry">
@@ -11856,7 +11862,8 @@ body.gsa-chat #plusMenu #workMenuItems small{display:none}
 
             if(!indicator)return;
             const threshold=150;
-            let gesture=null, wheelRelease=0;
+            let gesture=null;
+            const desktopHandle=document.getElementById('desktopNewChatPull');
             const ignoredTarget='button,a,input,textarea,select,iframe,video,pre,[contenteditable],.md-table-wrap,.table-scroll';
             let frame=0, displayed=0, target=0, lastFrame=0;
             const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
@@ -11876,9 +11883,10 @@ body.gsa-chat #plusMenu #workMenuItems small{display:none}
                 if(displayed!==target)frame=requestAnimationFrame(draw);
             }
             function reset(){
+                const pointerId=gesture?.pointerId;
                 gesture=null;
-                clearTimeout(wheelRelease);
-                wheelRelease=0;
+                if(pointerId!==undefined&&desktopHandle.hasPointerCapture(pointerId))desktopHandle.releasePointerCapture(pointerId);
+                desktopHandle?.classList.remove('dragging');
                 if(frame)cancelAnimationFrame(frame);
                 frame=0;displayed=0;target=0;lastFrame=0;
                 indicator.hidden=true;
@@ -11905,7 +11913,7 @@ body.gsa-chat #plusMenu #workMenuItems small{display:none}
                     edge:atBottom()?touch.clientY:null,ready:false};
             },{passive:true});
             messages.addEventListener('touchmove',event=>{
-                if(!gesture)return;
+                if(!gesture||gesture.pointerId!==undefined)return;
                 const touch=event.touches[0];
                 if(!eligible()||currentChatId!==gesture.chatId||event.touches.length!==1||
                     touch.identifier!==gesture.id){reset();return}
@@ -11920,33 +11928,43 @@ body.gsa-chat #plusMenu #workMenuItems small{display:none}
 
             },{passive:false});
             messages.addEventListener('touchend',event=>{
+                if(gesture?.pointerId!==undefined)return;
                 const completed=gesture?.ready&&currentChatId===gesture.chatId&&eligible()&&
                     Array.from(event.changedTouches).some(touch=>touch.identifier===gesture.id);
                 reset();
                 if(completed)createNewChat();
             },{passive:true});
             messages.addEventListener('touchcancel',reset,{passive:true});
-            messages.addEventListener('wheel',event=>{
-                if(!matchMedia('(min-width: 761px)').matches||gesture?.id!==undefined)return;
-                if(event.ctrlKey||event.metaKey||event.shiftKey||event.deltaY<=0||Math.abs(event.deltaX)>event.deltaY||
-                    !eligible()||!atBottom()||event.target.closest(ignoredTarget)){
-                    if(gesture)reset();
-                    return;
-                }
-                if(gesture&&gesture.chatId!==currentChatId)reset();
-                if(!gesture)gesture={chatId:currentChatId,distance:0,started:performance.now(),ready:false};
-                if(event.cancelable)event.preventDefault();
-                const pixels=event.deltaY*(event.deltaMode===1?16:event.deltaMode===2?messages.clientHeight:1);
-                gesture.distance+=Math.min(54,pixels);
-                const sustained=performance.now()-gesture.started>=140;
-                updateProgress(Math.min(sustained?1:.96,gesture.distance/260));
-                clearTimeout(wheelRelease);
-                wheelRelease=setTimeout(()=>{
-                    const completed=gesture?.ready&&currentChatId===gesture.chatId&&eligible()&&atBottom();
-                    reset();
-                    if(completed)createNewChat();
-                },180);
-            },{passive:false});
+            if(!desktopHandle)return;
+            const desktopEligible=()=>eligible()&&atBottom()&&!composerHasContent();
+            const dragDistance=event=>gesture.y-event.clientY;
+            const staysInLane=event=>Math.abs(event.clientX-gesture.x)<=80;
+            desktopHandle.addEventListener('pointerdown',event=>{
+                if(!event.isPrimary||event.button!==0||!desktopEligible())return;
+                reset();
+                gesture={chatId:currentChatId,pointerId:event.pointerId,x:event.clientX,y:event.clientY,ready:false};
+                desktopHandle.setPointerCapture(event.pointerId);
+                desktopHandle.classList.add('dragging');
+            });
+            desktopHandle.addEventListener('pointermove',event=>{
+                if(gesture?.pointerId!==event.pointerId)return;
+                if(!desktopEligible()||currentChatId!==gesture.chatId||!staysInLane(event)){reset();return}
+                const distance=dragDistance(event);
+                if(distance>5||!indicator.hidden)updateProgress(distance/threshold);
+            });
+            desktopHandle.addEventListener('pointerup',event=>{
+                if(gesture?.pointerId!==event.pointerId)return;
+                const completed=gesture.ready&&dragDistance(event)>=threshold&&staysInLane(event)&&
+                    desktopEligible()&&currentChatId===gesture.chatId;
+                reset();
+                if(completed)createNewChat();
+            });
+            for(const type of ['pointercancel','lostpointercapture'])desktopHandle.addEventListener(type,()=>{if(gesture?.pointerId!==undefined)reset()});
+            desktopHandle.addEventListener('click',event=>{
+                if(event.detail===0&&desktopEligible())createNewChat();
+            });
+            window.addEventListener('blur',()=>{if(gesture?.pointerId!==undefined)reset()});
+            desktopHandle.addEventListener('keydown',event=>{if(event.key==='Escape'&&gesture?.pointerId!==undefined)reset()});
         }
 
         function bindMessagesScroll() {

@@ -70,6 +70,9 @@ app.use((req, res, next) => {
 });
 const PORT = process.env.PORT || 3000;
 const UPSTREAM_TIMEOUT_MS = Number(process.env.UPSTREAM_TIMEOUT_MS) || 60000;
+const THINKING_TIMEOUT_MS = Math.max(UPSTREAM_TIMEOUT_MS, 120000);
+const THINKING_REASONING_EFFORT = 'low';
+const THINKING_REQUEST_OPTIONS = { timeout: THINKING_TIMEOUT_MS, maxRetries: 0 };
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
 const CHATS_FILE = path.join(DATA_DIR, 'chats.json');
 const plansStore = createPlansStore(DATA_DIR, {
@@ -2291,10 +2294,10 @@ app.post('/api/chat', async (req, res) => {
                         messages: conversationMessages,
                         ...chatTokenLimitParams(provider, config.maxTokens),
                         ...chatTemperatureParams(provider, config.model, config.temperature),
-                        reasoning_effort: 'high',
-                    }),
-                    UPSTREAM_TIMEOUT_MS,
-                    'Smart request'
+                        reasoning_effort: THINKING_REASONING_EFFORT,
+                    }, THINKING_REQUEST_OPTIONS),
+                    THINKING_TIMEOUT_MS,
+                    'Thinking request'
                 );
                 reply = extractChatCompletionText(completion);
                 if (!String(reply).trim() && isOpenAIGpt5Family(provider, config.model)) {
@@ -2304,10 +2307,10 @@ app.post('/api/chat', async (req, res) => {
                             messages: conversationMessages,
                             ...chatTokenLimitParams(provider, config.maxTokens),
                             ...chatTemperatureParams(provider, config.model, config.temperature),
-                            reasoning_effort: 'high',
-                        }, 'Smart'),
-                        UPSTREAM_TIMEOUT_MS,
-                        'Smart empty retry'
+                            reasoning_effort: THINKING_REASONING_EFFORT,
+                        }, 'Thinking', THINKING_REQUEST_OPTIONS),
+                        THINKING_TIMEOUT_MS,
+                        'Thinking empty retry'
                     );
                     reply = extractChatCompletionText(retry);
                     return { reply: reply || 'No response generated.', provider, modelName: config.model, usage: retry?.usage || completion?.usage || null };
@@ -2463,11 +2466,12 @@ app.post('/api/chat/stream', async (req, res) => {
         res.setHeader('Connection', 'keep-alive');
         res.setHeader('X-Accel-Buffering', 'no');
         if (typeof res.flushHeaders === 'function') res.flushHeaders();
-        if(studioHtml){
-            heartbeat=setInterval(()=>{
-                if(!disconnect.signal.aborted&&!res.writableEnded)res.write(': keep-alive\n\n');
-            },10000);
-            res.once('close',()=>clearInterval(heartbeat));
+        const isThinking = safeMode === 'smart';
+        if (studioHtml || isThinking) {
+            heartbeat = setInterval(() => {
+                if (!disconnect.signal.aborted && !res.writableEnded) res.write(': keep-alive\n\n');
+            }, 10000);
+            res.once('close', () => clearInterval(heartbeat));
         }
 
         // Honest UX status (not fabricated CoT) — client shows thinking UI until text arrives
@@ -2642,8 +2646,10 @@ app.post('/api/chat/stream', async (req, res) => {
 
         const structuredRequest = studioHtml ? 'code' : isQuizGenerationPrompt(req.body) ? 'quiz' : (isOfficeDocumentPrompt(req.body) ? 'document' : (isRunnableCodePrompt(req.body) ? 'code' : null));
         const abortCtrl = new AbortController();
-        const codeTimeout = studioHtml ? Math.max(UPSTREAM_TIMEOUT_MS, 120000) : UPSTREAM_TIMEOUT_MS;
-        const timeoutId = setTimeout(() => abortCtrl.abort(), codeTimeout);
+        const streamTimeout = isThinking ? THINKING_TIMEOUT_MS :
+            (studioHtml ? Math.max(UPSTREAM_TIMEOUT_MS, 120000) : UPSTREAM_TIMEOUT_MS);
+        const thinkingTimeout = { message: 'Thinking request timed out', status: 504 };
+        const timeoutId = setTimeout(() => abortCtrl.abort(isThinking ? thinkingTimeout : undefined), streamTimeout);
         disconnect.signal.addEventListener('abort', () => abortCtrl.abort(), { once: true });
         const isClientClosed = () => disconnect.signal.aborted;
 
@@ -2660,8 +2666,11 @@ app.post('/api/chat/stream', async (req, res) => {
                 createArgs.max_tokens = structuredRequest === 'quiz' ? Math.max(4096, activeConfig.maxTokens || 0) : (structuredRequest === 'code' ? 14000 : 7000);
                 if (structuredRequest !== 'code' && ['deepseek', 'grok'].includes(activeConfig.provider || provider)) createArgs.response_format = { type: 'json_object' };
             }
-            if (safeMode === 'smart') createArgs.reasoning_effort = 'high';
-            return activeClient.chat.completions.create(createArgs, { signal: abortCtrl.signal });
+            if (isThinking) createArgs.reasoning_effort = THINKING_REASONING_EFFORT;
+            return activeClient.chat.completions.create(createArgs, {
+                ...(isThinking ? THINKING_REQUEST_OPTIONS : {}),
+                signal: abortCtrl.signal
+            });
         }
 
         async function nonStreamCompletion(activeClient, activeConfig, label) {
@@ -2675,18 +2684,21 @@ app.post('/api/chat/stream', async (req, res) => {
                 fallbackArgs.max_tokens = structuredRequest === 'quiz' ? Math.max(4096, activeConfig.maxTokens || 0) : (structuredRequest === 'code' ? 14000 : 7000);
                 if (structuredRequest !== 'code' && ['deepseek', 'grok'].includes(activeConfig.provider || provider)) fallbackArgs.response_format = { type: 'json_object' };
             }
-            if (safeMode === 'smart') fallbackArgs.reasoning_effort = 'high';
+            if (isThinking) fallbackArgs.reasoning_effort = THINKING_REASONING_EFFORT;
+            const requestOptions = isThinking
+                ? { ...THINKING_REQUEST_OPTIONS, signal: abortCtrl.signal }
+                : { signal: disconnect.signal };
             const completion = await withTimeout(
-                activeClient.chat.completions.create(fallbackArgs, { signal: disconnect.signal }),
-                UPSTREAM_TIMEOUT_MS,
+                activeClient.chat.completions.create(fallbackArgs, requestOptions),
+                isThinking ? THINKING_TIMEOUT_MS : UPSTREAM_TIMEOUT_MS,
                 label
             );
             let text = extractChatCompletionText(completion);
             const prov = activeConfig.provider || provider;
             if (!String(text).trim() && isOpenAIGpt5Family(prov, activeConfig.model)) {
                 const retry = await withTimeout(
-                    openaiEmptyContentRetry(activeClient, fallbackArgs, label + ' empty', { signal: disconnect.signal }),
-                    UPSTREAM_TIMEOUT_MS,
+                    openaiEmptyContentRetry(activeClient, fallbackArgs, label + ' empty', requestOptions),
+                    isThinking ? THINKING_TIMEOUT_MS : UPSTREAM_TIMEOUT_MS,
                     label + ' empty retry'
                 );
                 text = extractChatCompletionText(retry);
@@ -2756,10 +2768,12 @@ app.post('/api/chat/stream', async (req, res) => {
             let emittedGenerating = false;
             let streamUsage = null;
             let firstDeltaLogged = false;
+            let sawFinishReason = false;
             for await (const chunk of stream) {
                 if (isClientClosed()) break;
                 if (chunk && chunk.usage) streamUsage = chunk.usage;
                 const choice = chunk.choices?.[0];
+                if (choice?.finish_reason) sawFinishReason = true;
                 const deltaObj = choice?.delta || {};
                 // Surface real reasoning fields only when the provider sends them (never invent CoT)
                 const reasoningDelta = typeof deltaObj.reasoning_summary === 'string'
@@ -2787,7 +2801,11 @@ app.post('/api/chat/stream', async (req, res) => {
                     sendSse({ text: cleanedDelta });
                 }
             }
-            clearTimeout(timeoutId);
+            if (isThinking && abortCtrl.signal.aborted) throw abortCtrl.signal.reason;
+            if (isThinking && full.trim() && !sawFinishReason) {
+                throw new Error('The model stopped before finishing its reply. Tap Retry to try again.');
+            }
+            if (!isThinking) clearTimeout(timeoutId);
 
             // If streaming returned nothing (common with reasoning / proxy abort), fall back once
             if (!isClientClosed() && !full.trim()) {
@@ -2841,7 +2859,7 @@ app.post('/api/chat/stream', async (req, res) => {
                         streamMark('empty_fallback_grok');
                     } else {
                         streamMark('empty_fallback_fail');
-                        sendSse({ error: mapApiError(fbErr, provider) });
+                        sendSse({ error: mapApiError(isThinking && abortCtrl.signal.aborted ? abortCtrl.signal.reason : fbErr, provider) });
                         sendSse({ done: true });
                         return res.end();
                     }
@@ -2879,6 +2897,11 @@ app.post('/api/chat/stream', async (req, res) => {
         } catch (err) {
             clearTimeout(timeoutId);
             if (isClientClosed()) return;
+            if (isThinking && abortCtrl.signal.aborted) {
+                sendSse({ error: mapApiError(abortCtrl.signal.reason, provider) });
+                sendSse({ done: true });
+                return res.end();
+            }
             if (err?.name === 'AbortError') {
                 sendSse({ done: true, aborted: true });
                 return res.end();
@@ -2915,6 +2938,8 @@ app.post('/api/chat/stream', async (req, res) => {
             sendSse({ error: mapApiError(err, provider) });
             sendSse({ done: true });
             return res.end();
+        } finally {
+            clearTimeout(timeoutId);
         }
     } catch (error) {
         console.error('Stream Error:', error.message || error, error.cause?.code || '');

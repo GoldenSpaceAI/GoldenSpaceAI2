@@ -80,4 +80,14 @@ read('/api/credits').then(data=>{
     byId('aiCredits').textContent=format.format(ai);
     byId('mediaCredits').textContent=format.format(media);
     byId('creditBalances').hidden=false;
+    if(available.ai!=null){
+        const section=make('section');section.className='profile-credit-balances';
+        section.setAttribute('aria-label','AI credits spent by model');
+        for(const [id,label] of [['fast','Fast'],['thinking','Thinking'],['expert4','Expert 4'],['expert16','Expert 16']]){
+            const row=make('div');
+            row.append(make('span',label+' · credits spent'),make('strong',format.format(Number(data.credits.modelCreditSpend?.[id])||0)));
+            section.append(row);
+        }
+        byId('creditBalances').after(section);
+    }
 }).catch(()=>{});

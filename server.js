@@ -11,6 +11,8 @@ const {
     getProductPricingContext,
     priceStudioCredits,
     priceCustomPlan,
+    priceCreditCustomPlan,
+    SHARED_AI_CREDITS_ENABLED,
     OMT_DESTINATION
 } = require('./plans');
 const {
@@ -790,6 +792,7 @@ async function reserveGuestChatMessage(req) {
     return { status: 429, code: 'guest_chat_limit', reply: 'You’ve used your 10 guest messages. Sign in to keep chatting.', upgradeUrl: '/login' };
 }
 
+const activeAiCreditRequests=new Set();
 async function enforceChatCaps(req, res, { sse = false, sendSse = null } = {}) {
     const deviceId = resolvePlanOwnerKey(req) || getClientId(req);
     const mode = req.body?.mode;
@@ -812,9 +815,17 @@ async function enforceChatCaps(req, res, { sse = false, sendSse = null } = {}) {
     }
     const gameGeneration=isStudioGameGeneration(req.body);
     const billingSurface=gameGeneration?'chat':surface;
-    const check = plansStore.checkChatAllowed(deviceId, gameGeneration?'fast':mode, gameGeneration?undefined:agents, {hasImage,surface:billingSurface});
+    const sharedAi=SHARED_AI_CREDITS_ENABLED&&!!auth?.readUserFromReq(req)?.id;
+    const noCharge=isAutoTitleRequest(req.body)||!!shortConversationalReply(req.body);
+    const check = plansStore.checkChatAllowed(deviceId, gameGeneration?'fast':mode, gameGeneration?undefined:agents, {hasImage,surface:billingSurface,sharedAi,noCharge});
+    if(check.ok&&sharedAi&&!noCharge&&activeAiCreditRequests.has(deviceId)){
+        const error={status:409,code:'active_ai_request',reply:'Finish your current AI request before starting another.'};
+        if(sse)sendPlanLimitSse(res,sendSse,error);
+        else sendPlanLimitJson(res,error);
+        return {ok:false};
+    }
     let studioCreditHold = null;
-    if (check.ok && billingSurface === 'studio' && !isAutoTitleRequest(req.body)) {
+    if (check.ok && !sharedAi && billingSurface === 'studio' && !isAutoTitleRequest(req.body)) {
         studioCreditHold = plansStore.consumeCredits(deviceId, 'studioUsd', 0.01);
         if (!studioCreditHold.ok) {
             const error = { status: 402, code: 'studio_credits_exhausted', reply: 'You’re out of Studio AI credits. Add Studio credits to continue.', upgradeUrl: '/upgrade' };
@@ -837,7 +848,8 @@ async function enforceChatCaps(req, res, { sse = false, sendSse = null } = {}) {
                 return { ok: false };
             }
         }
-        return { ok: true, deviceId, kind: check.kind, plan: check.plan, hasImage, surface, billingSurface, studioCreditHold, guestFeatures: guestGate.info && guestGate.info.guest ? guestGate.info.features : [] };
+        if(sharedAi&&!noCharge)activeAiCreditRequests.add(deviceId);
+        return { ok: true, deviceId, kind: check.kind, plan: check.plan, hasImage, surface, billingSurface, sharedAi:sharedAi&&!noCharge, studioCreditHold, guestFeatures: guestGate.info && guestGate.info.guest ? guestGate.info.features : [] };
     }
     notifyAccountQuota(req, 'Plan usage limit reached', check.error && (check.error.reply || check.error.message) || 'A plan usage limit was reached. Review your usage in Settings.', 'usage-limit:' + String(check.error && check.error.code || mode || 'plan') + ':' + (plansStore.utcDayKey ? plansStore.utcDayKey() : new Date().toISOString().slice(0, 10)), 'usage_limit');
     if (sse) {
@@ -887,9 +899,14 @@ function holdUsage(deviceId, kind, opts) {
             if (committed || !deviceId || !kind) return null;
             committed = true;
             try {
-                const normalizedSpend = { ...(spend || {}), surface };
+                const normalizedSpend = { ...(spend || {}), surface, sharedAi:!!opts?.sharedAi };
                 const recorded = plansStore.recordSpend(deviceId, kind, normalizedSpend);
-                if (studioCreditHold) {
+                if (opts?.sharedAi) {
+                    const cost=(Number(normalizedSpend.costUsd)||0)+researchCost;
+                    const available=plansStore.getServiceCredits(deviceId,'studioUsd')/100;
+                    const receipt=plansStore.debitAiModelUsage(deviceId,kind,Math.min(cost,available));
+                    if(!receipt.ok)console.error('Shared AI debit could not be settled.');
+                } else if (studioCreditHold) {
                     const totalCredits = Math.max(1, Math.ceil(((Number(normalizedSpend.costUsd) || 0) + researchCost) * 100 - 0.000001));
                     if (totalCredits > 1) {
                         const available = plansStore.getServiceCredits(deviceId, 'studioUsd');
@@ -909,9 +926,12 @@ function holdUsage(deviceId, kind, opts) {
             } catch (e) {
                 console.error('recordSpend failed:', e.message);
                 return null;
+            } finally {
+                if(opts?.sharedAi)activeAiCreditRequests.delete(deviceId);
             }
         },
         rollback() {
+            if(opts?.sharedAi&&!committed)activeAiCreditRequests.delete(deviceId);
             if (studioCreditHold && !committed) {
                 committed = true;
                 plansStore.refundCredits(deviceId, 'studioUsd', studioCreditHold.chargedUsd, studioCreditHold);
@@ -1507,7 +1527,7 @@ function goldenoProductContext(ownerKey) {
                 videos:Object.fromEntries(Object.entries(STUDIO_VIDEO_COSTS).map(([key,cost])=>[key,quoteMedia(cost)]))
             };
             accountContext = 'Current signed-in user credit balance: ' + available.studioAi +
-                ' Studio AI credits and ' + available.media + ' Media credits. These are separate from Chat model usage.';
+                (SHARED_AI_CREDITS_ENABLED ? ' AI credits and ' : ' Studio AI credits and ') + available.media + ' Media credits.';
         } catch (error) {
             accountContext = 'The current credit balance could not be loaded. Do not guess it.';
         }
@@ -1516,7 +1536,7 @@ function goldenoProductContext(ownerKey) {
         role: 'system',
         content: [
             'GoldenoAI is an AI workspace for chat, study, and creation. Chat supports explanations, quizzes and interactive study tools. Studio creates and previews presentations, documents, images, short videos, and runnable projects such as games.',
-            'Use the following site facts only when relevant. USD pricing: ' + JSON.stringify(pricing) + '. Prices are one-time purchases for the selected term. Studio credit expiry starts at approval. Studio credit purchases add credits to the existing account. See https://www.goldenoai.com/upgrade for checkout and https://www.goldenoai.com/my-plan for account balances and requests.',
+            'Use the following site facts only when relevant. Do not quote an internal per-credit valuation. USD pricing: ' + JSON.stringify(pricing) + '. Prices are one-time purchases for the selected term. Studio credit expiry starts at approval. Studio credit purchases add credits to the existing account. See https://www.goldenoai.com/upgrade for checkout and https://www.goldenoai.com/my-plan for account balances and requests.',
             accountContext,
             'When asked why something failed, explain only a cause supported by the visible status, account balance, or conversation. Treat prior status text as historical, not a live diagnostic. For an unknown cause, say what could not be verified. Do not claim to inspect logs, change balances, waive charges, or process a refund.'
         ].join(' ')
@@ -2110,7 +2130,7 @@ app.post('/api/chat', async (req, res) => {
         const deviceId = capGate.deviceId;
         // Reserve before the model call so parallel sends cannot bypass the cap.
         // Rolled back in finally unless the reply is a real success.
-        if (!isAutoTitleRequest(req.body)) usageHold = holdUsage(deviceId, usageKind, { hasImage: !!capGate.hasImage, surface: capGate.billingSurface, studioCreditHold: capGate.studioCreditHold, feature: ['documents', 'code'].includes(req.body?.feature) ? req.body.feature : null, guestFeatures: capGate.guestFeatures || [] });
+        if (!isAutoTitleRequest(req.body)) usageHold = holdUsage(deviceId, usageKind, { hasImage: !!capGate.hasImage, surface: capGate.billingSurface, studioCreditHold: capGate.studioCreditHold, sharedAi: capGate.sharedAi, feature: ['documents', 'code'].includes(req.body?.feature) ? req.body.feature : null, guestFeatures: capGate.guestFeatures || [] });
         const shortReply = shortConversationalReply(req.body);
         if (shortReply) return res.json({ reply: shortReply, model: resolveMode(mode).safeMode });
 
@@ -2351,7 +2371,7 @@ app.post('/api/chat/stream', async (req, res) => {
         const usageKind = capGate.kind;
         const deviceId = capGate.deviceId;
         let usedGrokFallback = false;
-        if (!isAutoTitleRequest(req.body)) usageHold = holdUsage(deviceId, usageKind, { hasImage: !!capGate.hasImage, surface: capGate.billingSurface, studioCreditHold: capGate.studioCreditHold, feature: ['documents', 'code'].includes(req.body?.feature) ? req.body.feature : null, guestFeatures: capGate.guestFeatures || [] });
+        if (!isAutoTitleRequest(req.body)) usageHold = holdUsage(deviceId, usageKind, { hasImage: !!capGate.hasImage, surface: capGate.billingSurface, studioCreditHold: capGate.studioCreditHold, sharedAi: capGate.sharedAi, feature: ['documents', 'code'].includes(req.body?.feature) ? req.body.feature : null, guestFeatures: capGate.guestFeatures || [] });
         const shortReply = shortConversationalReply(req.body);
         if (shortReply) {
             res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
@@ -3921,7 +3941,9 @@ app.get('/api/plan', (req, res) => {
 app.get('/api/credits', (req, res) => {
     const user = auth && auth.readUserFromReq(req);
     if (!user || !user.id) return res.status(401).json({ ok: false, error: 'Login required.' });
-    return res.json({ ok: true, credits: plansStore.getCredits(plansStore.accountOwnerKey(user.id)) });
+    const {rateUsd: internalRate, ...credits} = plansStore.getCredits(plansStore.accountOwnerKey(user.id));
+    if(SHARED_AI_CREDITS_ENABLED)credits.available.ai=credits.available.studioAi;
+    return res.json({ ok: true, credits });
 });
 
 app.post('/api/feedback', (req, res) => {
@@ -4226,7 +4248,9 @@ app.get('/api/my-plan', (req, res) => {
 app.post('/api/upgrade/quote', (req,res) => {
     const body=req.body||{};
     const quote=body.plan==='credits' ? priceStudioCredits(body.studioCredits||{},true)
-        : body.plan==='custom' ? priceCustomPlan(body.customPlan||{},false,true)
+        : body.plan==='custom' ? (body.customPlan?.priceVersion==='credits-v2'
+            ? priceCreditCustomPlan(body.customPlan)
+            : priceCustomPlan(body.customPlan||{},false,true))
         : {ok:false,error:'Choose a Studio credit purchase or Custom plan.'};
     return res.status(quote.ok?200:400).json(quote.ok?{ok:true,amountUsd:quote.amountUsd}:quote);
 });
@@ -5269,7 +5293,8 @@ app.get('/api/studio/credits', (req,res) => {
         return { credits:result.requiredCredits, affordable:result.ok };
     };
     const video = Object.fromEntries(Object.entries(STUDIO_VIDEO_COSTS).map(([key,cost])=>[key,quote(cost)]));
-    return res.json({ ...plansStore.getCredits(account.ownerKey), mediaQuotes: {video, image:quote(STUDIO_IMAGE_COST_USD), imageEdit:quote(STUDIO_IMAGE_EDIT_COST_USD)} });
+    const {rateUsd: internalRate, ...credits}=plansStore.getCredits(account.ownerKey);
+    return res.json({ ...credits, mediaQuotes: {video, image:quote(STUDIO_IMAGE_COST_USD), imageEdit:quote(STUDIO_IMAGE_EDIT_COST_USD)} });
 });
 
 function debitStudioMedia(ownerKey, costUsd, quotedCredits) {

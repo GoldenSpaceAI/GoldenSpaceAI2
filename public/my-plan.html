@@ -338,6 +338,7 @@
     var list = Array.isArray(quotas) ? quotas : [];
     if (!list.length) return '';
     return list.map(function(q) {
+      if(q.unit==='credits')return '<div class="quota"><div class="quota-row"><span class="quota-label">'+(q.id==='aiCredits'?'AI credits':'Media credits')+'</span><span class="quota-meta">'+Number(q.left).toLocaleString(undefined,{maximumFractionDigits:2})+' left</span></div></div>';
       var pct = Math.max(0, Math.min(100, Number(q.percent) || 0));
       var fillClass = pct >= 90 ? 'crit' : (pct >= 70 ? 'warn' : '');
       var period = q.period === 'daily' ? 'today' : (q.period === 'weekly' ? 'this week' : 'this period');

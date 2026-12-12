@@ -5530,6 +5530,7 @@ body.gsa-chat .interactive-tool p{margin:.6rem 0;overflow-wrap:anywhere}
         function renderQuotaBars(quotas) {
             const list = Array.isArray(quotas) ? quotas : [];
             return list.map(function(q) {
+                if(q.unit==='credits')return '<div class="plan-quota"><div class="plan-quota-row"><span class="plan-quota-label">'+escapeHtmlRaw(q.label)+'</span><span class="plan-quota-meta">'+Number(q.left).toLocaleString(undefined,{maximumFractionDigits:2})+' left</span></div></div>';
                 const pct = Math.max(0, Math.min(100, Number(q.percent) || 0));
                 const fillClass = pct >= 90 ? 'crit' : (pct >= 70 ? 'warn' : '');
                 const period = q.period === 'daily' ? 'today' : (q.period === 'weekly' ? 'this week' : 'this period');
@@ -5546,6 +5547,7 @@ body.gsa-chat .interactive-tool p{margin:.6rem 0;overflow-wrap:anywhere}
         }
         function planPeriodNote(data) {
             if (!data) return '';
+            if(data.quotas?.some(q=>q.id==='aiCredits'))return data.timezoneNote||'';
             if (data.plan === 'free') return 'Free Fast + images reset at UTC midnight. Talk (Live/speak-aloud) resets each UTC week. Word and PowerPoint: 2 files per rolling 3 days.';
             if (data.endsAt) return 'Period ends ' + new Date(data.endsAt).toLocaleDateString() + '. When a paid feature allowance runs out, its Free allowance applies.';
             return 'Paid mode allowances reset each paid period; chat images use model allowance; Talk is per paid period.';
@@ -5596,8 +5598,19 @@ body.gsa-chat .interactive-tool p{margin:.6rem 0;overflow-wrap:anywhere}
             const label = data.label || 'Free';
             if (nameEl) nameEl.textContent = label;
             if (badgeEl) badgeEl.textContent = String(plan).toUpperCase();
+            const shared=data.quotas?.find(q=>q.id==='aiCredits');
+            const media=data.quotas?.find(q=>q.id==='mediaCredits');
+            const balance=document.getElementById('hubBalance');
+            if(shared&&balance){
+                balance.textContent=Number(shared.left).toLocaleString(undefined,{maximumFractionDigits:2})+' AI credits';
+                balance.hidden=false;
+            }
+            if(barEl)barEl.hidden=!!shared;
             const q = primaryQuota(data);
-            if (q) {
+            if(shared){
+                const format=value=>Number(value).toLocaleString(undefined,{maximumFractionDigits:2});
+                usageEl.textContent=format(shared.left)+' AI credits · '+format(media?.left||0)+' Media credits';
+            }else if (q) {
                 const pct = Math.max(0, Math.min(100, Number(q.percent) || 0));
                 const leftPct = Math.max(0, 100 - pct);
                 const period = q.period === 'daily' ? 'today' : 'this period';
@@ -5669,7 +5682,7 @@ body.gsa-chat .interactive-tool p{margin:.6rem 0;overflow-wrap:anywhere}
                 const data = await res.json();
                 if (!res.ok) throw new Error(data.error || 'Failed');
                 cachedPlan = data;
-                if(isLoggedIn()) apiFetch('/api/studio/credits',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(wallet=>{
+                if(isLoggedIn()&&!data.quotas?.some(q=>q.id==='aiCredits')) apiFetch('/api/studio/credits',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(wallet=>{
                     const value=wallet?.available?.studioAi;
                     if(Number.isFinite(value)){const balance=document.getElementById('hubBalance');balance.textContent='Credits · '+value.toLocaleString();balance.hidden=false}
                 }).catch(()=>{});

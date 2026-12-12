@@ -68,4 +68,26 @@ async function loadMedia(){
 }
 byId('more').onclick=loadMedia;
 showPlan();loadMedia();
-read('/api/credits').then(data=>{const credits=data.credits?.available?.studioAi;if(Number.isFinite(credits))byId('balance').textContent='Credits · '+credits.toLocaleString()}).catch(()=>{});
+read('/api/credits').then(data=>{
+    const available=data.credits?.available;
+    const ai=available?.ai ?? available?.studioAi;
+    const media=available?.media;
+    if(!Number.isFinite(ai)||!Number.isFinite(media))return;
+    const label=available?.ai==null?'Studio AI':'AI';
+    const format=new Intl.NumberFormat(undefined,{maximumFractionDigits:4});
+    byId('balance').textContent=label+' credits · '+format.format(ai);
+    byId('aiCreditLabel').textContent=label+' credits left';
+    byId('aiCredits').textContent=format.format(ai);
+    byId('mediaCredits').textContent=format.format(media);
+    byId('creditBalances').hidden=false;
+    if(available.ai!=null){
+        const section=make('section');section.className='profile-credit-balances';
+        section.setAttribute('aria-label','AI credits spent by model');
+        for(const [id,label] of [['fast','Fast'],['thinking','Thinking'],['expert4','Expert 4'],['expert16','Expert 16']]){
+            const row=make('div');
+            row.append(make('span',label+' · credits spent'),make('strong',format.format(Number(data.credits.modelCreditSpend?.[id])||0)));
+            section.append(row);
+        }
+        byId('creditBalances').after(section);
+    }
+}).catch(()=>{});

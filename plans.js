@@ -161,6 +161,9 @@ const PLAN_DEFS = {
     }
 };
 
+const SHARED_AI_CREDITS_CUTOFF = Date.parse('2026-12-12T17:15:00Z');
+const SHARED_AI_CREDITS_ENABLED = process.env.SHARED_AI_CREDITS !== 'false';
+
 const PLAN_RANK = { free: 0, plus: 1, pro: 2, max: 3, custom: 1 };
 const CUSTOM_MODEL_ACCESS_FEES = { thinking: 2.50, expert4: 3.50, expert16: 7.00 };
 const CUSTOM_MODEL_USAGE = { thinking: 1.00, expert4: 2.50, expert16: 5.00 };
@@ -320,14 +323,10 @@ function getProductPricingContext() {
             usdPerYear: YEARLY_PRICES[id]
         }])),
         customPlan: {
-            baseFeeUsd: CUSTOM_BASE_FEE, feesIncludedInUsage: true,
-            modelPricesUsd: CUSTOM_MODEL_ACCESS_FEES, allModelsUsd: CUSTOM_ALL_MODELS_FEE,
-            extraChatPackPriceUsd: 5, extraChatPackUsageUsd: 4
-        },
-        studioCredits: {
-            creditsPerUsd: 100, baseFeeUsd: CUSTOM_BASE_FEE,
-            includedInUsage: true,
-            expiryFeesPercent: Object.fromEntries(Object.entries(CUSTOM_EXPIRY_MARKUP).map(([term, rate]) => [term, Math.round(rate * 100)]))
+            baseFeeUsd: CUSTOM_BASE_FEE,
+            modelPricesUsd: {fast:0,thinking:2,expert4:4,expert16:5},
+            expiryFeesPercent: Object.fromEntries(Object.entries(CUSTOM_EXPIRY_MARKUP).map(([term,rate])=>[term,Math.round(rate*100)])),
+            expiryFeesChargedAtCheckout: true
         },
         customAndCreditPurchaseTotalUsd: { min: 2, max: 200 }
     };
@@ -365,6 +364,30 @@ function distributeUsageFee(cents, fee) {
         applied = next;
         return [bucket, available];
     }));
+}
+
+function priceCreditCustomPlan(selection = {}) {
+    const aiCredits=Number(selection.aiCredits ?? 0);
+    const mediaCredits=Number(selection.mediaCredits ?? 0);
+    if (![aiCredits,mediaCredits].every(n=>Number.isInteger(n)&&n>=0&&n<=10000)||aiCredits+mediaCredits===0) {
+        return {ok:false,error:'Enter whole credit quantities and select at least one AI or Media credit.'};
+    }
+    const expiry=String(selection.expiry||'30d');
+    if(!Object.prototype.hasOwnProperty.call(CUSTOM_EXPIRY_MARKUP,expiry))return {ok:false,error:'Choose a credit expiry.'};
+    const modelPrices={thinking:2,expert4:4,expert16:5};
+    const models=Object.fromEntries(Object.keys(modelPrices).map(model=>[model,selection.models?.[model]===true]));
+    const accessUsd=Object.keys(modelPrices).reduce((sum,model)=>sum+(models[model]?modelPrices[model]:0),0);
+    const creditCents=aiCredits+mediaCredits;
+    const feeCents=Math.round(creditCents*CUSTOM_EXPIRY_MARKUP[expiry]);
+    const amountUsd=(CUSTOM_BASE_FEE*100+accessUsd*100+creditCents+feeCents)/100;
+    if(amountUsd>200)return {ok:false,error:'The maximum custom plan total is $200.00.'};
+    const studioCreditsUsd=aiCredits/100,mediaCreditsUsd=mediaCredits/100;
+    return {
+        ok:true,priceVersion:'credits-v2',models,aiCredits,mediaCredits,expiry,
+        baseFeeUsd:CUSTOM_BASE_FEE,accessUsd,studioCreditsUsd,mediaCreditsUsd,
+        expiryMarkupUsd:feeCents/100,amountUsd,
+        caps:{fastUsd:0,thinkShareUsd:0,expert16Usd:0,chatUsd:0,studioUsd:studioCreditsUsd}
+    };
 }
 
 function priceCustomPlan(selection = {}, legacy = false, feeOnUsage = false) {
@@ -1874,7 +1897,7 @@ function createPlansStore(dataDir, options = {}) {
         const options = opts && typeof opts === 'object' ? opts : {};
         const surface = normalizeSurface(options.surface);
         const hasImage = !!options.hasImage;
-        const demote = surface === 'chat' ? maybeDemoteIfExhausted(deviceId) : { demoted: false };
+        const demote = surface === 'chat' && !options.sharedAi ? maybeDemoteIfExhausted(deviceId) : { demoted: false };
         const kind = resolveUsageKind(mode, agents);
         const pool = poolForKind(kind);
         const effective = getEffectivePlan(deviceId);
@@ -1897,6 +1920,11 @@ function createPlansStore(dataDir, options = {}) {
             }
         }
 
+        if (options.sharedAi) {
+            const credits=getServiceCredits(deviceId,'studioUsd');
+            if(!options.noCharge && credits<=0) return {ok:false,error:{status:402,code:'ai_credits_exhausted',reply:'You’re out of AI credits.',upgradeUrl:'/upgrade'},kind,pool,surface};
+            return {ok:true,kind,pool,plan:effective.plan,leftUsd:credits/100,hasImage,surface};
+        }
         if (surface === 'studio') {
             const credits = getServiceCredits(deviceId, 'studioUsd');
             if (credits < 1) {
@@ -2013,7 +2041,7 @@ function createPlansStore(dataDir, options = {}) {
             completionTokens: spend && spend.completionTokens != null ? Number(spend.completionTokens) : null
         };
         flushSync();
-        const demote = surface === 'chat' ? maybeDemoteIfExhausted(deviceId) : { demoted: false, plan: effectiveBeforeSpend.plan };
+        const demote = surface === 'chat' && !spend.sharedAi ? maybeDemoteIfExhausted(deviceId) : { demoted: false, plan: effectiveBeforeSpend.plan };
         return { usage: u, demoted: demote.demoted, plan: demote.plan };
     }
 
@@ -2312,6 +2340,17 @@ function createPlansStore(dataDir, options = {}) {
             ));
         }
 
+        const shared=String(deviceId||'').startsWith('u_')&&SHARED_AI_CREDITS_ENABLED;
+        let displayQuotas=quotas;
+        if(shared){
+            const {available}=getCredits(deviceId);
+            displayQuotas=[
+                {id:'aiCredits',label:'AI credits',unit:'credits',left:available.studioAi},
+                {id:'mediaCredits',label:'Media credits',unit:'credits',left:available.media},
+                ...quotas.filter(quota=>!['fast','thinking','thinkShare','expert4','expert16','customChatExtra'].includes(quota.id))
+            ];
+        }
+
         return {
             ok: true,
             plan: status.plan,
@@ -2319,7 +2358,7 @@ function createPlansStore(dataDir, options = {}) {
             priceUsd: status.priceUsd,
             startsAt: status.startsAt,
             endsAt: status.endsAt,
-            timezoneNote: status.timezoneNote,
+            timezoneNote: shared?'AI models share one credit balance. Media and voice have separate entitlements.':status.timezoneNote,
             modes,
             imagesPerDay: status.imagesPerDay || 0,
             imagineSearchesPerDay: status.imagineSearchesPerDay || 0,
@@ -2327,7 +2366,7 @@ function createPlansStore(dataDir, options = {}) {
             imagineVideosPerDay: status.imagineVideosPerDay || 0,
             talkMinutes: status.talkMinutes || 0,
             talkPeriod: status.talkPeriod || (status.plan === 'free' ? 'weekly' : 'period'),
-            quotas,
+            quotas: displayQuotas,
             upgradeUrl: '/upgrade'
         };
     }
@@ -2489,36 +2528,81 @@ function createPlansStore(dataDir, options = {}) {
         return lots.reduce((sum, lot) => sum + Math.max(0, Math.round((Number(lot.amountUsd) || 0) * 100)), 0);
     }
 
+    function carryLegacyAiBalance(ownerKey, wallet, active, cutoff) {
+        if (!Number.isFinite(cutoff)) return false;
+        let changed=false;
+        if (!wallet.aiTopupMigration) {
+            const legacyTopup=roundUsd(wallet.chatUsd);
+            wallet.studioUsd=roundUsd((Number(wallet.studioUsd)||0)+legacyTopup);
+            wallet.chatUsd=0;
+            wallet.aiTopupMigration={amountUsd:legacyTopup};
+            changed=true;
+        }
+        const start=Date.parse(active.startsAt||'');
+        if(active.plan==='free'||!Number.isFinite(start)||start>=cutoff||active.customPlan?.priceVersion==='credits-v2')return changed;
+        const key=active.paymentRequestId||active.startsAt;
+        const migrated=wallet.aiAllowanceMigrations||(wallet.aiAllowanceMigrations=[]);
+        if(migrated.includes(key))return changed;
+        const usage=ensureUsage(ownerKey);
+        const pool=remainingFor(ownerKey,'fast')+remainingFor(ownerKey,'thinkShare')+remainingFor(ownerKey,'expert16')+
+            (active.plan==='custom'?remainingCustomChatExtra(ownerKey):0);
+        const cap=surfaceCap(active.def,'chat');
+        const amountUsd=roundUsd(cap==null?pool:Math.min(pool,Math.max(0,cap-surfaceSpend(usage,'chat'))));
+        if(amountUsd>0)wallet.studioCustomLots.push({id:'legacy_ai_'+key,amountUsd,expiresAt:active.endsAt||null});
+        migrated.push(key);
+        return true;
+    }
+
     function ensureStudioWallet(ownerKey) {
         const store=read(), effective=getEffectivePlan(ownerKey);
-        const grants={free:[5,2],plus:[50,50],pro:[150,150],max:[250,250],custom:[0,0]};
-        const period=effective.plan==='free' ? utcWeekKey() : effective.startsAt || '';
+        const grants={free:[10,10],plus:[200,100],pro:[400,300],max:[700,500],custom:[0,0]};
+        const legacyGrants={plus:[50,50],pro:[150,150],max:[250,250]};
+        const now=Date.now();
+        const started=Date.parse(effective.startsAt||'');
+        const period=Number.isFinite(started) ? effective.startsAt+'#'+Math.max(0,Math.floor((now-started)/PAID_PERIOD_MS)) : '';
         const c=store.credits[ownerKey] || {};
         if(!Array.isArray(c.studioCustomLots))c.studioCustomLots=[];
         if(!Array.isArray(c.mediaCustomLots))c.mediaCustomLots=[];
         pruneCustomCreditLots(c, 'studioCustomLots');
         pruneCustomCreditLots(c, 'mediaCustomLots');
-        if(!c.signupMediaBonusGranted){ c.mediaUsd=roundUsd((Number(c.mediaUsd)||0)+0.08); c.signupMediaBonusGranted=true; store.credits[ownerKey]=c; save(); }
-        const freeWeek = utcWeekKey();
-        if (c.freeCreditWeek !== freeWeek) {
-            const migrating = !c.freeCreditWeek && c.studioPlan === 'free' && c.studioPeriod === freeWeek;
-            c.freeStudioAi = migrating ? Number(c.monthlyStudioAi) || 0 : grants.free[0];
-            c.freeMedia = migrating ? Number(c.monthlyMedia) || 0 : grants.free[1];
-            c.freeCreditWeek = freeWeek;
-            if (migrating) { c.monthlyStudioAi = 0; c.monthlyMedia = 0; }
-            store.credits[ownerKey] = c;
-            save();
+        const month = new Date(now).toISOString().slice(0,7);
+        const firstMonthlyGrant = c.creditScheduleVersion !== 2;
+        let changed = firstMonthlyGrant;
+        if (effective.plan === 'free' && (firstMonthlyGrant || c.freeCreditWeek !== month)) {
+            c.freeStudioAi = grants.free[0];
+            c.freeMedia = grants.free[1];
+            c.freeCreditWeek = month;
+            changed = true;
+        } else if (effective.plan !== 'free' && (firstMonthlyGrant || c.freeCreditWeek !== month)) {
+            if (!firstMonthlyGrant) { c.freeStudioAi = 0; c.freeMedia = 0; }
+            c.freeCreditWeek = month;
+            changed = true;
         }
-        if(c.studioPeriod !== period || c.studioPlan !== effective.plan){
-            const [ai,media]=effective.plan === 'free' ? [0,0] : grants[effective.plan] || [0,0];
-            c.monthlyStudioAi=ai; c.monthlyMedia=media;
-            c.studioPeriod=period; c.studioPlan=effective.plan;
-            store.credits[ownerKey]=c; save();
+        if (c.studioPeriod !== period || c.studioPlan !== effective.plan || firstMonthlyGrant) {
+            const [ai,media]=effective.plan==='free'?[0,0]:grants[effective.plan]||[0,0];
+            const sameLegacyPeriod=firstMonthlyGrant&&c.studioPlan===effective.plan&&c.studioPeriod===effective.startsAt&&legacyGrants[effective.plan];
+            if (sameLegacyPeriod) {
+                const [oldAi,oldMedia]=legacyGrants[effective.plan];
+                c.monthlyStudioAi=(Number(c.monthlyStudioAi)||0)+Math.max(0,ai-oldAi);
+                c.monthlyMedia=(Number(c.monthlyMedia)||0)+Math.max(0,media-oldMedia);
+            } else {
+                c.monthlyStudioAi=ai;
+                c.monthlyMedia=media;
+            }
+            c.studioPeriod=period;
+            c.studioPlan=effective.plan;
+            changed = true;
         }
+        c.creditScheduleVersion=2;
+        if(SHARED_AI_CREDITS_ENABLED&&String(ownerKey).startsWith('u_')) {
+            changed=carryLegacyAiBalance(ownerKey,c,effective,SHARED_AI_CREDITS_CUTOFF)||changed;
+        }
+        if(changed){store.credits[ownerKey]=c;save();}
         return c;
     }
     function consumeCredits(ownerKey,bucket,costUsd,options = {}){
-        const amount=Math.ceil((Number(costUsd)||0)*100-0.000001);
+        const fractional=bucket==='studioUsd'&&options.fractional===true;
+        const amount=fractional?roundUsd((Number(costUsd)||0)*100):Math.ceil((Number(costUsd)||0)*100-0.000001);
         if(!ownerKey||amount<=0)return {ok:true,chargedUsd:0,remainingUsd:0};
         const c=ensureStudioWallet(ownerKey),key=bucket==='mediaUsd'?'mediaUsd':bucket==='studioUsd'?'studioUsd':bucket==='documentsUsd'?'documentsUsd':'chatUsd';
         const monthlyKey=key==='mediaUsd'?'monthlyMedia':key==='studioUsd'||key==='documentsUsd'?'monthlyStudioAi':null;
@@ -2526,7 +2610,7 @@ function createPlansStore(dataDir, options = {}) {
         const lots=customKey?pruneCustomCreditLots(c,customKey).slice().sort((a,b)=>(Date.parse(a.expiresAt||'9999-12-31')||Infinity)-(Date.parse(b.expiresAt||'9999-12-31')||Infinity)): [];
         const monthly=monthlyKey?Math.max(0,Number(c[monthlyKey])||0):0;
         const custom=customLotsCents(lots);
-        const topup=Math.max(0,Math.round((Number(c[key])||0)*100));
+        const topup=key==='studioUsd'?roundUsd((Number(c[key])||0)*100):Math.max(0,Math.round((Number(c[key])||0)*100));
         const freeKey = monthlyKey === 'monthlyMedia' ? 'freeMedia' : monthlyKey ? 'freeStudioAi' : null;
         const free = freeKey ? Number(c[freeKey]) || 0 : 0;
         const fromMonthly=Math.min(monthly,amount);
@@ -2535,18 +2619,19 @@ function createPlansStore(dataDir, options = {}) {
         let grossDebited=fromMonthly;
         for(const lot of lots){
             if(remainder<=0)break;
-            const face = Math.round(lot.amountUsd * 100);
-            const rated = Number.isInteger(lot.service) && lot.service > 0 && lot.funded > 0 && lot.face > 0;
+            const face = key==='studioUsd'?roundUsd(lot.amountUsd*100):Math.round(lot.amountUsd*100);
+            const rated = Number.isFinite(lot.service) && lot.service > 0 && lot.funded > 0 && lot.face > 0;
             const flat = options.exactCredits === true;
             const units = Math.min(flat || !rated ? face : lot.service, remainder);
             if(units <= 0)continue;
             const use = flat && rated
                 ? units === face ? lot.service : Math.min(lot.service - 1, Math.ceil(units * lot.funded / lot.face))
                 : units;
-            const ratedDebit = rated ? Math.round(lot.service * lot.face / lot.funded) -
-                Math.round((lot.service - use) * lot.face / lot.funded) : use;
-            const updatedFace = flat ? face - units :
-                rated && use === lot.service ? 0 : Math.max(0, face - ratedDebit);
+            const ratedDebit = rated
+                ? fractional ? roundUsd(use*lot.face/lot.funded) : Math.round(lot.service*lot.face/lot.funded)-Math.round((lot.service-use)*lot.face/lot.funded)
+                : use;
+            const updatedFace = flat ? face-units :
+                rated && use>=lot.service-1e-8 ? 0 : Math.max(0, face-ratedDebit);
             const debit = face - updatedFace;
             lotDebits.push({lot, debit, use, rated});
             remainder -= units;
@@ -2554,7 +2639,7 @@ function createPlansStore(dataDir, options = {}) {
         }
         const fromTopup=Math.min(topup,remainder);
         const fromFree=Math.min(free,remainder-fromTopup);
-        const shortfall=remainder-fromTopup-fromFree;
+        const shortfall=roundUsd(remainder-fromTopup-fromFree);
         grossDebited += fromTopup+fromFree;
         const balance=monthly+custom+topup+free;
         if(shortfall>0)return {ok:false,chargedUsd:0,remainingUsd:balance/100,requiredCredits:grossDebited+shortfall,shortfallUsd:shortfall/100};
@@ -2609,18 +2694,19 @@ function createPlansStore(dataDir, options = {}) {
         const field=media?'mediaCustomLots':'studioCustomLots';
         const lots=pruneCustomCreditLots(read().credits[ownerKey],field);
         return available[media?'media':'studioAi'] - lots.reduce((sum,lot)=>
-            sum+(Number.isInteger(lot.service)?Math.round(lot.amountUsd*100)-lot.service:0),0);
+            sum+(Number.isFinite(lot.service)?(media?Math.round(lot.amountUsd*100):roundUsd(lot.amountUsd*100))-lot.service:0),0);
     }
 
     function refundCredits(ownerKey,bucket,amountUsd,receipt){
-        const amount=Math.round((Number(receipt?.chargedUsd ?? amountUsd)||0)*100);if(!ownerKey||amount<=0)return null;
+        const rawAmount=(Number(receipt?.chargedUsd ?? amountUsd)||0)*100;
+        const amount=bucket==='studioUsd'?roundUsd(rawAmount):Math.round(rawAmount);if(!ownerKey||amount<=0)return null;
         const c=ensureStudioWallet(ownerKey),key=bucket==='mediaUsd'?'mediaUsd':bucket==='studioUsd'?'studioUsd':bucket==='documentsUsd'?'documentsUsd':'chatUsd';
         const monthlyKey=key==='mediaUsd'?'monthlyMedia':key==='studioUsd'||key==='documentsUsd'?'monthlyStudioAi':null;
         const monthly=receipt&&monthlyKey?Math.min(amount,Number(receipt.fromMonthly)||0):0;
         if(monthlyKey)c[monthlyKey]=(Number(c[monthlyKey])||0)+monthly;
         const customKey=key==='mediaUsd'?'mediaCustomLots':key==='studioUsd'?'studioCustomLots':null;
         const customParts=Array.isArray(receipt&&receipt.fromCustomLots)?receipt.fromCustomLots:[];
-        const customCents=customParts.reduce((sum,part)=>sum+Math.max(0,Math.round((Number(part.amountUsd)||0)*100)),0);
+        const customCents=customParts.reduce((sum,part)=>sum+roundUsd((Number(part.amountUsd)||0)*100),0);
         if(customKey&&customCents){
             if(!Array.isArray(c[customKey]))c[customKey]=[];
             customParts.forEach(part=>{
@@ -2628,7 +2714,7 @@ function createPlansStore(dataDir, options = {}) {
                 let lot=c[customKey].find(item=>item.id===id);
                 if(!lot){lot={id:id||'refund_'+Date.now().toString(36)+'_'+crypto.randomBytes(2).toString('hex'),amountUsd:0,expiresAt:part.expiresAt||null};c[customKey].push(lot);}
                 lot.amountUsd=roundUsd((Number(lot.amountUsd)||0)+(Number(part.amountUsd)||0));
-                if(Number.isInteger(part.service)){
+                if(Number.isFinite(part.service)){
                     Object.assign(lot,{face:part.face,funded:part.funded,service:(lot.service||0)+part.service});
                 }
             });
@@ -2643,12 +2729,26 @@ function createPlansStore(dataDir, options = {}) {
         const c=ensureStudioWallet(ownerKey);
         const studioLots=pruneCustomCreditLots(c,'studioCustomLots'),mediaLots=pruneCustomCreditLots(c,'mediaCustomLots');
         read().credits[ownerKey]=c;
+        const ai=roundUsd((Number(c.monthlyStudioAi)||0)+(Number(c.freeStudioAi)||0)+studioLots.reduce((sum,lot)=>sum+roundUsd(lot.amountUsd*100),0)+roundUsd((Number(c.studioUsd)||0)*100));
         return {totalUsd:roundUsd(c.totalUsd),rateUsd:0.01, monthly:{studioAi:Number(c.monthlyStudioAi)||0,media:Number(c.monthlyMedia)||0},remaining:{
             chatUsd:roundUsd(c.chatUsd),studioUsd:roundUsd(c.studioUsd),mediaUsd:roundUsd(c.mediaUsd),documentsUsd:roundUsd(c.documentsUsd)
         },available:{
-            studioAi:(Number(c.monthlyStudioAi)||0)+(Number(c.freeStudioAi)||0)+customLotsCents(studioLots)+Math.round((Number(c.studioUsd)||0)*100),
+            studioAi:ai,
             media:(Number(c.monthlyMedia)||0)+(Number(c.freeMedia)||0)+customLotsCents(mediaLots)+Math.round((Number(c.mediaUsd)||0)*100)
-        },customExpiry:{studio:studioLots.map(l=>l.expiresAt||null),media:mediaLots.map(l=>l.expiresAt||null)}};
+        },modelCreditSpend:{...c.aiModelCreditSpend},customExpiry:{studio:studioLots.map(l=>l.expiresAt||null),media:mediaLots.map(l=>l.expiresAt||null)}};
+    }
+
+    function debitAiModelUsage(ownerKey, kind, costUsd) {
+        const cost=roundUsd(costUsd);
+        if (!['fast','thinking','expert4','expert16'].includes(kind) || !ownerKey) return {ok:false};
+        if (!cost) return {ok:true,chargedUsd:0};
+        const charged=consumeCredits(ownerKey,'studioUsd',cost,{fractional:true,deferPersistence:true});
+        if (!charged.ok) return charged;
+        const wallet=ensureStudioWallet(ownerKey);
+        const usage=wallet.aiModelCreditSpend || (wallet.aiModelCreditSpend={});
+        usage[kind]=roundUsd((Number(usage[kind])||0)+charged.chargedUsd*100);
+        flushSync();
+        return charged;
     }
 
     function recordMessageFeedback({ ownerKey, surface, messageId, rating, excerpt, userMessage, comment, type } = {}) {
@@ -2781,7 +2881,9 @@ function createPlansStore(dataDir, options = {}) {
         let normalizedCustomPlan = null;
         let amount;
         if (planId === 'custom') {
-            const result = priceCustomPlan(customPlan || {}, false, feeOnUsage);
+            const result = customPlan?.priceVersion === 'credits-v2'
+                ? priceCreditCustomPlan(customPlan)
+                : priceCustomPlan(customPlan || {}, false, feeOnUsage);
             if (!result.ok) return result;
             normalizedCustomPlan = result;
             amount = result.amountUsd;
@@ -3173,9 +3275,12 @@ function createPlansStore(dataDir, options = {}) {
 
         const planId = payment.plan;
         if (planId === 'custom') {
-            let custom = priceCustomPlan(payment.customPlan || {}, false, payment.customPlan?.feeOnUsage === true);
+            const creditCheckout=payment.customPlan?.priceVersion==='credits-v2';
+            let custom=creditCheckout
+                ? priceCreditCustomPlan(payment.customPlan)
+                : priceCustomPlan(payment.customPlan || {}, false, payment.customPlan?.feeOnUsage === true);
             // Honor the original quote on requests submitted before this pricing change.
-            if (!payment.customPlan?.feeOnUsage && custom.ok && Math.abs(Number(payment.amount) - custom.amountUsd) > 0.001) {
+            if (!creditCheckout && !payment.customPlan?.feeOnUsage && custom.ok && Math.abs(Number(payment.amount) - custom.amountUsd) > 0.001) {
                 custom = priceCustomPlan(payment.customPlan || {}, true);
             }
             if (!custom.ok || Math.abs(Number(payment.amount) - Number(custom.amountUsd)) > 0.001) {
@@ -3634,6 +3739,7 @@ function createPlansStore(dataDir, options = {}) {
         getCredits,
         accountRestriction, updateAccountRestriction, flagExcessivePayments, listAccountRestrictions,
         consumeCredits,
+        debitAiModelUsage,
         commitStudioPublication,
         withStudioPublicationWrite: enqueuePgWrite,
         getServiceCredits,
@@ -3703,6 +3809,8 @@ module.exports = {
     getProductPricingContext,
     priceStudioCredits,
     priceCustomPlan,
+    priceCreditCustomPlan,
+    SHARED_AI_CREDITS_ENABLED,
     adminTokenFromPasskey,
     parseCookies,
     isAdminAuthed,

@@ -84,11 +84,14 @@ test('publish for exactly 30 Studio credits, retry without another charge, and u
         assert.equal(env.reviews(), 1);
         const gallery = await env.api('/games', 'GET', null);
         assert.match(gallery.data, /Pocket Game &lt;3/);
-        assert.match(gallery.data, /By Alex/);
+        assert.equal(pub.showCreator, false);
+        assert.doesNotMatch(gallery.data, /By Alex/);
+        assert.doesNotMatch((await env.api('/games?q=Alex', 'GET', null)).data, /Pocket Game/);
         assert.doesNotMatch(gallery.data, /Alex Example/);
 
         const play = await env.api(pub.path, 'GET', null);
         assert.equal(play.res.status, 200);
+        assert.doesNotMatch(play.data, /Alex|class="byline"/);
         assert.match(play.data, /sandbox="allow-scripts"/);
         assert.doesNotMatch(play.data, /allow-same-origin/);
         assert.ok(play.res.headers.get('content-security-policy').includes(pub.path + '/content'));
@@ -101,12 +104,19 @@ test('publish for exactly 30 Studio credits, retry without another charge, and u
         const list = await env.api('/api/studio/publications');
         assert.equal(list.data.publications[0].html, undefined);
         assert.equal((await env.api('/api/studio/publications/' + pub.id, 'PUT', B, game)).res.status, 404);
-        const changed = await env.api('/api/studio/publications/' + pub.id, 'PUT', A, { ...game, title: 'New name' });
+        const changed = await env.api('/api/studio/publications/' + pub.id, 'PUT', A, { ...game, title: 'New name', showCreator: true });
         assert.equal(changed.res.status, 200, JSON.stringify(changed.data));
         assert.equal(changed.data.publication.path, pub.path);
         assert.equal(changed.data.publication.expiresAt, pub.expiresAt);
         assert.equal(env.balance(A), before - 30);
         assert.equal(env.reviews(), 2);
+        assert.equal(changed.data.publication.showCreator, true);
+        assert.match((await env.api('/games?q=Alex', 'GET', null)).data, /By Alex/);
+        assert.match((await env.api(pub.path, 'GET', null)).data, /class="byline"[^\n]*Alex/);
+        const hidden = await env.api('/api/studio/publications/' + pub.id, 'PUT', A, {...game, showCreator:false});
+        assert.equal(hidden.data.publication.showCreator, false);
+        assert.doesNotMatch((await env.api(pub.path, 'GET', null)).data, /Alex/);
+        assert.equal(env.balance(A), before - 30);
     } finally { await env.close(); }
 });
 

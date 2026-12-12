@@ -1517,7 +1517,7 @@ function goldenoProductContext(ownerKey) {
         role: 'system',
         content: [
             'GoldenoAI is an AI workspace for chat, study, and creation. Chat supports explanations, quizzes and interactive study tools. Studio creates and previews presentations, documents, images, short videos, and runnable projects such as games.',
-            'Use the following site facts only when relevant. USD pricing: ' + JSON.stringify(pricing) + '. Prices are one-time purchases for the selected term. Studio credit expiry starts at approval. Studio credit purchases add credits to the existing account. See https://www.goldenoai.com/upgrade for checkout and https://www.goldenoai.com/my-plan for account balances and requests.',
+            'Use the following site facts only when relevant. Do not quote an internal per-credit valuation. USD pricing: ' + JSON.stringify(pricing) + '. Prices are one-time purchases for the selected term. Studio credit expiry starts at approval. Studio credit purchases add credits to the existing account. See https://www.goldenoai.com/upgrade for checkout and https://www.goldenoai.com/my-plan for account balances and requests.',
             accountContext,
             'When asked why something failed, explain only a cause supported by the visible status, account balance, or conversation. Treat prior status text as historical, not a live diagnostic. For an unknown cause, say what could not be verified. Do not claim to inspect logs, change balances, waive charges, or process a refund.'
         ].join(' ')
@@ -3922,7 +3922,8 @@ app.get('/api/plan', (req, res) => {
 app.get('/api/credits', (req, res) => {
     const user = auth && auth.readUserFromReq(req);
     if (!user || !user.id) return res.status(401).json({ ok: false, error: 'Login required.' });
-    return res.json({ ok: true, credits: plansStore.getCredits(plansStore.accountOwnerKey(user.id)) });
+    const {rateUsd: internalRate, ...credits} = plansStore.getCredits(plansStore.accountOwnerKey(user.id));
+    return res.json({ ok: true, credits });
 });
 
 app.post('/api/feedback', (req, res) => {

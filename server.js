@@ -2283,6 +2283,7 @@ app.post('/api/chat/stream', async (req, res) => {
     };
     let usageHold = null;
     let keepUsage = false;
+    let heartbeat;
 
     try {
         const { mode, webSearch } = req.body;
@@ -2331,6 +2332,12 @@ app.post('/api/chat/stream', async (req, res) => {
         res.setHeader('Connection', 'keep-alive');
         res.setHeader('X-Accel-Buffering', 'no');
         if (typeof res.flushHeaders === 'function') res.flushHeaders();
+        if(studioHtml){
+            heartbeat=setInterval(()=>{
+                if(!disconnect.signal.aborted&&!res.writableEnded)res.write(': keep-alive\n\n');
+            },10000);
+            res.once('close',()=>clearInterval(heartbeat));
+        }
 
         // Honest UX status (not fabricated CoT) — client shows thinking UI until text arrives
         const initialStatus = (safeMode === 'expert' && useWebSearch)
@@ -2658,9 +2665,14 @@ app.post('/api/chat/stream', async (req, res) => {
                 console.warn('Stream empty — falling back (prefer fast empty-retry for gpt-5)');
                 try {
                     let fb;
-                    // gpt-5 empty streams usually burned tokens on reasoning — skip a slow
-                    // high-effort non-stream round-trip and go straight to minimal retry.
-                    if (isOpenAIGpt5Family(provider, config.model)) {
+                    if(studioHtml&&provider==='deepseek'&&allowGrokFallback){
+                        provider='grok';
+                        config={...config,model:GROK_FAST_MODEL,provider:'grok'};
+                        client=grok;
+                        allowGrokFallback=false;
+                        usedGrokFallback=true;
+                        fb=await nonStreamCompletion(client,config,'Work empty-stream Grok fallback');
+                    } else if (isOpenAIGpt5Family(provider, config.model)) {
                         const fallbackArgs = {
                             model: config.model,
                             messages: conversationMessages,
@@ -2785,6 +2797,7 @@ app.post('/api/chat/stream', async (req, res) => {
             res.end();
         } catch (e) {}
     } finally {
+        clearInterval(heartbeat);
         if (usageHold && !keepUsage) usageHold.rollback();
     }
 });

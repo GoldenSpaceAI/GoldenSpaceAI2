@@ -4909,7 +4909,7 @@ dialog.native-artifact-preview{width:min(calc(100% - 28px),800px)}
 .native-preview-image{display:grid;gap:6px;text-align:start;background:var(--product-surface);color:var(--product-ink);border:1px solid var(--product-line);border-radius:14px;padding:6px;cursor:pointer}
 .native-preview-image span{padding:4px 8px}
 </style><style>
-.gsa-chat .pull-new-chat{position:absolute;z-index:8;bottom:calc(100% + 8px);inset-inline-start:50%;transform:translate(-50%,calc(-1 * var(--pull-lift,0px)));display:flex;align-items:center;gap:10px;padding:7px 14px 7px 8px;border:1px solid var(--product-line);border-radius:100px;background:var(--product-surface);box-shadow:0 8px 22px #0002;color:var(--product-ink);font-size:.83rem;font-weight:600;white-space:nowrap;pointer-events:none}
+.gsa-chat .pull-new-chat{position:absolute;z-index:8;bottom:calc(100% + 8px);inset-inline-start:50%;transform:translateX(-50%);display:flex;align-items:center;gap:10px;padding:7px 14px 7px 8px;border:1px solid var(--product-line);border-radius:100px;background:var(--product-surface);box-shadow:0 8px 22px #0002;color:var(--product-ink);font-size:.83rem;font-weight:600;white-space:nowrap;pointer-events:none}
 .gsa-chat .pull-new-chat[hidden]{display:none!important}
 .pull-new-chat-ring{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:conic-gradient(var(--product-accent) var(--pull-fill,0%),var(--product-line) 0)}
 .pull-new-chat-ring>span{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--product-surface);color:var(--product-accent);font-size:1.2rem;line-height:1}
@@ -4926,6 +4926,10 @@ body.gsa-chat .pull-new-chat-ring>span{width:45px;height:45px;font-size:1.5rem}
 .work-stream-code{min-width:0;margin-block:8px;color:var(--product-ink)}
 .work-stream-code summary{font-size:.85rem;font-weight:650;cursor:pointer}
 .work-stream-code pre{max-height:230px;overflow:auto;overscroll-behavior:contain;padding:12px;border:1px solid var(--product-line);border-radius:12px;background:var(--product-canvas);font-size:.8rem;margin:7px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
+</style><style>
+body.gsa-chat #messagesContainer{translate:0 var(--pull-content-offset,0px);transition:translate .2s cubic-bezier(.2,.65,.35,1)}
+body.gsa-chat #messagesContainer.pull-content-active{transition:none}
+@media(prefers-reduced-motion:reduce){body.gsa-chat #messagesContainer{translate:none;transition:none}}
 </style></head>
 <body class="gsa-polished gsa-chat">
     <script>
@@ -11682,13 +11686,33 @@ body.gsa-chat .pull-new-chat-ring>span{width:45px;height:45px;font-size:1.5rem}
             if(!indicator)return;
             const threshold=150;
             let gesture=null;
+            let frame=0, displayed=0, target=0, lastFrame=0;
+            const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
             const eligible=()=>!chatInitializationPending&&!isSending&&!liveModeActive&&
                 !!chats[currentChatId]?.messages?.length;
             const atBottom=()=>Math.max(0,messages.scrollHeight-messages.clientHeight)-messages.scrollTop<=3;
+            function draw(now){
+                frame=0;
+                if(!gesture||!eligible()||currentChatId!==gesture.chatId){reset();return}
+                const elapsed=lastFrame?Math.min(34,now-lastFrame):16;
+                lastFrame=now;
+                displayed+= (target-displayed)*(1-Math.exp(-elapsed/34));
+                if(reducedMotion.matches||Math.abs(target-displayed)<0.002)displayed=target;
+                indicator.style.setProperty('--pull-fill',(displayed*100).toFixed(2)+'%');
+                indicator.style.opacity=String(Math.min(1,displayed*3));
+                messages.style.setProperty('--pull-content-offset',(-displayed*68).toFixed(2)+'px');
+                if(displayed!==target)frame=requestAnimationFrame(draw);
+            }
             function reset(){
                 gesture=null;
+                if(frame)cancelAnimationFrame(frame);
+                frame=0;displayed=0;target=0;lastFrame=0;
                 indicator.hidden=true;
                 indicator.classList.remove('ready');
+                indicator.style.removeProperty('opacity');
+                indicator.style.removeProperty('--pull-fill');
+                messages.classList.remove('pull-content-active');
+                messages.style.removeProperty('--pull-content-offset');
             }
             messages.addEventListener('touchstart',event=>{
                 reset();
@@ -11708,14 +11732,14 @@ body.gsa-chat .pull-new-chat-ring>span{width:45px;height:45px;font-size:1.5rem}
                 if(!atBottom()&&indicator.hidden){gesture.edge=null;return}
                 if(gesture.edge===null)gesture.edge=touch.clientY;
                 const distance=gesture.edge-touch.clientY;
-                if(distance<8){indicator.hidden=true;gesture.ready=false;return}
+                if(distance<8&&indicator.hidden){gesture.ready=false;return}
                 if(event.cancelable)event.preventDefault();
-                const progress=Math.min(1,distance/threshold);
-                gesture.ready=progress===1;
+                target=Math.min(1,Math.max(0,distance/threshold));
+                gesture.ready=target===1;
                 indicator.hidden=false;
-                indicator.style.setProperty('--pull-fill',Math.round(progress*100)+'%');
-                indicator.style.setProperty('--pull-lift',Math.round(progress*34)+'px');
+                messages.classList.add('pull-content-active');
                 indicator.classList.toggle('ready',gesture.ready);
+                if(!frame)frame=requestAnimationFrame(draw);
 
             },{passive:false});
             messages.addEventListener('touchend',event=>{

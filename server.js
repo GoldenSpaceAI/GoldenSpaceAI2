@@ -653,16 +653,11 @@ function shouldFallbackDeepSeekToGrok(error) {
     return false;
 }
 
-const GAME_DEEPSEEK_MODEL = 'deepseek-v4-pro';
-
 function resolveChatTarget(mode, body) {
     const gameGeneration = isStudioGameGeneration(body);
-    const target = resolveMode(gameGeneration ? 'fast' : mode);
-    const {safeMode} = target;
-    // V4 Pro is text-only, so an image-based game keeps Fast's vision model.
-    const config = gameGeneration && !requestHasImage(body)
-        ? {...target.config, model:GAME_DEEPSEEK_MODEL}
-        : target.config;
+    const {safeMode, config: modeConfig} = resolveMode(gameGeneration ? 'fast' : mode);
+    // Keep game generation on Flash, even when the default Fast model is overridden.
+    const config = gameGeneration ? {...modeConfig, model: 'deepseek-flash'} : modeConfig;
     if (config.provider === 'grok') {
         if (!process.env.GROK_API_KEY || !grok) {
             const err = new Error('GROK_API_KEY missing');

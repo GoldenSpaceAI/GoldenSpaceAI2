@@ -367,6 +367,30 @@ function distributeUsageFee(cents, fee) {
     }));
 }
 
+function priceCreditCustomPlan(selection = {}) {
+    const aiCredits=Number(selection.aiCredits ?? 0);
+    const mediaCredits=Number(selection.mediaCredits ?? 0);
+    if (![aiCredits,mediaCredits].every(n=>Number.isInteger(n)&&n>=0&&n<=10000)||aiCredits+mediaCredits===0) {
+        return {ok:false,error:'Enter whole credit quantities and select at least one AI or Media credit.'};
+    }
+    const expiry=String(selection.expiry||'30d');
+    if(!Object.prototype.hasOwnProperty.call(CUSTOM_EXPIRY_MARKUP,expiry))return {ok:false,error:'Choose a credit expiry.'};
+    const modelPrices={thinking:2,expert4:4,expert16:5};
+    const models=Object.fromEntries(Object.keys(modelPrices).map(model=>[model,selection.models?.[model]===true]));
+    const accessUsd=Object.keys(modelPrices).reduce((sum,model)=>sum+(models[model]?modelPrices[model]:0),0);
+    const creditCents=aiCredits+mediaCredits;
+    const feeCents=Math.round(creditCents*CUSTOM_EXPIRY_MARKUP[expiry]);
+    const amountUsd=(CUSTOM_BASE_FEE*100+accessUsd*100+creditCents+feeCents)/100;
+    if(amountUsd>200)return {ok:false,error:'The maximum custom plan total is $200.00.'};
+    const studioCreditsUsd=aiCredits/100,mediaCreditsUsd=mediaCredits/100;
+    return {
+        ok:true,priceVersion:'credits-v2',models,aiCredits,mediaCredits,expiry,
+        baseFeeUsd:CUSTOM_BASE_FEE,accessUsd,studioCreditsUsd,mediaCreditsUsd,
+        expiryMarkupUsd:feeCents/100,amountUsd,
+        caps:{fastUsd:0,thinkShareUsd:0,expert16Usd:0,chatUsd:0,studioUsd:studioCreditsUsd}
+    };
+}
+
 function priceCustomPlan(selection = {}, legacy = false, feeOnUsage = false) {
     const modelSelection = selection.models && typeof selection.models === 'object' ? selection.models : selection;
     const models = {
@@ -2491,30 +2515,46 @@ function createPlansStore(dataDir, options = {}) {
 
     function ensureStudioWallet(ownerKey) {
         const store=read(), effective=getEffectivePlan(ownerKey);
-        const grants={free:[5,2],plus:[50,50],pro:[150,150],max:[250,250],custom:[0,0]};
-        const period=effective.plan==='free' ? utcWeekKey() : effective.startsAt || '';
+        const grants={free:[10,10],plus:[200,100],pro:[400,300],max:[700,500],custom:[0,0]};
+        const legacyGrants={plus:[50,50],pro:[150,150],max:[250,250]};
+        const now=Date.now();
+        const started=Date.parse(effective.startsAt||'');
+        const period=Number.isFinite(started) ? effective.startsAt+'#'+Math.max(0,Math.floor((now-started)/PAID_PERIOD_MS)) : '';
         const c=store.credits[ownerKey] || {};
         if(!Array.isArray(c.studioCustomLots))c.studioCustomLots=[];
         if(!Array.isArray(c.mediaCustomLots))c.mediaCustomLots=[];
         pruneCustomCreditLots(c, 'studioCustomLots');
         pruneCustomCreditLots(c, 'mediaCustomLots');
-        if(!c.signupMediaBonusGranted){ c.mediaUsd=roundUsd((Number(c.mediaUsd)||0)+0.08); c.signupMediaBonusGranted=true; store.credits[ownerKey]=c; save(); }
-        const freeWeek = utcWeekKey();
-        if (c.freeCreditWeek !== freeWeek) {
-            const migrating = !c.freeCreditWeek && c.studioPlan === 'free' && c.studioPeriod === freeWeek;
-            c.freeStudioAi = migrating ? Number(c.monthlyStudioAi) || 0 : grants.free[0];
-            c.freeMedia = migrating ? Number(c.monthlyMedia) || 0 : grants.free[1];
-            c.freeCreditWeek = freeWeek;
-            if (migrating) { c.monthlyStudioAi = 0; c.monthlyMedia = 0; }
-            store.credits[ownerKey] = c;
-            save();
+        const month = new Date(now).toISOString().slice(0,7);
+        const firstMonthlyGrant = c.creditScheduleVersion !== 2;
+        let changed = firstMonthlyGrant;
+        if (effective.plan === 'free' && (firstMonthlyGrant || c.freeCreditWeek !== month)) {
+            c.freeStudioAi = grants.free[0];
+            c.freeMedia = grants.free[1];
+            c.freeCreditWeek = month;
+            changed = true;
+        } else if (effective.plan !== 'free' && (firstMonthlyGrant || c.freeCreditWeek !== month)) {
+            if (!firstMonthlyGrant) { c.freeStudioAi = 0; c.freeMedia = 0; }
+            c.freeCreditWeek = month;
+            changed = true;
         }
-        if(c.studioPeriod !== period || c.studioPlan !== effective.plan){
-            const [ai,media]=effective.plan === 'free' ? [0,0] : grants[effective.plan] || [0,0];
-            c.monthlyStudioAi=ai; c.monthlyMedia=media;
-            c.studioPeriod=period; c.studioPlan=effective.plan;
-            store.credits[ownerKey]=c; save();
+        if (c.studioPeriod !== period || c.studioPlan !== effective.plan || firstMonthlyGrant) {
+            const [ai,media]=effective.plan==='free'?[0,0]:grants[effective.plan]||[0,0];
+            const sameLegacyPeriod=firstMonthlyGrant&&c.studioPlan===effective.plan&&c.studioPeriod===effective.startsAt&&legacyGrants[effective.plan];
+            if (sameLegacyPeriod) {
+                const [oldAi,oldMedia]=legacyGrants[effective.plan];
+                c.monthlyStudioAi=(Number(c.monthlyStudioAi)||0)+Math.max(0,ai-oldAi);
+                c.monthlyMedia=(Number(c.monthlyMedia)||0)+Math.max(0,media-oldMedia);
+            } else {
+                c.monthlyStudioAi=ai;
+                c.monthlyMedia=media;
+            }
+            c.studioPeriod=period;
+            c.studioPlan=effective.plan;
+            changed = true;
         }
+        c.creditScheduleVersion=2;
+        if(changed){store.credits[ownerKey]=c;save();}
         return c;
     }
     function consumeCredits(ownerKey,bucket,costUsd,options = {}){
@@ -2781,7 +2821,9 @@ function createPlansStore(dataDir, options = {}) {
         let normalizedCustomPlan = null;
         let amount;
         if (planId === 'custom') {
-            const result = priceCustomPlan(customPlan || {}, false, feeOnUsage);
+            const result = customPlan?.priceVersion === 'credits-v2'
+                ? priceCreditCustomPlan(customPlan)
+                : priceCustomPlan(customPlan || {}, false, feeOnUsage);
             if (!result.ok) return result;
             normalizedCustomPlan = result;
             amount = result.amountUsd;
@@ -3173,9 +3215,12 @@ function createPlansStore(dataDir, options = {}) {
 
         const planId = payment.plan;
         if (planId === 'custom') {
-            let custom = priceCustomPlan(payment.customPlan || {}, false, payment.customPlan?.feeOnUsage === true);
+            const creditCheckout=payment.customPlan?.priceVersion==='credits-v2';
+            let custom=creditCheckout
+                ? priceCreditCustomPlan(payment.customPlan)
+                : priceCustomPlan(payment.customPlan || {}, false, payment.customPlan?.feeOnUsage === true);
             // Honor the original quote on requests submitted before this pricing change.
-            if (!payment.customPlan?.feeOnUsage && custom.ok && Math.abs(Number(payment.amount) - custom.amountUsd) > 0.001) {
+            if (!creditCheckout && !payment.customPlan?.feeOnUsage && custom.ok && Math.abs(Number(payment.amount) - custom.amountUsd) > 0.001) {
                 custom = priceCustomPlan(payment.customPlan || {}, true);
             }
             if (!custom.ok || Math.abs(Number(payment.amount) - Number(custom.amountUsd)) > 0.001) {
@@ -3703,6 +3748,7 @@ module.exports = {
     getProductPricingContext,
     priceStudioCredits,
     priceCustomPlan,
+    priceCreditCustomPlan,
     adminTokenFromPasskey,
     parseCookies,
     isAdminAuthed,

@@ -4877,7 +4877,7 @@ body.gsa-chat .message.ai .ai-block{padding-inline-start:0;border-inline-start:0
 .mode-picker button[aria-pressed=true],.mode-picker button:hover{border-color:var(--product-accent)}
 .mode-picker strong,.mode-picker small{display:block}.mode-picker small{margin-top:6px;line-height:1.4;color:var(--text-muted)}
 @media(max-width:600px){.mode-picker{grid-template-columns:1fr}.mode-picker button{padding:11px 14px}.mode-picker small{margin-top:2px}}
-</style><link rel="stylesheet" href="/native-work.css?v=8"><script id="welcomeToolsScript" src="/native-work.js?v=10" defer></script><style>
+</style><link rel="stylesheet" href="/native-work.css?v=9"><script id="welcomeToolsScript" src="/native-work.js?v=11" defer></script><style>
 .home-suggestions{grid-row:3;display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 0}
 .home-suggestions button{border:1px solid var(--product-line);border-radius:12px;padding:9px 13px;min-height:42px;background:var(--product-surface);color:var(--product-ink);font:500 .88rem Inter,system-ui,sans-serif;cursor:pointer}
 .home-suggestions button:hover,.home-suggestions button:focus-visible{border-color:var(--product-accent);background:var(--product-accent-wash)}
@@ -5185,10 +5185,10 @@ body.gsa-chat .interactive-tool p{margin:.6rem 0;overflow-wrap:anywhere}
                                     <div id="workMenuItems"></div>
                                 </section>
                                 <div class="study-menu-divider">Study tools</div>
-                                <button type="button" class="plus-menu-item" onclick="studyTool('flashcards')"><span class="attach-menu-icon">✦</span><span><strong>Flashcards</strong><small>Review key ideas</small></span></button>
-                                <button type="button" class="plus-menu-item" onclick="studyTool('notes')"><span class="attach-menu-icon">▣</span><span><strong>Sticky notes</strong><small>Pin important facts</small></span></button>
-                                <button type="button" class="plus-menu-item" onclick="studyTool('graph')"><span class="attach-menu-icon">⌁</span><span><strong>Graph</strong><small>Explore a visual model</small></span></button>
-                                <button type="button" class="plus-menu-item" onclick="studyTool('exam')"><span class="attach-menu-icon">✓</span><span><strong>Interactive exam</strong><small>Practice with a timed test</small></span></button>
+                                <button type="button" class="plus-menu-item" data-tool="flashcards" aria-pressed="false" onclick="studyTool('flashcards')"><span class="attach-menu-icon">✦</span><span><strong>Flashcards</strong><small>Review key ideas</small></span></button>
+                                <button type="button" class="plus-menu-item" data-tool="notes" aria-pressed="false" onclick="studyTool('notes')"><span class="attach-menu-icon">▣</span><span><strong>Sticky notes</strong><small>Pin important facts</small></span></button>
+                                <button type="button" class="plus-menu-item" data-tool="graph" aria-pressed="false" onclick="studyTool('graph')"><span class="attach-menu-icon">⌁</span><span><strong>Graph</strong><small>Explore a visual model</small></span></button>
+                                <button type="button" class="plus-menu-item" data-tool="exam" aria-pressed="false" onclick="studyTool('exam')"><span class="attach-menu-icon">✓</span><span><strong>Interactive exam</strong><small>Practice with a timed test</small></span></button>
                             </div>
 
                             <button class="input-btn mic-dictate" id="micBtn" type="button" onclick="toggleVoiceInput()" aria-label="Dictate" title="Dictate" aria-pressed="false"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="11" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><path d="M12 17v4M8 21h8"/></svg><span class="mic-dictate-label">Dictate</span></button>
@@ -6443,6 +6443,8 @@ body.gsa-chat .interactive-tool p{margin:.6rem 0;overflow-wrap:anywhere}
                     if(id==='flashcards'||id==='exam')continue;
                     const button=document.createElement('button');
                     button.type='button';button.className='plus-menu-item';
+                    button.dataset.tool=id;
+                    button.setAttribute('aria-pressed','false');
                     button.innerHTML='<span class="attach-menu-icon" aria-hidden="true">'+escapeHtmlRaw(icon)+'</span><span><strong>'+escapeHtmlRaw(title)+'</strong><small>'+escapeHtmlRaw(description)+'</small></span>';
                     button.onclick=()=>{
                         if(isSending)return;
@@ -7202,13 +7204,54 @@ body.gsa-chat .interactive-tool p{margin:.6rem 0;overflow-wrap:anywhere}
         }
         const defaultChatPlaceholder='Ask GoldenoAI anything…';
         let nativeWorkTool='';
+        let composerToolSelection=null;
+        function showComposerTool(id,label,prefix='') {
+            composerToolSelection={id,label,prefix};
+            syncComposerTool();
+        }
+        function clearComposerTool(removeSeed=false) {
+            const input=document.getElementById('messageInput');
+            const prefix=composerToolSelection?.prefix;
+            if(removeSeed&&prefix&&input.value.startsWith(prefix)){
+                input.value=input.value.slice(prefix.length);
+                autoGrow(input);
+            }
+            composerToolSelection=null;
+            nativeWorkTool='';
+            document.getElementById('requestTool').value='auto';
+            input.placeholder=defaultChatPlaceholder;
+            syncComposerTool();
+        }
+        function syncComposerTool() {
+            const selected=composerToolSelection?.id;
+            document.querySelectorAll('#plusMenu [data-tool],.native-work-cards [data-tool]').forEach(button=>{
+                button.setAttribute('aria-pressed',String(button.dataset.tool===selected));
+            });
+            const plus=document.getElementById('plusBtn');
+            plus.classList.toggle('has-tool',!!selected);
+            plus.setAttribute('aria-label',selected?'Add to your message. '+composerToolSelection.label+' selected':'Add to your message');
+            syncAttachPreviews();
+        }
         function renderEmptyStateHtml() {
             return '<section class="workspace-welcome" aria-labelledby="workspace-title"><header class="welcome-intro"><img src="/icon-192.png" width="44" height="44" alt=""><h1 id="workspace-title">What can I help you with?</h1><p>Ask a question, study a topic, or create something.</p></header>'+
                 (typeof nativeWorkCards==='function'?nativeWorkCards():'')+'</section>';
         }
         window.addEventListener('load',()=>{if(location.hash==='#account-settings')openSettingsPanel();});
         function syncStudyUi(){const study=!!(currentChatId&&chats[currentChatId]&&chats[currentChatId].mode==='study');document.body.classList.toggle('study-active',study);document.querySelectorAll('[data-study-only]').forEach(function(el){el.hidden=!study;});const sub=document.getElementById('topBarSub');if(sub){const cfg=MODELS[currentModel]||MODELS.normal;sub.textContent=cfg.label+(cfg.desc&&cfg.desc!==cfg.label?' · '+cfg.desc.replace(/^Expert - /,''):'');}}
-        function studyTool(tool){nativeWorkTool='';const prompts={flashcards:'Create flashcards for: ',notes:'Pin the most important facts as sticky notes for: ',graph:'Build an interactive graph for: ',exam:'Create a timed interactive exam with mixed questions on: '};const input=document.getElementById('messageInput');if(input){document.getElementById('requestTool').value='study';input.value=prompts[tool]||'';autoGrow(input);input.focus();}const menu=document.getElementById('plusMenu');if(menu)menu.classList.remove('show');}
+        function studyTool(tool){
+            if(isSending)return;
+            const tools={flashcards:['Flashcards','Create flashcards for: '],notes:['Sticky notes','Pin the most important facts as sticky notes for: '],graph:['Graph','Build an interactive graph for: '],exam:['Interactive exam','Create a timed interactive exam with mixed questions on: ']};
+            if(!Object.prototype.hasOwnProperty.call(tools,tool))return;
+            clearComposerTool(true);
+            const [label,prefix]=tools[tool];
+            const input=document.getElementById('messageInput');
+            document.getElementById('requestTool').value='study';
+            input.value=prefix+input.value;
+            autoGrow(input);
+            showComposerTool(tool,label,prefix);
+            input.focus();
+            document.getElementById('plusMenu').classList.remove('show');
+        }
         function splitArtifactResponse(text) {
             const source = String(text || '');
             const interactive = /^ {0,3}\x60{3}interactive-json\b/im.exec(source);
@@ -7512,7 +7555,9 @@ body.gsa-chat .interactive-tool p{margin:.6rem 0;overflow-wrap:anywhere}
         }
         setInterval(refreshStudyExamGrades, 12000);
         function selectStudyForNextMessage() {
+            clearComposerTool(true);
             document.getElementById('requestTool').value = 'study';
+            showComposerTool('study','Study');
             focusComposerFromEmpty();
         }
 
@@ -7569,11 +7614,9 @@ body.gsa-chat .interactive-tool p{margin:.6rem 0;overflow-wrap:anywhere}
 
         function loadChat() {
             const container = document.getElementById('messagesContainer');
-            nativeWorkTool='';
+            clearComposerTool(true);
             const menu=document.getElementById('messageContextMenu');
             if(menu)menu.hidden=true;
-            document.getElementById('requestTool').value='auto';
-            document.getElementById('messageInput').placeholder=defaultChatPlaceholder;
             container.innerHTML = '';
             loadChatSystemPromptUI();
             if (document.getElementById('settingsOverlay')?.classList.contains('open')) loadConversationMemory();
@@ -7838,13 +7881,14 @@ body.gsa-chat .interactive-tool p{margin:.6rem 0;overflow-wrap:anywhere}
         function syncAttachPreviews() {
             const row = document.getElementById('attachPreviews');
             if (row) {
-                row.innerHTML = composerAttachments.map((item, i) =>
+                const toolChip=composerToolSelection?'<div class="attachment-preview-chip composer-tool-chip"><span>'+escapeHtmlRaw(composerToolSelection.label)+'</span><button type="button" aria-label="Remove '+escapeAttr(composerToolSelection.label)+' tool" onclick="clearComposerTool(true);document.getElementById(\'messageInput\').focus()">×</button></div>':'';
+                row.innerHTML = toolChip+composerAttachments.map((item, i) =>
                     '<div class="attachment-preview-chip">' +
                     (item.kind === 'image' ? '<img src="' + item.data + '" alt="">' : '<span class="attachment-document-icon">▤</span>') +
                     '<span>' + escapeHtmlRaw(item.name || 'Photo') + '</span>' +
                     '<button type="button" aria-label="Remove attachment" onclick="removeComposerAttachment(' + i + ')">×</button></div>'
                 ).join('');
-                row.classList.toggle('show', composerAttachments.length > 0);
+                row.classList.toggle('show', !!composerToolSelection || composerAttachments.length > 0);
             }
             const plus = document.getElementById('plusBtn');
             if (plus) plus.classList.toggle('image-attached', composerAttachments.length > 0);
@@ -8373,14 +8417,12 @@ body.gsa-chat .interactive-tool p{margin:.6rem 0;overflow-wrap:anywhere}
                     return;
                 }
                 if(['image','video','search','edit-image'].includes(tool)){
-                    nativeWorkTool='';
                     try{await sendWorkMedia(tool,text)} finally{restoreForcedModel()}
                     return;
                 }
                 if(tool==='presentation'&&!requestedDocumentFormats(text)?.includes('pptx'))text='Create a PowerPoint presentation: '+text;
                 if(tool==='document'&&!requestedDocumentFormats(text)?.includes('docx'))text='Create a Word document: '+text;
                 if(tool==='code'&&!requestedWorkKind(text))text='Build a web app: '+text;
-                nativeWorkTool='';
             }
             const requestTool=opts.requestTool === 'study' ? 'study' : document.getElementById('requestTool').value;
             if (requestTool === 'work' && !isLoggedIn()) {
@@ -8446,7 +8488,7 @@ body.gsa-chat .interactive-tool p{margin:.6rem 0;overflow-wrap:anywhere}
                 chats[currentChatId].updatedAt = new Date().toISOString();
                 saveChats();
                 if (opts.text === undefined) {
-                    input.placeholder=defaultChatPlaceholder;
+                    clearComposerTool();
                     input.value = '';
                     input.style.height = 'auto';
                     composerAttachments = [];
@@ -10240,7 +10282,8 @@ body.gsa-chat .interactive-tool p{margin:.6rem 0;overflow-wrap:anywhere}
                         '</div></div>';
                     div.innerHTML = inner;
                 } else {
-                inner += '<div class="ai-content" data-text="' + escapeAttr(rawText) + '">' + (window.WritingDrafts?.render(rawText, formatMarkdown) ?? formatMarkdown(rawText)) + '</div>';
+                const mediaCaption=msg.workMedia&&generatedWorkMedia(msg.workMedia)&&/^(?:Your (?:video|image) is ready\.|Generated (?:video|image)|Edited image)$/i.test(rawText);
+                inner += '<div class="ai-content" data-text="' + escapeAttr(rawText) + '"'+(mediaCaption?' hidden':'')+'>' + (window.WritingDrafts?.render(rawText, formatMarkdown) ?? formatMarkdown(rawText)) + '</div>';
                 if (msg.quiz) inner += renderQuizHtml(msg.quiz, typeof index === 'number' ? index : -1);
                 if (msg.documentArtifact) inner += renderDocumentArtifactHtml(msg.documentArtifact, typeof index === 'number' ? index : -1);
                 if (msg.visualizations) inner += renderInteractiveVisualizationHtml(msg.visualizations, typeof index === 'number' ? index : -1);

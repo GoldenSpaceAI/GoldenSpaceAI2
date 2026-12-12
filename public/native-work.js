@@ -15,14 +15,14 @@ function nativeWorkCards(){
 }
 function chooseWorkTool(tool){
     const card=workCards.find(item=>item[0]===tool);
-    if(!card)return;
+    if(!card||isSending)return;
     if(tool==='flashcards'||tool==='exam'){studyTool(tool);return;}
-    document.getElementById('requestTool').value='auto';
+    clearComposerTool(true);
     nativeWorkTool=tool;
+    showComposerTool(tool,card[2]);
     const input=document.getElementById('messageInput');
     input.placeholder=card[4];
     input.focus();
-    document.querySelectorAll('.native-work-cards button').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.tool===tool)));
 }
 function workToolFor(text){
     if(/^(?:please )?(?:edit|revise|retouch)\s+(?:the|this|that|my)\s+image\b/i.test(text))return 'edit-image';
@@ -37,8 +37,47 @@ function safeMediaUrl(value,kind){
     }catch(_){}
     return '';
 }
+function generatedWorkMedia(media){
+    return media&&!Array.isArray(media.items)&&['image','video'].includes(media.kind)&&safeMediaUrl(media.url,media.kind);
+}
+function renderGeneratedWorkMedia(media,url){
+    const video=media.kind==='video',src=escapeAttr(url);
+    const title=video?'Generated video':media.edited?'Edited image':'Generated image';
+    const aspect=media.format==='9:16'?'9:16':media.format==='16:9'?'16:9':'';
+    const details=video?[
+        [5,8].includes(Number(media.duration))?Number(media.duration)+' sec':'',
+        ['480p','720p'].includes(media.quality)?media.quality:'',
+        aspect
+    ].filter(Boolean).join(' · '):'';
+    const icon=video?'<rect x="3" y="5" width="18" height="14" rx="3"/><path d="m10 9 5 3-5 3z"/>':'<rect x="3" y="4" width="18" height="16" rx="3"/><path d="m4 16 5-5 4 4 2-2 5 5"/><circle cx="16" cy="9" r="1"/>';
+    const stage=video?'<div class="work-result-video'+(aspect==='9:16'?' portrait':'')+'"><video playsinline preload="metadata" src="'+src+'" aria-label="Generated video" onended="restoreGeneratedVideoPlay(this)"></video><button type="button" class="work-result-play" onclick="playGeneratedVideo(this)" aria-label="Play video"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="m8 5 12 7-12 7z"/></svg></button><p class="work-result-video-status" role="status" hidden></p></div>'
+        :'<button type="button" class="work-result-image" data-url="'+src+'" data-kind="image" onclick="previewWorkMedia(this)" aria-label="Open image preview"><img loading="lazy" decoding="async" referrerpolicy="no-referrer" src="'+src+'" alt="Generated image"></button>';
+    return '<section class="work-media-result" aria-label="'+title+'"><header class="work-result-heading"><span class="work-result-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">'+icon+'</svg></span><div><strong>'+title+'</strong>'+(details?'<small>'+details+'</small>':'')+'</div></header>'+stage+
+        '<footer class="work-result-actions"><button type="button" data-url="'+src+'" data-kind="'+media.kind+'" onclick="previewWorkMedia(this)">Open preview</button>'+(video?'<a href="'+src+'" download>Download video</a>':'')+'</footer></section>';
+}
+async function playGeneratedVideo(button){
+    const stage=button.parentElement,video=stage.querySelector('video'),status=stage.querySelector('[role=status]');
+    status.hidden=true;
+    try{
+        await video.play();
+        const hadFocus=document.activeElement===button;
+        button.hidden=true;
+        video.controls=true;
+        if(hadFocus)video.focus({preventScroll:true});
+    }catch(_){
+        status.textContent='Try opening the preview if playback does not start.';
+        status.hidden=false;
+    }
+}
+function restoreGeneratedVideoPlay(video){
+    video.currentTime=0;
+    video.controls=false;
+    video.parentElement.querySelector('.work-result-play').hidden=false;
+}
 function renderWorkMedia(media){
-    const items=Array.isArray(media.items)?media.items:[media];
+    const generated=generatedWorkMedia(media);
+    if(generated)return renderGeneratedWorkMedia(media,generated);
+    const items=Array.isArray(media.items)?media.items:[];
     return '<div class="native-media">'+items.map(item=>{
         if(!item?.url)return '';
         const url=safeMediaUrl(item.url,item.kind);
@@ -110,7 +149,8 @@ async function sendWorkMedia(tool,text){
             options=await confirmWorkMedia(tool,wallet,controller.signal);
             if(!options)return;
         }
-        input.value='';input.placeholder=defaultChatPlaceholder;autoGrow(input);
+        clearComposerTool();
+        input.value='';autoGrow(input);
         append('user',text);
         const isImage=tool==='image'||tool==='edit-image';
         if(currentChatId===id){
@@ -118,14 +158,14 @@ async function sendWorkMedia(tool,text){
                 kind:'image',stages:[tool==='edit-image'?'Editing the image':'Generating the image','Preparing the preview']
             });
             else if(tool==='video')thinking=showThinkingIndicator('thinking',{
-                stages:['Submitting the video request','Generating video','Preparing the preview']
+                kind:'video',stages:['Preparing video','Generating video','Preparing playback']
             });
             else thinking=showThinkingIndicator('Searching for media');
         }
         if(tool==='image'||tool==='edit-image'){
             const result=await workRequest(source?'/api/studio/edit-image':'/api/studio/generate-image',controller.signal,{prompt:text,...options,...(source?{imageUrl:source}:{})});
             advanceCreationProgress(thinking,1);
-            media={kind:'image',url:result.image.url};
+            media={kind:'image',url:result.image.url,edited:tool==='edit-image'};
         }else if(tool==='video'){
             const result=await workRequest('/api/studio/generate-video',controller.signal,{prompt:text,...options,duration:Number(options.duration)});
             started=true;
@@ -134,7 +174,7 @@ async function sendWorkMedia(tool,text){
                 await new Promise(resolve=>setTimeout(resolve,4000));
                 const status=await workRequest('/api/studio/video-status/'+encodeURIComponent(result.jobId),controller.signal);
                 if(status.status==='failed')throw Error('Video generation failed. Check your Media balance before retrying.');
-                if(status.status==='completed'){advanceCreationProgress(thinking,2);media={kind:'video',url:status.videoUrl};break;}
+                if(status.status==='completed'){advanceCreationProgress(thinking,2);media={kind:'video',url:status.videoUrl,quality:options.quality,duration:Number(options.duration),format:options.format};break;}
             }
             if(!media)throw Error('The video is taking longer than expected. Completed videos appear in Profile.');
         }else{
@@ -142,7 +182,7 @@ async function sendWorkMedia(tool,text){
             const result=await workRequest('/api/imagine/search?type='+(clips?'video':'photo')+'&query='+encodeURIComponent(text.replace(/^(?:find|search for)\s+/i,'')),controller.signal);
             media={items:(result.results||[]).slice(0,8).map(item=>({kind:clips?'video':'image',url:item.image||item.preview}))};
         }
-        append('ai',tool==='search'?(media.items.length?'Media from Pexels':'No media found. Try a more specific search.'):'Your '+media.kind+' is ready.',media);
+        append('ai',tool==='search'?(media.items.length?'Media from Pexels':'No media found. Try a more specific search.'):(media.kind==='video'?'Generated video':media.edited?'Edited image':'Generated image'),media);
         void loadPlanStatus();
     }catch(error){
         if(controller.signal.aborted){if(started)append('ai','Video generation may continue. Check Profile for the finished clip.');}
@@ -158,6 +198,7 @@ function openNativePreview(title,content,{image=false,actions=[]}={}){
     const dialog=document.createElement('dialog');
     dialog.className='native-media-dialog native-artifact-preview';
     if(image)dialog.classList.add('native-image-viewer');
+    if(content.tagName==='VIDEO')dialog.classList.add('native-video-viewer');
     dialog.setAttribute('aria-label',title);
     const head=document.createElement('header'),heading=document.createElement('h2'),close=document.createElement('button');
     heading.textContent=title;
@@ -183,6 +224,8 @@ function previewWorkMedia(button){
         video.playsInline=true;
         video.preload='metadata';
         video.src=url;
+        const inline=button.closest('.work-media-result')?.querySelector('video');
+        if(inline&&!inline.paused)inline.pause();
         openNativePreview('Video preview',video);
         return;
     }
@@ -270,11 +313,12 @@ function mountCreationProgress(message,{stages,kind}){
     intro.className='creation-intro';
     intro.hidden=true;
     indicator.prepend(intro);
-    if(kind==='image'){
+    if(kind==='image'||kind==='video'){
         const canvas=document.createElement('div');
         canvas.className='image-generation-canvas';
         canvas.setAttribute('aria-hidden','true');
-        canvas.innerHTML='<span class="image-generation-glow"></span><span class="image-generation-mark"><svg viewBox="0 0 48 48" width="48" height="48" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="8" width="34" height="32" rx="6"/><path d="m8 33 9-9a2 2 0 0 1 3 0l6 6 4-4a2 2 0 0 1 3 0l7 7"/><circle cx="31" cy="18" r="2.5"/></svg></span>';
+        const drawing=kind==='video'?'<path d="m19 16 14 8-14 8z"/>':'<path d="m8 33 9-9a2 2 0 0 1 3 0l6 6 4-4a2 2 0 0 1 3 0l7 7"/><circle cx="31" cy="18" r="2.5"/>';
+        canvas.innerHTML='<span class="image-generation-glow"></span><span class="image-generation-mark"><svg viewBox="0 0 48 48" width="48" height="48" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="8" width="34" height="32" rx="6"/>'+drawing+'</svg></span>';
         indicator.append(canvas);
     }
     const details=document.createElement('details');

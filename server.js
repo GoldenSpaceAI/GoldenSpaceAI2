@@ -653,8 +653,16 @@ function shouldFallbackDeepSeekToGrok(error) {
     return false;
 }
 
-function resolveChatTarget(mode) {
-    const { safeMode, config } = resolveMode(mode);
+const GAME_DEEPSEEK_MODEL = 'deepseek-v4-pro';
+
+function resolveChatTarget(mode, body) {
+    const gameGeneration = isStudioGameGeneration(body);
+    const target = resolveMode(gameGeneration ? 'fast' : mode);
+    const {safeMode} = target;
+    // V4 Pro is text-only, so an image-based game keeps Fast's vision model.
+    const config = gameGeneration && !requestHasImage(body)
+        ? {...target.config, model:GAME_DEEPSEEK_MODEL}
+        : target.config;
     if (config.provider === 'grok') {
         if (!process.env.GROK_API_KEY || !grok) {
             const err = new Error('GROK_API_KEY missing');
@@ -807,9 +815,11 @@ async function enforceChatCaps(req, res, { sse = false, sendSse = null } = {}) {
         else sendPlanLimitJson(res, guestGate.error);
         return { ok: false };
     }
-    const check = plansStore.checkChatAllowed(deviceId, mode, agents, { hasImage, surface });
+    const gameGeneration=isStudioGameGeneration(req.body);
+    const billingSurface=gameGeneration?'chat':surface;
+    const check = plansStore.checkChatAllowed(deviceId, gameGeneration?'fast':mode, gameGeneration?undefined:agents, {hasImage,surface:billingSurface});
     let studioCreditHold = null;
-    if (check.ok && surface === 'studio' && !isAutoTitleRequest(req.body)) {
+    if (check.ok && billingSurface === 'studio' && !isAutoTitleRequest(req.body)) {
         studioCreditHold = plansStore.consumeCredits(deviceId, 'studioUsd', 0.01);
         if (!studioCreditHold.ok) {
             const error = { status: 402, code: 'studio_credits_exhausted', reply: 'You’re out of Studio AI credits. Add Studio credits to continue.', upgradeUrl: '/upgrade' };
@@ -832,7 +842,7 @@ async function enforceChatCaps(req, res, { sse = false, sendSse = null } = {}) {
                 return { ok: false };
             }
         }
-        return { ok: true, deviceId, kind: check.kind, plan: check.plan, hasImage, surface, studioCreditHold, guestFeatures: guestGate.info && guestGate.info.guest ? guestGate.info.features : [] };
+        return { ok: true, deviceId, kind: check.kind, plan: check.plan, hasImage, surface, billingSurface, studioCreditHold, guestFeatures: guestGate.info && guestGate.info.guest ? guestGate.info.features : [] };
     }
     notifyAccountQuota(req, 'Plan usage limit reached', check.error && (check.error.reply || check.error.message) || 'A plan usage limit was reached. Review your usage in Settings.', 'usage-limit:' + String(check.error && check.error.code || mode || 'plan') + ':' + (plansStore.utcDayKey ? plansStore.utcDayKey() : new Date().toISOString().slice(0, 10)), 'usage_limit');
     if (sse) {
@@ -1394,6 +1404,10 @@ function isStudioDocumentRequest(body) {
 function isStudioHtmlRequest(body) {
     return body?.surface === 'studio' && ['code', 'game'].includes(body.feature) &&
         (body.studioOutput === 'html' || isRunnableCodePrompt(body));
+}
+
+function isStudioGameGeneration(body) {
+    return body?.feature === 'game' && isStudioHtmlRequest(body) && !isAutoTitleRequest(body);
 }
 
 function isQuizGenerationPrompt(body) {
@@ -2052,14 +2066,14 @@ app.post('/api/chat', async (req, res) => {
         const deviceId = capGate.deviceId;
         // Reserve before the model call so parallel sends cannot bypass the cap.
         // Rolled back in finally unless the reply is a real success.
-        if (!isAutoTitleRequest(req.body)) usageHold = holdUsage(deviceId, usageKind, { hasImage: !!capGate.hasImage, surface: capGate.surface, studioCreditHold: capGate.studioCreditHold, feature: ['documents', 'code'].includes(req.body?.feature) ? req.body.feature : null, guestFeatures: capGate.guestFeatures || [] });
+        if (!isAutoTitleRequest(req.body)) usageHold = holdUsage(deviceId, usageKind, { hasImage: !!capGate.hasImage, surface: capGate.billingSurface, studioCreditHold: capGate.studioCreditHold, feature: ['documents', 'code'].includes(req.body?.feature) ? req.body.feature : null, guestFeatures: capGate.guestFeatures || [] });
         const shortReply = shortConversationalReply(req.body);
         if (shortReply) return res.json({ reply: shortReply, model: resolveMode(mode).safeMode });
 
         activeProvider = resolveMode(mode).config.provider;
         let target;
         try {
-            target = resolveChatTarget(mode);
+            target = resolveChatTarget(mode, req.body);
         } catch (keyErr) {
             return res.status(401).json({
                 reply: mapApiError(keyErr, activeProvider),
@@ -2293,7 +2307,7 @@ app.post('/api/chat/stream', async (req, res) => {
         const usageKind = capGate.kind;
         const deviceId = capGate.deviceId;
         let usedGrokFallback = false;
-        if (!isAutoTitleRequest(req.body)) usageHold = holdUsage(deviceId, usageKind, { hasImage: !!capGate.hasImage, surface: capGate.surface, studioCreditHold: capGate.studioCreditHold, feature: ['documents', 'code'].includes(req.body?.feature) ? req.body.feature : null, guestFeatures: capGate.guestFeatures || [] });
+        if (!isAutoTitleRequest(req.body)) usageHold = holdUsage(deviceId, usageKind, { hasImage: !!capGate.hasImage, surface: capGate.billingSurface, studioCreditHold: capGate.studioCreditHold, feature: ['documents', 'code'].includes(req.body?.feature) ? req.body.feature : null, guestFeatures: capGate.guestFeatures || [] });
         const shortReply = shortConversationalReply(req.body);
         if (shortReply) {
             res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
@@ -2305,7 +2319,7 @@ app.post('/api/chat/stream', async (req, res) => {
 
         let target;
         try {
-            target = resolveChatTarget(mode);
+            target = resolveChatTarget(mode, req.body);
         } catch (keyErr) {
             const modeInfo = resolveMode(mode);
             res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');

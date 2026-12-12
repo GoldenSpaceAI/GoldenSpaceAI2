@@ -4878,7 +4878,7 @@ body.gsa-chat .message.ai .ai-block{padding-inline-start:clamp(10px,1.3vw,16px);
 .mode-picker button[aria-pressed=true],.mode-picker button:hover{border-color:var(--product-accent)}
 .mode-picker strong,.mode-picker small{display:block}.mode-picker small{margin-top:6px;line-height:1.4;color:var(--text-muted)}
 @media(max-width:600px){.mode-picker{grid-template-columns:1fr}.mode-picker button{padding:11px 14px}.mode-picker small{margin-top:2px}}
-</style><link rel="stylesheet" href="/native-work.css?v=4"><script id="welcomeToolsScript" src="/native-work.js?v=5" defer></script><style>
+</style><link rel="stylesheet" href="/native-work.css?v=5"><script id="welcomeToolsScript" src="/native-work.js?v=6" defer></script><style>
 .home-suggestions{grid-row:3;display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 0}
 .home-suggestions button{border:1px solid var(--product-line);border-radius:12px;padding:9px 13px;min-height:42px;background:var(--product-surface);color:var(--product-ink);font:500 .88rem Inter,system-ui,sans-serif;cursor:pointer}
 .home-suggestions button:hover,.home-suggestions button:focus-visible{border-color:var(--product-accent);background:var(--product-accent-wash)}
@@ -8081,6 +8081,7 @@ dialog.native-artifact-preview{width:min(calc(100% - 28px),800px)}
                 surface: extra?.workKind ? 'studio' : undefined,
                 feature: extra?.workKind === 'game' ? 'game' : extra?.workKind ? 'code' : undefined,
                 studioOutput: extra?.workKind ? 'html' : undefined,
+                workAcknowledgement: extra?.workKind ? true : undefined,
                 workEditVersion: extra?.workEditVersion || undefined,
                 rollingSummary: c.rollingSummary || '',
                 summaryMessageCount: Number(c.summaryMessageCount) || 0,
@@ -8418,8 +8419,7 @@ dialog.native-artifact-preview{width:min(calc(100% - 28px),800px)}
             closeCommandMenu();
             const artifactName=workKind==='game'?'game':wantsPreview?'interactive preview':isDocumentReply?(documentFormats.includes('pptx')?'presentation':'document'):isQuizReply?'quiz':expectedStudy?requestedArtifact:null;
             const creation=artifactName && !liveModeActive ? {
-                title: 'I’ll build your '+artifactName+'.',
-                brief: lastUserForQuiz?.content,
+                title: '',
                 stages: ['Preparing the request',wantsPreview?'Writing code':'Generating '+artifactName,wantsPreview?'Rendering the preview':'Preparing the result']
             } : null;
             const thinkingId = showThinkingIndicator(requestedArtifact ? 'Generating your ' + requestedArtifact : initialThinkingStatus(),creation);
@@ -8659,7 +8659,13 @@ dialog.native-artifact-preview{width:min(calc(100% - 28px),800px)}
                             else mountActivityOnAi(true);
                         }
                         if (obj.text) {
-                            if(creation){streamedText+=obj.text;advanceCreationProgress(thinkingId,1); }
+                            if(creation){
+                                streamedText+=obj.text;
+                                if(workKind){
+                                    updateCreationReply(thinkingId,readWorkPlan(streamedText));
+                                    if(/<!doctype\s+html\s*>|<html(?:\s|>)/i.test(streamedText))advanceCreationProgress(thinkingId,1);
+                                }else advanceCreationProgress(thinkingId,1);
+                            }
                             if (!creation && !chromeReady) {
                                 setThinkingStatus(thinkingId, 'streaming');
                                 const ind = document.getElementById(thinkingId + '_ind');
@@ -8747,7 +8753,10 @@ dialog.native-artifact-preview{width:min(calc(100% - 28px),800px)}
                 }
                 if (wantsPreview && !parsedStudy && !parsedVisualization && String(finalText).trim()) {
                     runnablePreview = extractRunnableChatHtml(streamedText) || extractRunnableChatHtml(finalFull) || extractRunnableChatHtml(finalText);
-                    if (runnablePreview) finalText = 'Your interactive preview is ready below.';
+                    if (runnablePreview) {
+                        const plan = workKind ? readWorkPlan(streamedText) || readWorkPlan(finalFull) : '';
+                        finalText = plan ? plan + '\n\nYour interactive preview is ready below.' : 'Your interactive preview is ready below.';
+                    }
                     else if (workKind || /<(?:!doctype|html|body|script|canvas)\b|`{3}(?:html|css|javascript|js)\b/i.test(finalText)) {
                         finalText = 'The preview came back incomplete. Retry to build a complete interactive preview.';
                     }
@@ -9235,13 +9244,24 @@ dialog.native-artifact-preview{width:min(calc(100% - 28px),800px)}
             return /\b(?:run|preview|play)\b.{0,45}\b(?:html|code|game|simulator|simulation)\b|\b(?:build|make|create|generate)\b.{0,70}\b(?:playable|runnable|html5?|mini[ -]?game|game|web app|(?:interactive\s+)?(?:calculator|demo|sim(?:ulation|ulator)))\b/i.test(request);
         }
 
+        function readWorkPlan(text) {
+            const match=String(text||'').match(/^\s*Plan:[ \t]*([^\r\n<>]{1,240})\r?\n/i);
+            return match ? match[1].trim() : '';
+        }
+
         function extractRunnableChatHtml(text) {
             const candidate = String(text || '');
             if (candidate.length > 200000) return '';
             const start = candidate.search(/<!doctype\s+html\s*>|<html(?:\s|>)/i);
-            const finish = candidate.search(/<\/html\s*>/i);
-            if (start < 0 || finish <= start) return '';
-            return candidate.slice(start, candidate.indexOf('>', finish) + 1);
+            if (start < 0) return '';
+            const page = candidate.slice(start);
+            const end = page.search(/<\/html\s*>/i);
+            if (end >= 0) return page.slice(0, page.indexOf('>', end) + 1);
+            // Recover an omitted root close only after the browser page body is complete.
+            if (/<\/body\s*>\s*(?:\x60{3})?\s*$/i.test(page)) {
+                return page.replace(/\x60{3}\s*$/, '').trimEnd() + '</html>';
+            }
+            return '';
         }
 
         function renderRunnableChatPreview(html) {

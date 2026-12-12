@@ -56,3 +56,8 @@ body.gsa-chat .message.ai.creation-progress .ai-block{padding-inline-start:0;bor
 .image-generation-dots i{width:clamp(3px,1.3vw,7px);aspect-ratio:1;border-radius:50%;background:var(--product-accent);animation:goldeno-image-wave 2s ease-in-out infinite both}
 @keyframes goldeno-image-wave{0%,100%{transform:scale(.55);opacity:.3}50%{transform:scale(1.45);opacity:.85}}
 @media(prefers-reduced-motion:reduce){.image-generation-dots i{animation:none;opacity:.65}}
+
+.gsa-chat .creation-progress .creation-intro{font-size:1rem;line-height:1.55;color:var(--product-ink);overflow-wrap:anywhere}
+.gsa-chat .creation-progress .creation-intro[hidden]{display:none}
+.gsa-chat .creation-progress .thinking-indicator{gap:10px}
+.gsa-chat .creation-progress .thinking-mode-pill{display:none}

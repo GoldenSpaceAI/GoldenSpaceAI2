@@ -112,18 +112,30 @@ async function sendWorkMedia(tool,text){
         }
         input.value='';input.placeholder=defaultChatPlaceholder;autoGrow(input);
         append('user',text);
-        if(currentChatId===id)thinking=showThinkingIndicator('thinking');
+        const isImage=tool==='image'||tool==='edit-image';
+        if(currentChatId===id){
+            if(isImage)thinking=showThinkingIndicator('thinking',{
+                title:tool==='edit-image'?'I’ll edit your image.':'I’ll create your image.',
+                kind:'image',brief:text,stages:[tool==='edit-image'?'Editing the image':'Generating the image','Preparing the preview']
+            });
+            else if(tool==='video')thinking=showThinkingIndicator('thinking',{
+                title:'I’ll create your video.',brief:text,stages:['Submitting the video request','Generating video','Preparing the preview']
+            });
+            else thinking=showThinkingIndicator('Searching for media');
+        }
         if(tool==='image'||tool==='edit-image'){
             const result=await workRequest(source?'/api/studio/edit-image':'/api/studio/generate-image',controller.signal,{prompt:text,...options,...(source?{imageUrl:source}:{})});
+            advanceCreationProgress(thinking,1);
             media={kind:'image',url:result.image.url};
         }else if(tool==='video'){
             const result=await workRequest('/api/studio/generate-video',controller.signal,{prompt:text,...options,duration:Number(options.duration)});
             started=true;
+            advanceCreationProgress(thinking,1);
             for(let attempt=0;attempt<55;attempt++){
                 await new Promise(resolve=>setTimeout(resolve,4000));
                 const status=await workRequest('/api/studio/video-status/'+encodeURIComponent(result.jobId),controller.signal);
                 if(status.status==='failed')throw Error('Video generation failed. Check your Media balance before retrying.');
-                if(status.status==='completed'){media={kind:'video',url:status.videoUrl};break;}
+                if(status.status==='completed'){advanceCreationProgress(thinking,2);media={kind:'video',url:status.videoUrl};break;}
             }
             if(!media)throw Error('The video is taking longer than expected. Completed videos appear in Profile.');
         }else{
@@ -186,4 +198,61 @@ function previewWorkDocument(index){
         list.append(page);
     }
     openNativePreview(artifact.title||'Document preview',list);
+}
+
+function mountCreationProgress(message,{title,brief,stages,kind}){
+    message.classList.add('creation-progress');
+    message._creationStages=stages;
+    const indicator=message.querySelector('.thinking-indicator');
+    const intro=document.createElement('div');
+    intro.className='creation-intro';
+    const heading=document.createElement('strong');
+    heading.textContent=title;
+    intro.append(heading);
+    if(brief){
+        const context=document.createElement('p');
+        context.textContent=String(brief).trim().replace(/\s+/g,' ').slice(0,180);
+        intro.append(context);
+    }
+    indicator.prepend(intro);
+    if(kind==='image'){
+        const canvas=document.createElement('div');
+        canvas.className='image-generation-dots';
+        canvas.setAttribute('aria-hidden','true');
+        for(let index=0;index<100;index++){
+            const dot=document.createElement('i');
+            dot.style.animationDelay=-(index%10)*.09-Math.floor(index/10)*.12+'s';
+            canvas.append(dot);
+        }
+        indicator.append(canvas);
+    }
+    const details=document.createElement('details');
+    details.className='creation-timeline';
+    const summary=document.createElement('summary');
+    summary.textContent='View progress';
+    const list=document.createElement('ol');
+    for(const stage of stages){
+        const row=document.createElement('li');
+        row.textContent=stage;
+        list.append(row);
+    }
+    details.append(summary,list);
+    indicator.append(details);
+    advanceCreationProgress(message.id,0);
+}
+function advanceCreationProgress(id,step){
+    const message=document.getElementById(id);
+    if(!message?._creationStages?.[step]||message._creationStep>=step)return;
+    message._creationStep=step;
+    message.querySelector('.thinking-status').textContent=message._creationStages[step]+'…';
+    message.querySelectorAll('.creation-timeline li').forEach((row,index)=>{
+        if(index===step)row.setAttribute('aria-current','step');
+        else row.removeAttribute('aria-current');
+        row.classList.toggle('step-complete',index<step);
+    });
+}
+function renderCompletedCreation(stages){
+    if(!Array.isArray(stages)||!stages.length)return '';
+    return '<details class="creation-timeline creation-complete"><summary>View completed steps</summary><ol>'+
+        stages.map(stage=>'<li class="step-complete">'+escapeHtmlRaw(stage)+'</li>').join('')+'</ol></details>';
 }

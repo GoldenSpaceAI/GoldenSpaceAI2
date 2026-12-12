@@ -320,14 +320,10 @@ function getProductPricingContext() {
             usdPerYear: YEARLY_PRICES[id]
         }])),
         customPlan: {
-            baseFeeUsd: CUSTOM_BASE_FEE, feesIncludedInUsage: true,
-            modelPricesUsd: CUSTOM_MODEL_ACCESS_FEES, allModelsUsd: CUSTOM_ALL_MODELS_FEE,
-            extraChatPackPriceUsd: 5, extraChatPackUsageUsd: 4
-        },
-        studioCredits: {
-            creditsPerUsd: 100, baseFeeUsd: CUSTOM_BASE_FEE,
-            includedInUsage: true,
-            expiryFeesPercent: Object.fromEntries(Object.entries(CUSTOM_EXPIRY_MARKUP).map(([term, rate]) => [term, Math.round(rate * 100)]))
+            baseFeeUsd: CUSTOM_BASE_FEE,
+            modelPricesUsd: {fast:0,thinking:2,expert4:4,expert16:5},
+            expiryFeesPercent: Object.fromEntries(Object.entries(CUSTOM_EXPIRY_MARKUP).map(([term,rate])=>[term,Math.round(rate*100)])),
+            expiryFeesChargedAtCheckout: true
         },
         customAndCreditPurchaseTotalUsd: { min: 2, max: 200 }
     };

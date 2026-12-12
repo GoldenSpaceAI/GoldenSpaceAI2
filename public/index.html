@@ -4501,7 +4501,7 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--gold);outline-offse
 @media(prefers-reduced-motion:reduce){.chat-feature-card{transition:none}.chat-feature-card:hover{transform:none}}
 </style>
 <style id="goldeno-response-polish">
-.messages-container{--reply-size:15.5px}.ai-content{font-size:var(--reply-size)!important;line-height:1.78!important;letter-spacing:.002em;max-width:78ch}
+.messages-container{--reply-size:1.0625rem}.ai-content{font-size:var(--reply-size)!important;line-height:1.78!important;letter-spacing:.002em;max-width:78ch}
 .ai-content .md-p{margin:0 0 1em!important;line-height:inherit!important}.ai-content .md-p:last-child{margin-bottom:0!important}
 .ai-content h1,.ai-content h2,.ai-content h3,.ai-content h4{color:var(--text);line-height:1.3;letter-spacing:-.02em;margin:1.45em 0 .55em;font-weight:750}
 .ai-content h1{font-size:1.55em}.ai-content h2{font-size:1.32em}.ai-content h3{font-size:1.14em}.ai-content h4{font-size:1.04em}
@@ -4516,7 +4516,7 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--gold);outline-offse
 }
 .ai-content .md-pre{font-size:13px;line-height:1.6;padding:14px 16px;border-radius:13px}.ai-content hr{border:0;border-top:1px solid var(--border);margin:1.4em 0}.ai-content strong{font-weight:750}
 .message.ai .message-bubble{max-width:min(100%,900px)}.study-widget{margin-block:18px;padding:20px;border-radius:18px}.study-widget h2,.study-widget h3{line-height:1.35}
-@media(max-width:640px){.messages-container{--reply-size:15px}.ai-content{line-height:1.72!important}.ai-content h1{font-size:1.4em}.ai-content h2{font-size:1.23em}.ai-content .md-list{padding-inline-start:1.3em!important}.study-widget{padding:16px}}
+@media(max-width:640px){.messages-container{--reply-size:1.125rem}.ai-content{line-height:1.6!important}.ai-content h1{font-size:1.4em}.ai-content h2{font-size:1.23em}.ai-content .md-list{padding-inline-start:1.3em!important}.study-widget{padding:16px}}
 </style>
 <style>
     .chat-area > .composer-shell {
@@ -4864,7 +4864,7 @@ body.gsa-chat .chat-area:has(#messageInput:not(:placeholder-shown)) .workspace-w
 @keyframes goldeno-turn{to{transform:rotate(1turn)}}
 @keyframes goldeno-glow{to{transform:rotate(45deg) scale(.65);opacity:.62}}
 body.gsa-chat .message.ai .ai-content .stream-caret{display:inline-block;width:.48em;height:.48em;margin-inline-start:.24em;vertical-align:.1em;border-radius:2px;background:var(--gold);transform:rotate(45deg);animation:goldeno-glow 1.2s ease-in-out infinite alternate}
-body.gsa-chat .message.ai .ai-block{padding-inline-start:clamp(10px,1.3vw,16px);border-inline-start:2px solid color-mix(in srgb,var(--gold) 32%,transparent)}
+body.gsa-chat .message.ai .ai-block{padding-inline-start:0;border-inline-start:0}
 @media(prefers-reduced-motion:reduce){.goldeno-orbit::before,.goldeno-orbit::after,body.gsa-chat .message.ai .ai-content .stream-caret{animation:none}}
 </style>
 <style>
@@ -8109,6 +8109,7 @@ body.gsa-chat #messagesContainer.pull-content-active{transition:none}
                 studioOutput: extra?.workKind ? 'html' : undefined,
                 workAcknowledgement: extra?.workKind ? true : undefined,
                 workEditVersion: extra?.workEditVersion || undefined,
+                gameDiscussion: extra?.gameDiscussion || undefined,
                 rollingSummary: c.rollingSummary || '',
                 summaryMessageCount: Number(c.summaryMessageCount) || 0,
                 customInstructions: liveAwareInstructions() + (liveModeActive ? '' : window.WritingDrafts?.instruction || '') + (function() {
@@ -8121,7 +8122,10 @@ body.gsa-chat #messagesContainer.pull-content-active{transition:none}
                         const type=requestedStudyArtifact(messages);
                         if(type)return '\n\nFor this request append one valid study-json block with type "'+type+'". Use the exact schema in the Study instructions.';
                     }
-                    if (!liveModeActive && wantsRunnableChatPreview(latestUser.content) &&
+                    if (extra?.gameDiscussion && !extra.studyTurn && !isQuizGenerationRequest(latestUser.content) && !requestedDocumentFormats(latestUser.content)) {
+                        return '\n\nRespond conversationally to the latest message. Discuss, suggest ideas, or ask one concise question if the user is still choosing a game. Do not write game code or create a runnable preview in this reply.';
+                    }
+                    if (!liveModeActive && !extra?.gameDiscussion && wantsRunnableChatPreview(latestUser.content) &&
                         (extra?.studyTurn || (!isQuizGenerationRequest(latestUser.content) && !requestedDocumentFormats(latestUser.content)))) {
                         return '\n\nBuild the requested browser preview. Return only one complete self-contained HTML document, starting with <!doctype html>, with embedded CSS and JavaScript. Use local code only, with no remote dependencies or network requests.';
                     }
@@ -8319,6 +8323,7 @@ body.gsa-chat #messagesContainer.pull-content-active{transition:none}
                     text: selectedFileText
                 };
             }
+            const explicitCodeTool = !liveModeActive && !opts.skipUserAppend && nativeWorkTool === 'code';
             if(!liveModeActive && !opts.skipUserAppend && text){
                 const tool=nativeWorkTool||workToolFor(text);
                 if(['image','video','search','edit-image'].includes(tool) && !isLoggedIn()){
@@ -8389,6 +8394,7 @@ body.gsa-chat #messagesContainer.pull-content-active{transition:none}
                 msgToStore.conversationMode=chats[currentChatId].mode;
                 if (requestTool !== 'auto') msgToStore.requestTool = requestTool;
                 if (selectedWork) msgToStore.workEditVersion = selectedWork.versionId;
+                if (explicitCodeTool) msgToStore.explicitCodeTool = true;
                 pendingWorkEdit = null;
                 if (attachedFileMeta && !allFiles.length) msgToStore.attachedFile = attachedFileMeta;
                 msgToStore.images = allImages.filter(v => v.length <= 5 * 1024 * 1024);
@@ -8422,6 +8428,31 @@ body.gsa-chat #messagesContainer.pull-content-active{transition:none}
             }
         }
 
+        function shouldCheckGameIntent(latest, recent) {
+            const mentionsGame = /\b(?:ga(?:m|n)es?|mini[ -]?games?|gameplay|video[ -]?games?)\b/i;
+            const action = /\b(?:build|create|make|generate|develop|design|code|implement|start|produce|want|playable|program)\b/i;
+            if (mentionsGame.test(latest) && action.test(latest)) return true;
+            const confirms = /^(?:ok(?:ay)?[,.!]?\s+)?(?:(?:yes|sure|please)[,.!]?\s*|(?:go ahead|let['’]?s do it|do it|start building|(?:build|make|create) (?:it|that|this)(?: one)?)[.!]?\s*)+$/i;
+            return confirms.test(latest.trim()) && recent.some(turn => mentionsGame.test(String(turn?.content || '').slice(0, 900)));
+        }
+
+        async function modelWantsGame(latest, recent, signal) {
+            try {
+                const res = await fetch('/api/work/game-intent', {
+                    method: 'POST',
+                    headers: clientHeaders(),
+                    signal,
+                    body: JSON.stringify({
+                        latest: latest.slice(0, 6000),
+                        recent: recent.map(turn => ({ role: turn.role, content: String(turn.content || '').slice(0, 900) }))
+                    })
+                });
+                return res.ok && (await res.json()).build === true;
+            } catch (_) {
+                return false;
+            }
+        }
+
         async function requestAiReply(imgToSend) {
             const lastUserForQuiz = (chats[currentChatId] && chats[currentChatId].messages || []).slice().reverse().find(function(m) { return m && m.role === 'user'; });
             const toolControl = document.getElementById('requestTool');
@@ -8430,8 +8461,32 @@ body.gsa-chat #messagesContainer.pull-content-active{transition:none}
             const workSource = workEditVersion ? chats[currentChatId].messages.find(
                 message => message.workArtifact?.versionId === workEditVersion
             )?.workArtifact : null;
-            const workKind = !liveModeActive && isLoggedIn() && ['auto', 'work'].includes(selectedTool)
-                ? workSource?.kind || requestedWorkKind(lastUserForQuiz?.content) : null;
+            const chatIdAtRequest = currentChatId;
+            const conversation = chats[chatIdAtRequest].messages;
+            const prompt = String(lastUserForQuiz?.content || '');
+            const latestIndex = conversation.lastIndexOf(lastUserForQuiz);
+            const recent = latestIndex < 0 ? [] : conversation.slice(Math.max(0, latestIndex - 6), latestIndex);
+            const requestedKind = requestedWorkKind(prompt);
+            const canBuild = !liveModeActive && selectedTool === 'auto' && isLoggedIn();
+            const checkGame = !liveModeActive && selectedTool === 'auto' && !workSource &&
+                !lastUserForQuiz?.explicitCodeTool && !chatCommand(prompt) &&
+                (requestedKind === 'game' || shouldCheckGameIntent(prompt, recent));
+            let workKind = canBuild ? workSource?.kind || requestedKind : null;
+            let gameDiscussion = false;
+            streamAbort = new AbortController();
+            if (checkGame) {
+                const signal = streamAbort.signal;
+                const routingId = canBuild ? showThinkingIndicator('Understanding your request') : null;
+                const build = canBuild && await modelWantsGame(prompt, recent, signal);
+                if (routingId) removeThinkingIndicator(routingId);
+                if (signal.aborted || currentChatId !== chatIdAtRequest || !chats[chatIdAtRequest]) {
+                    streamAbort = null;
+                    setSending(false);
+                    return;
+                }
+                workKind = build ? 'game' : null;
+                gameDiscussion = !build;
+            }
             const expectedStudy = !liveModeActive && !workKind ? requestedStudyArtifact(chats[currentChatId].messages) : '';
             const studyTurn = !liveModeActive && !workKind && !!(expectedStudy || selectedTool==='study');
             if (!liveModeActive) toolControl.value = 'auto';
@@ -8439,7 +8494,7 @@ body.gsa-chat #messagesContainer.pull-content-active{transition:none}
             const quizQuestionCount = isQuizReply ? requestedQuizQuestionCount(lastUserForQuiz.content) : 0;
             const documentFormats = !studyTurn && !workKind && lastUserForQuiz ? requestedDocumentFormats(lastUserForQuiz.content) : null;
             const isDocumentReply = !isQuizReply && !!documentFormats;
-            const wantsPreview = !liveModeActive && !isDocumentReply && !isQuizReply && !!(workKind || wantsRunnableChatPreview(lastUserForQuiz?.content));
+            const wantsPreview = !liveModeActive && !gameDiscussion && !isDocumentReply && !isQuizReply && !!(workKind || wantsRunnableChatPreview(lastUserForQuiz?.content));
             const examRequested = expectedStudy === 'exam';
             const requestedArtifact = workKind || expectedStudy || (examRequested ? 'exam' : artifactRequestLabel(lastUserForQuiz?.content, studyTurn, wantsPreview));
             closeCommandMenu();
@@ -8449,7 +8504,6 @@ body.gsa-chat #messagesContainer.pull-content-active{transition:none}
                 stages: ['Sending the request','Waiting for the model',wantsPreview?'Writing code':'Generating '+artifactName,wantsPreview?'Rendering the preview':'Preparing the result']
             } : null;
             const thinkingId = showThinkingIndicator(requestedArtifact ? 'Generating your ' + requestedArtifact : initialThinkingStatus(),creation);
-            streamAbort = new AbortController();
             let streamedText = '';
             let reasoningBuf = '';
             let activitySnap = emptyActivity();
@@ -8616,7 +8670,7 @@ body.gsa-chat #messagesContainer.pull-content-active{transition:none}
                     method: 'POST',
                     headers: clientHeaders(),
                     signal: streamAbort.signal,
-                    body: JSON.stringify(chatRequestPayload({ image: imgToSend || undefined, studyTurn, workKind, workEditVersion }))
+                    body: JSON.stringify(chatRequestPayload({ image: imgToSend || undefined, studyTurn, workKind, workEditVersion, gameDiscussion }))
                 });
 
                 if (!res.ok || !res.body) {

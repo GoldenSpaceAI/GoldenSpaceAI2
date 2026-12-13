@@ -1,73 +1,82 @@
-.writing-draft {
+.writing-draft, .writing-draft-streaming {
   margin-block: .75rem;
-  border: 1px solid var(--product-line, currentColor);
-  border-radius: 14px;
+  border: 1px solid var(--product-line);
+  border-inline-start: 2px solid var(--product-accent);
+  border-radius: 16px;
   background: var(--product-surface);
-  overflow: hidden;
+  color: var(--product-ink);
 }
+.writing-draft-streaming { padding: .75rem 1rem; }
 .writing-draft > header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: .75rem;
-  padding: .55rem .8rem;
-  background: var(--product-raised);
+  gap: 4px 10px;
+  padding: 6px clamp(10px, 2.8vw, 18px);
   border-bottom: 1px solid var(--product-line);
+  font-family: system-ui, sans-serif;
 }
+.writing-draft-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--product-muted);
+  font-size: .76rem;
+  font-weight: 650;
+}
+.writing-draft-label svg { color: var(--product-accent); }
+.writing-draft-actions { display: flex; align-items: center; gap: 2px; }
+.writing-draft-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 40px;
+  padding: 0 9px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--product-ink);
+  font: 600 .76rem/1 system-ui, sans-serif;
+  cursor: pointer;
+}
+.writing-draft-actions .writing-draft-copy {
+  background: var(--product-accent-wash);
+}
+.writing-draft-actions button:hover { border-color: var(--product-line); }
+.writing-draft-actions button:focus-visible, .writing-draft > textarea:focus-visible {
+  outline: 2px solid var(--product-accent);
+  outline-offset: -2px;
+}
+.writing-draft-paper, .writing-draft > textarea {
+  padding: clamp(14px, 3vw, 24px);
+  font: inherit;
+  line-height: 1.65;
+}
+.writing-draft .writing-draft-title {
+  margin: 0 0 .75em;
+  font-size: 1.18em;
+  line-height: 1.3;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.writing-draft-body { white-space: pre-wrap; overflow-wrap: anywhere; }
 .writing-draft > textarea {
   display: block;
   box-sizing: border-box;
   width: 100%;
-  min-height: 6rem;
-  padding: .8rem;
-  border: 0;
-  background: transparent;
-  color: var(--product-ink);
-  font: inherit;
-  line-height: 1.55;
+  min-height: 8rem;
   resize: vertical;
+  border: 0;
+  border-radius: 0 0 14px 14px;
+  background: transparent;
+  color: inherit;
 }
-.writing-draft > small:not(:empty) {
+.writing-draft > small {
   display: block;
-  padding: 0 .8rem .5rem;
+  padding: 0 clamp(14px, 3vw, 24px) .5rem;
   color: var(--product-muted);
+  font: .75rem/1.4 system-ui, sans-serif;
 }
-
-.writing-draft {
-  border-radius: 16px;
-  box-shadow: var(--product-shadow);
-}
-.writing-draft > header {
-  flex-wrap: wrap;
-  padding: .75rem 1rem;
-}
-.writing-draft > header > div:first-child { min-width: 0; }
-.writing-draft-subject {
-  display: block;
-  color: var(--product-muted);
-  font-size: .82em;
-  overflow-wrap: anywhere;
-}
-.writing-draft-actions { display: flex; gap: .4rem; }
-.writing-draft-actions button {
-  border: 1px solid var(--product-line);
-  border-radius: 9px;
-  background: var(--product-surface);
-  color: var(--product-ink);
-  padding: .35rem .75rem;
-  min-height: 36px;
-  cursor: pointer;
-}
-.writing-draft-actions .writing-draft-copy {
-  background: var(--product-accent);
-  color: var(--product-accent-ink);
-  border-color: transparent;
-  font-weight: 650;
-}
-.writing-draft-paper, .writing-draft > textarea {
-  padding: 1rem;
-  line-height: 1.65;
-  font-size: 1rem;
-}
-.writing-draft-paper { white-space: pre-wrap; overflow-wrap: anywhere; }
-.writing-draft [hidden] { display: none !important; }
+.writing-draft > small:empty, .writing-draft [hidden] { display: none !important; }

@@ -47,7 +47,7 @@ function askToEditChatWork(index) {
 function selectChatWorkVersion(text, chatId) {
     if (pendingWorkEdit?.chatId === chatId) return pendingWorkEdit.artifact;
     const prompt = String(text || '').trim();
-    const request = /^(?:please\s+)?(?:(?:can|could|would)\s+you\s+)?(?:edit|update|change|modify|fix|make|improve)\s+(?:the|this|our|my|that)\s+(game|website)\b/i.exec(prompt);
+    const request = /^(?:(?:ok(?:ay)?|yes|sure)[\s,!.]+)?(?:please\s+)?(?:(?:can|could|would)\s+you\s+)?(?:edit|update|change|modify|fix|make|improve)\s+(?:the|this|our|my|that)\s+(game|website)\b/i.exec(prompt);
     if (!request || requestedWorkKind(prompt)) return null;
     const kind = request[1].toLowerCase();
     const projects = new Map();

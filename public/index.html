@@ -4418,7 +4418,7 @@ html:not(.light) .quiz-card{color:#f4f0e7}html.light .quiz-card{color:#201b12;ba
   <link rel="stylesheet" href="/chat-work.css">
   <link rel="stylesheet" href="/studio-publishing.css?v=2">
   <script defer src="/studio-publishing.js?v=3"></script>
-  <script defer src="/chat-work.js?v=4"></script>
+  <script defer src="/chat-work.js?v=5"></script>
   <link rel="stylesheet" href="/product.css?v=20261123-2">
 <style id="live-professional-polish">
 .live-page{background:radial-gradient(900px 520px at 50% 8%,rgba(212,175,55,.09),transparent 62%),var(--bg,#0a0a0a)}
@@ -8978,7 +8978,7 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
                 let parsedVisualization = null;
                 let parsedStudy = null;
                 let runnablePreview = null;
-                const recoveredPreview=wantsPreview&&!streamAbort.signal.aborted ? extractRunnableChatHtml(finalFull)||extractRunnableChatHtml(streamedText) : '';
+                const recoveredPreview=wantsPreview&&!streamAbort.signal.aborted&&!(workKind==='game'&&errMsg) ? extractRunnableChatHtml(finalFull)||extractRunnableChatHtml(streamedText) : '';
                 if ((!doneFlag || errMsg) && !recoveredPreview) {
                     const interruption = new Error(errMsg || 'The connection ended before the response finished.');
                     interruption.name = streamedText ? 'StreamInterruptedError' : 'Error';
@@ -9035,9 +9035,9 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
                     }
                 }
                 if (wantsPreview && !parsedStudy && !parsedVisualization && String(finalText).trim()) {
-                    runnablePreview = extractRunnableChatHtml(streamedText) || extractRunnableChatHtml(finalFull) || extractRunnableChatHtml(finalText);
+                    runnablePreview = extractRunnableChatHtml(finalFull) || extractRunnableChatHtml(streamedText) || extractRunnableChatHtml(finalText);
                     if (runnablePreview) {
-                        const plan = workKind ? readWorkPlan(streamedText) || readWorkPlan(finalFull) : '';
+                        const plan = workKind ? readWorkPlan(finalFull) || readWorkPlan(streamedText) : '';
                         finalText = plan ? plan + '\n\nYour interactive preview is ready below.' : 'Your interactive preview is ready below.';
                     }
                     else if (workKind || /<(?:!doctype|html|body|script|canvas)\b|`{3}(?:html|css|javascript|js)\b/i.test(finalText)) {
@@ -9133,7 +9133,7 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
                 removeThinkingIndicator(thinkingId);
                 const codeDraft=wantsPreview?readWorkCodeDraft(streamedText):'';
                 if(codeDraft&&!chromeReady){
-                    const reply={role:'ai',content:err?.name==='AbortError'?'Code generation stopped. Your progress is below.':'The connection ended before the project finished. You can view the code received so far or retry.',codeDraft,isError:true,generationStatus:err?.name==='AbortError'?'stopped':'interrupted',timestamp:new Date().toISOString()};
+                    const reply={role:'ai',content:err?.name==='AbortError'?'Code generation stopped. Your progress is below.':'The project didn’t finish. You can review the code received so far or retry.',codeDraft,isError:true,generationStatus:err?.name==='AbortError'?'stopped':'interrupted',timestamp:new Date().toISOString()};
                     chats[currentChatId].messages.push(reply);
                     saveChats();
                     renderMessage(reply,chats[currentChatId].messages.length-1);

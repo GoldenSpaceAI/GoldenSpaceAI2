@@ -4991,7 +4991,9 @@ body.gsa-chat .interactive-tool p{margin:.6rem 0;overflow-wrap:anywhere}
 @media (prefers-reduced-motion: reduce) { #chatsPanel, #overlay { transition: none; } }
 </style>
 <style>
-.private-chat-launch { display:grid; place-items:center; min-width:40px; min-height:40px; border:1px solid var(--border); border-radius:11px; background:var(--surface-1); color:var(--gold); cursor:pointer; }
+.welcome-brand-row { display:flex; align-items:center; justify-content:space-between; width:100%; gap:12px; }
+.private-chat-launch { display:inline-flex; align-items:center; gap:7px; min-height:44px; padding:0 13px; border:1px solid var(--border); border-radius:999px; background:var(--surface-1); color:var(--text); font:inherit; font-size:.82rem; font-weight:650; cursor:pointer; }
+.private-chat-launch svg { width:17px; height:17px; color:var(--gold); }
 .private-chat-launch:hover, .private-chat-banner button:hover { background:var(--gold-soft); }
 .private-chat-banner { display:flex; align-items:center; justify-content:space-between; gap:10px; width:min(100% - 24px, 740px); box-sizing:border-box; flex:none; align-self:center; margin:10px auto 0; padding:7px 10px 7px 13px; border:1px solid var(--border); border-radius:12px; background:var(--surface-1); color:var(--text); }
 .private-chat-banner[hidden] { display:none; }
@@ -5087,7 +5089,6 @@ body.gsa-chat .interactive-tool p{margin:.6rem 0;overflow-wrap:anywhere}
                 <div class="chats-panel-header">
                     <span class="chats-panel-title">Chats</span>
                     <div class="header-actions">
-                        <button type="button" class="private-chat-launch" onclick="promptPrivateChat()" aria-label="New incognito chat" title="New incognito chat"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s7-3 7-10V5l-7-3-7 3v7c0 7 7 10 7 10Z"/><path d="m9 12 2 2 4-4"/></svg></button>
                         <button class="new-chat-btn" onclick="createNewChat()" aria-label="New chat">+</button>
                         <button type="button" class="panel-close-btn" onclick="closeChatsPanel()" aria-label="Close menu">&times;</button>
                     </div>
@@ -7078,13 +7079,14 @@ body.gsa-chat .interactive-tool p{margin:.6rem 0;overflow-wrap:anywhere}
         }
 
         async function promptPrivateChat() {
-            if (chatInitializationPending || isSending || liveModeActive) return;
-            closeChatsPanel();
+            if (chatInitializationPending || isSending || liveModeActive || isPrivateChat() ||
+                !currentChatId || chats[currentChatId]?.messages?.length) return;
+            const chatId = currentChatId;
             if (!await chatDialog('Start an incognito chat?', {
                 privateChat: true,
                 detail: 'This conversation stays out of your chat history and memory. It disappears when you leave or refresh. AI providers still process your messages, and normal credits apply. Media generation, timed exams, Live voice, and publishing are available in regular chats.',
                 action: 'Create private chat'
-            }) || isSending || liveModeActive) return;
+            }) || isSending || liveModeActive || currentChatId !== chatId || chats[chatId]?.messages?.length) return;
             const id = 'incognito_' + crypto.randomUUID();
             const now = new Date().toISOString();
             chats[id] = { name: 'Incognito chat', messages: [], createdAt: now, updatedAt: now, mode: 'normal', studyState: {}, incognito: true };
@@ -7300,7 +7302,10 @@ body.gsa-chat .interactive-tool p{margin:.6rem 0;overflow-wrap:anywhere}
             syncAttachPreviews();
         }
         function renderEmptyStateHtml() {
-            return '<section class="workspace-welcome" aria-labelledby="workspace-title"><header class="welcome-intro"><img src="/icon-192.png" width="44" height="44" alt=""><h1 id="workspace-title">What can I help you with?</h1><p>Ask a question, study a topic, or create something.</p></header>'+
+            const incognitoButton = isPrivateChat() ? '' :
+                '<button type="button" class="private-chat-launch" onclick="promptPrivateChat()" aria-haspopup="dialog">' +
+                '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s7-3 7-10V5l-7-3-7 3v7c0 7 7 10 7 10Z"/><path d="m9 12 2 2 4-4"/></svg><span>Incognito</span></button>';
+            return '<section class="workspace-welcome" aria-labelledby="workspace-title"><header class="welcome-intro"><div class="welcome-brand-row"><img src="/icon-192.png" width="44" height="44" alt="">' + incognitoButton + '</div><h1 id="workspace-title">What can I help you with?</h1><p>Ask a question, study a topic, or create something.</p></header>'+
                 (typeof nativeWorkCards==='function'?nativeWorkCards():'')+'</section>';
         }
         window.addEventListener('load',()=>{if(location.hash==='#account-settings')openSettingsPanel();});

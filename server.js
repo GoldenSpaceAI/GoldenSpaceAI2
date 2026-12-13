@@ -1484,6 +1484,13 @@ function isStudioGameGeneration(body) {
     return body?.feature === 'game' && isStudioHtmlRequest(body) && !isAutoTitleRequest(body);
 }
 
+const GAME_QUALITY_INSTRUCTIONS = [
+    'Build a polished, playable game, with a coherent visual theme, readable typography, and a short explanation of the controls on the start screen.',
+    'Prioritize the core gameplay loop, clear feedback, score or progress, pause where useful, and a reliable replay or restart path. Include only features that fit the requested game.',
+    'Support mobile and desktop with a responsive layout, appropriately sized touch controls, keyboard controls where appropriate, and no horizontal scrolling. Avoid hover-only controls.',
+    'Review the code for missing handlers, broken game states, and initialization or restart bugs before returning it. Deliver a complete playable result within the output budget.'
+].join(' ');
+
 function hasCompleteGameHtml(text) {
     const html = String(text || '');
     const start = html.search(/<!doctype\s+html\s*>|<html(?:\s|>)/i);
@@ -2269,7 +2276,7 @@ app.post('/api/chat', async (req, res) => {
         if (isStudioHtmlRequest(req.body)) {
             conversationMessages.push({
                 role: 'system',
-                content: 'Studio will render your response directly as a browser preview. Return exactly one complete self-contained HTML document, from <!doctype html> through </html>. Embed any CSS or JavaScript the project needs. Preserve code literally. Do not use JSON, explanations, follow-up questions, or Markdown fences. Use compact code and complete the core project within the output budget.'
+                content: 'Studio will render your response directly as a browser preview. Return exactly one complete self-contained HTML document, from <!doctype html> through </html>. Embed any CSS or JavaScript the project needs. Preserve code literally. Do not use JSON, explanations, follow-up questions, or Markdown fences. Use compact code and complete the core project within the output budget.' + (isStudioGameGeneration(req.body) ? ' ' + GAME_QUALITY_INSTRUCTIONS : '')
             });
         }
         const useWebSearch = webSearch === true;
@@ -2526,7 +2533,7 @@ app.post('/api/chat/stream', async (req, res) => {
             }
             conversationMessages.unshift({
                 role: 'system',
-                content: 'Return a single complete self-contained HTML page. For an edit, preserve existing behavior and appearance except for the requested changes. Include CSS and JavaScript inline. Do not use external network requests, collect personal information, or require login. Keep the project compact and functional so the full page fits in one response. End with the closing HTML tag. ' + (workAcknowledgement ? 'Start with exactly one line in the form Plan: <a short, friendly sentence addressed to the user describing what you will build in your own words>. Do not quote or copy the prompt. On the next line start the HTML doctype. Output only the plan line and the HTML.' : 'Begin with the HTML doctype. Return the HTML only.')
+                content: 'Return a single complete self-contained HTML page. For an edit, preserve existing behavior and appearance except for the requested changes. Include CSS and JavaScript inline. Do not use external network requests, collect personal information, or require login. Keep the project compact and functional so the full page fits in one response. End with the closing HTML tag. ' + (gameGeneration ? GAME_QUALITY_INSTRUCTIONS + ' ' : '') + (workAcknowledgement ? 'Start with exactly one line in the form Plan: <a short, friendly sentence addressed to the user describing what you will build in your own words>. Do not quote or copy the prompt. On the next line start the HTML doctype. Output only the plan line and the HTML.' : 'Begin with the HTML doctype. Return the HTML only.')
             });
         }
 
@@ -2771,6 +2778,7 @@ app.post('/api/chat/stream', async (req, res) => {
         async function finishGameResponse(error) {
             gameFinalizing = true;
             if (isClientClosed()) return;
+            let providerError = error;
             if (finishReason !== 'content_filter' && !hasCompleteGameHtml(full)) {
                 const retryable = !error || abortCtrl.signal.aborted || isProviderConnectionFailure(error) ||
                     [408, 429, 500, 502, 503, 504].includes(error.status) || /timed?\s*out|timeout/i.test(error.message || '');
@@ -2779,16 +2787,18 @@ app.post('/api/chat/stream', async (req, res) => {
                         const useBackup = provider === 'deepseek' && allowGrokFallback;
                         const recoveryProvider = useBackup ? 'grok' : provider;
                         const recoveryConfig = useBackup ? { ...config, model: GROK_FAST_MODEL, provider: 'grok' } : config;
-                        sendSse({ status: 'generating' });
+                        sendSse({ status: 'recovering-game' });
                         const result = await nonStreamCompletion(useBackup ? grok : client, recoveryConfig, 'Game recovery', true);
                         if (isClientClosed()) return;
-                        if (result.finishReason !== 'content_filter' && hasCompleteGameHtml(result.text)) {
+                        if (result.finishReason === 'content_filter') finishReason = 'content_filter';
+                        else if (hasCompleteGameHtml(result.text)) {
                             provider = recoveryProvider;
                             config = recoveryConfig;
                             full = result.text;
                             streamUsage = result.usage;
                         }
                     } catch (retryError) {
+                        providerError = retryError;
                         console.warn('Game generation recovery failed:', retryError?.status || retryError?.name || 'unknown');
                     }
                 }
@@ -2796,7 +2806,14 @@ app.post('/api/chat/stream', async (req, res) => {
 
             if (isClientClosed()) return;
             if (finishReason === 'content_filter' || !hasCompleteGameHtml(full)) {
-                sendSse({ error: 'The model did not finish a runnable game. Retry to try again.', done: true });
+                const blocked = finishReason === 'content_filter';
+                const unavailable = providerError?.status === 402 || providerError?.status === 429 ||
+                    providerError?.status >= 500 || (providerError && isProviderConnectionFailure(providerError));
+                const code = blocked ? 'game_blocked' : unavailable ? 'game_unavailable' : 'game_incomplete';
+                const errorText = blocked ? 'The AI provider blocked this game request. Edit your prompt before trying again.'
+                    : unavailable ? 'The game coding service is temporarily unavailable. Try again shortly.'
+                        : 'The AI returned incomplete game code. Retry, or edit your prompt to simplify the build.';
+                sendSse({ error: errorText, code, done: true });
                 return res.end();
             }
             commitStreamSpend(config.model, streamUsage, full);

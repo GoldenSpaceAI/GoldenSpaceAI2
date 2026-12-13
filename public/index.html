@@ -6476,19 +6476,7 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
                 clearGuestChatSession();
             }
             chatInitializationPending=false;
-            // Keep loaded history intact. Reuse an empty standalone chat if one exists.
-            const emptyChatId = Object.keys(chats).find(id => {
-                const chat = chats[id];
-                return Array.isArray(chat.messages) && !chat.messages.length &&
-                    !chat.projectId && chat.mode !== 'study' && !chat.systemPrompt && !chat.customInstructions;
-            });
-            if (emptyChatId) {
-                currentChatId = emptyChatId;
-                loadChat();
-            } else {
-                createNewChat({ standalone: true });
-            }
-            renderChatsList();
+            createNewChat({ standalone: true });
             if(isLoggedIn()&&!authFlag){
                 void syncFromServer({replaceLocal:true,background:true}).then(result=>{
                     if(result.ok)renderChatsList();
@@ -6686,13 +6674,17 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
             return chats[id]?.incognito === true;
         }
 
+        function isUnsavedChat(id = currentChatId) {
+            return chats[id]?.transient === true && !chats[id].messages.length;
+        }
+
         function savedChatIds() {
-            return Object.keys(chats).filter(id => !isPrivateChat(id));
+            return Object.keys(chats).filter(id => !isPrivateChat(id) && !isUnsavedChat(id));
         }
 
         function saveChatsLocal() {
             const saved = Object.fromEntries(savedChatIds().map(id => [id, chats[id]]));
-            const selectedId = isPrivateChat() ? newestChatId() : currentChatId;
+            const selectedId = isPrivateChat() || isUnsavedChat() ? newestChatId() : currentChatId;
             if (isLoggedIn()) {
                 try { localStorage.setItem('goldenspaceai2_chats', JSON.stringify(saved)); } catch (e) {}
                 try {
@@ -6709,11 +6701,16 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
             }
         }
         function saveChats() {
+            const chat = chats[currentChatId];
+            if (chat?.transient && chat.messages.length) {
+                delete chat.transient;
+                renderChatsList();
+            }
             saveChatsLocal();
             if (isLoggedIn()) scheduleSyncToServer();
         }
         function scheduleSyncToServer() {
-            if (!isLoggedIn() || isPrivateChat()) return;
+            if (!isLoggedIn() || isPrivateChat() || isUnsavedChat()) return;
             const id = currentChatId;
             if (syncTimer) clearTimeout(syncTimer);
             syncTimer = setTimeout(() => syncChatToServer(id), 600);
@@ -6744,6 +6741,19 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
                 const list = data.chats || [];
                 const refreshedChats = replaceLocal ? {} : chats;
                 let pulled = 0;
+                let historyPaint = null;
+                const revealed = new Set();
+                function showNewHistory(id, chat) {
+                    if (!initial || authState.user?.id !== accountId || !chat.messages.length ||
+                        initial.has(id) || chats[id]) return;
+                    chats[id] = chat;
+                    revealed.add(id);
+                    if (historyPaint !== null) return;
+                    historyPaint = requestAnimationFrame(() => {
+                        historyPaint = null;
+                        if (authState.user?.id === accountId) renderChatsList();
+                    });
+                }
                 async function pullChat(meta) {
                     if (!meta || !meta.id) return;
                     const local = chats[meta.id];
@@ -6775,6 +6785,7 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
                                 studyState: chat.studyState || {}
                             };
                             pulled += 1;
+                            showNewHistory(meta.id, refreshedChats[meta.id]);
                         } catch (e) {}
                         if (!refreshedChats[meta.id] && local) refreshedChats[meta.id] = local;
                     }
@@ -6794,6 +6805,9 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
                     }
                 }
                 if (replaceLocal) {
+                    for (const id of revealed) {
+                        if (!chats[id]) delete refreshedChats[id];
+                    }
                     chats = refreshedChats;
                     if (!chats[currentChatId]) currentChatId = null;
                 }
@@ -6822,7 +6836,7 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
             saveChatsLocal();
         }
         async function syncChatToServer(id) {
-            if (!isLoggedIn() || !id || !chats[id] || isPrivateChat(id) || !navigator.onLine) return;
+            if (!isLoggedIn() || !id || !chats[id] || isPrivateChat(id) || isUnsavedChat(id) || !navigator.onLine) return;
             const chat = chats[id];
             chat.updatedAt = new Date().toISOString();
             try {
@@ -7047,21 +7061,17 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
             if (b2) { b2.textContent = label; b2.classList.toggle('on', webSearchEnabled); }
         }
 
-        const initialChatWrites = new Map();
-
         function createNewChat(options) {
             if (chatInitializationPending || (isPrivateChat() && isSending)) return;
-            const id = 'chat_' + Date.now();
-            chats[id] = { name: 'New Chat', messages: [], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), projectId: options?.standalone ? null : activeProjectId || null, systemPrompt: '', rollingSummary: '', summaryMessageCount: 0, mode: 'normal', studyState: {} };
+            const id = 'chat_' + crypto.randomUUID();
+            const now = new Date().toISOString();
+            chats[id] = { name: 'New Chat', messages: [], createdAt: now, updatedAt: now,
+                projectId: options?.standalone ? null : activeProjectId || null, systemPrompt: '',
+                rollingSummary: '', summaryMessageCount: 0, mode: 'normal', studyState: {}, transient: true };
             currentChatId = id;
-            saveChats();
             loadChat();
             renderChatsList();
             closeChatsPanel();
-            if (isLoggedIn()) {
-                const write = syncChatToServer(id).finally(() => initialChatWrites.delete(id));
-                initialChatWrites.set(id, write);
-            }
         }
 
         function resetPrivateChatDraft() {
@@ -7684,7 +7694,7 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
         }
 
         function loadChat() {
-            const discarded = Object.keys(chats).filter(id => id !== currentChatId && isPrivateChat(id));
+            const discarded = Object.keys(chats).filter(id => id !== currentChatId && (isPrivateChat(id) || isUnsavedChat(id)));
             if (discarded.length) {
                 for (const id of discarded) delete chats[id];
                 resetPrivateChatDraft();
@@ -7802,7 +7812,7 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
             } catch (_) {}
             renderProjectsList();
             if (!activeProjectId) { renderChatsList(); return; }
-            const ids = Object.keys(chats || {}).filter(function(id) { return chats[id].projectId === activeProjectId; });
+            const ids = savedChatIds().filter(id => chats[id].projectId === activeProjectId);
             ids.sort(function(a, b) { return chatUpdatedMs(chats[b]) - chatUpdatedMs(chats[a]); });
             if (ids.length) { currentChatId = ids[0]; loadChat(); renderChatsList(); }
             else createNewChat();
@@ -8479,12 +8489,6 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
             opts = opts || {};
             if(!currentChatId)await chatStartup;
             if (isSending || !currentChatId) return;
-            const chatIdAtSend = currentChatId;
-            const initialWrite = initialChatWrites.get(chatIdAtSend);
-            if (initialWrite) {
-                await initialWrite;
-                if (isSending || currentChatId !== chatIdAtSend || !chats[chatIdAtSend]) return;
-            }
             const input = document.getElementById('messageInput');
             let text = opts.text !== undefined ? opts.text : input.value.trim();
             let imgToSend = opts.image !== undefined ? opts.image : selectedImage;
@@ -8698,6 +8702,7 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
                 stages: ['Sending the request','Thinking',wantsPreview?'Writing code':'Generating '+artifactName,wantsPreview?'Rendering the preview':'Preparing the result']
             } : null;
             const thinkingId = showThinkingIndicator(requestedArtifact ? 'Generating your ' + requestedArtifact : initialThinkingStatus(),creation);
+            let gameErrorCode = '';
             let streamedText = '';
             let reasoningBuf = '';
             let activitySnap = emptyActivity();
@@ -8904,7 +8909,10 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
                         if (!payload || payload === '[DONE]') continue;
                         let obj;
                         try { obj = JSON.parse(payload); } catch (e) { continue; }
-                        if (obj.error) errMsg = obj.error;
+                        if (obj.error) {
+                            errMsg = obj.error;
+                            if (typeof obj.code === 'string' && obj.code.startsWith('game_')) gameErrorCode = obj.code;
+                        }
                         if (obj.aborted) {
                             const interruption = new Error('The response timed out.');
                             interruption.name = streamedText ? 'StreamInterruptedError' : 'Error';
@@ -9136,7 +9144,22 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
             } catch(err) {
                 removeThinkingIndicator(thinkingId);
                 const codeDraft=wantsPreview?readWorkCodeDraft(streamedText):'';
-                if(codeDraft&&!chromeReady){
+                if (workKind === 'game' && !chromeReady && (gameErrorCode || codeDraft ||
+                    err?.name === 'AbortError' || err?.name === 'StreamInterruptedError' ||
+                    /network error|failed to fetch|load failed/i.test(err?.message || ''))) {
+                    const stopped = err?.name === 'AbortError';
+                    const blocked = gameErrorCode === 'game_blocked';
+                    let content = stopped ? 'Game generation stopped.' :
+                        gameErrorCode ? err.message : codeDraft ? 'The game didn’t finish generating. Retry to build it again.' :
+                            'The connection dropped before the game finished. Check your connection and retry.';
+                    if (workEditVersion) content += ' Your previous version is still available.';
+                    const reply = { role: 'ai', content, isError: true, noRetry: blocked,
+                        codeDraft: blocked ? undefined : codeDraft, generationStatus: stopped ? 'stopped' : 'interrupted',
+                        timestamp: new Date().toISOString() };
+                    chats[currentChatId].messages.push(reply);
+                    saveChats();
+                    renderMessage(reply, chats[currentChatId].messages.length - 1);
+                } else if(codeDraft&&!chromeReady){
                     const reply={role:'ai',content:err?.name==='AbortError'?'Code generation stopped. Your progress is below.':'The project didn’t finish. You can review the code received so far or retry.',codeDraft,isError:true,generationStatus:err?.name==='AbortError'?'stopped':'interrupted',timestamp:new Date().toISOString()};
                     chats[currentChatId].messages.push(reply);
                     saveChats();
@@ -10389,9 +10412,11 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
                     inner += '<div class="msg-error-banner ai-content" data-text="' + escapeAttr(rawText) + '">' + escapeHtml(rawText) +
                         (needsUpgrade ? '<br><a class="upgrade-cta" href="/upgrade">Upgrade plan</a>' : '') +
                         '</div>';
-                    inner += '<div class="message-actions">' +
-                        '<button class="msg-btn retry-btn wide regen-btn" title="Retry" onclick="retryLastFailed()">' + ICO.regen + ' Retry</button>' +
-                        '</div></div>';
+                    if (!msg.noRetry) {
+                        inner += '<div class="message-actions">' +
+                            '<button class="msg-btn retry-btn wide regen-btn" title="Retry" onclick="retryLastFailed()">' + ICO.regen + ' Retry</button></div>';
+                    }
+                    inner += '</div>';
                     div.innerHTML = inner;
                 } else {
                 const mediaCaption=msg.workMedia&&generatedWorkMedia(msg.workMedia)&&/^(?:Your (?:video|image) is ready\.|Generated (?:video|image)|Edited image)$/i.test(rawText);
@@ -10454,6 +10479,7 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
             searching: 'Searching…',
             researching: 'Researching…',
             generating: 'Writing…',
+            'recovering-game': 'Retrying the game build…',
             streaming: 'Streaming…',
             waiting: 'Waiting for reply…',
             stopping: 'Stopping…'

@@ -88,6 +88,9 @@ const ADMIN_PASSKEY = process.env.ADMIN_PASSKEY || '';
 let auth = null;
 
 const ADMIN_APPROVAL_COOKIE = '__Host-goldeno-device-approval';
+const ADMIN_UNLOCK_COOKIE = '__Host-goldeno-admin-unlock';
+const ADMIN_UNLOCK_CODE = String(process.env.ADMIN_UNLOCK_CODE || '').trim();
+const ADMIN_UNLOCK_MS = 8 * 60 * 60 * 1000;
 const approvedDeviceIds = new Set(
     Object.entries(process.env)
         .filter(([key, value]) => /^APPROVED_DEVICE[1-9]\d*$/.test(key) && /^[a-f0-9]{64}$/i.test(value.trim()))
@@ -109,16 +112,84 @@ function deviceApprovalId(token) {
     return crypto.createHash('sha256').update('goldeno-device-approval:').update(token).digest('hex');
 }
 
+function adminUnlockConfigured() {
+    return ADMIN_UNLOCK_CODE.length >= 32 && ADMIN_UNLOCK_CODE.length <= 256 && ADMIN_UNLOCK_CODE !== ADMIN_PASSKEY;
+}
+
+function adminUnlockSignature(payload) {
+    return crypto.createHmac('sha256', ADMIN_UNLOCK_CODE).update('goldeno-admin-unlock:' + payload).digest('hex');
+}
+
+function validAdminUnlock(token) {
+    if (!adminUnlockConfigured() || typeof token !== 'string' || token.length > 120) return false;
+    const parts = /^(\d{13}\.[a-f0-9]{32})\.([a-f0-9]{64})$/.exec(token);
+    return !!parts && Number(parts[1].slice(0, 13)) > Date.now() &&
+        adminSecretMatches(parts[2], adminUnlockSignature(parts[1]));
+}
+
+function hiddenAdminResponse(res) {
+    return res.status(404).type('text/plain').send('Not found');
+}
+
 app.use(cookieParser());
 app.use((req, res, next) => {
     if (!isAdminSurface(req.path || '')) return next();
     res.locals.gsaStaticCacheControl = 'no-store';
     res.set('Cache-Control', 'no-store');
     const token = req.cookies?.[ADMIN_APPROVAL_COOKIE];
-    if (!adminTokenValid(token) || !approvedDeviceIds.has(deviceApprovalId(token))) {
-        return res.status(404).type('text/plain').send('Not found');
-    }
+    const approved = adminTokenValid(token) && approvedDeviceIds.has(deviceApprovalId(token));
+    if (!approved && !validAdminUnlock(req.cookies?.[ADMIN_UNLOCK_COOKIE])) return hiddenAdminResponse(res);
     return next();
+});
+
+function requireAdminUnlockPage(req, res, next) {
+    res.set('Cache-Control', 'no-store');
+    res.set('X-Robots-Tag', 'noindex, nofollow');
+    res.set('Referrer-Policy', 'no-referrer');
+    res.set('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
+    if (!req.secure || !adminUnlockConfigured()) return hiddenAdminResponse(res);
+    return next();
+}
+
+app.get('/unlock', requireAdminUnlockPage, (req, res) => {
+    if (validAdminUnlock(req.cookies?.[ADMIN_UNLOCK_COOKIE])) return res.redirect(303, '/admin-page');
+    return res.type('html').send(`<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GoldenoAI | Unlock access</title>
+<style>
+:root{color-scheme:light dark;font-family:system-ui,sans-serif}
+body{min-height:100dvh;margin:0;display:grid;place-items:center;background:Canvas;color:CanvasText}
+main{width:min(100% - 2rem,27rem);box-sizing:border-box;padding:1.5rem;border:1px solid GrayText;border-radius:1rem}
+h1{margin:0 0 1.25rem;font-size:1.45rem}
+form{display:grid;gap:.65rem}
+input,button{box-sizing:border-box;min-height:44px;padding:.6rem .8rem;border-radius:.55rem;font:inherit}
+input{width:100%;border:1px solid GrayText}
+button{border:0;background:#d4af37;color:#201a08;font-weight:650;cursor:pointer}
+:focus-visible{outline:2px solid Highlight;outline-offset:2px}
+</style>
+<main><h1>Unlock access</h1><form method="post" action="/unlock">
+<label for="code">Access code</label><input id="code" name="code" type="password" autocomplete="current-password" maxlength="256" required>
+<button type="submit">Continue</button></form></main></html>`);
+});
+
+app.post('/unlock', requireAdminUnlockPage, express.urlencoded({ extended: false, limit: '2kb', parameterLimit: 1 }), (req, res) => {
+    const origin = req.get('Origin');
+    const fetchSite = req.get('Sec-Fetch-Site');
+    if ((origin && origin !== req.protocol + '://' + req.get('host')) ||
+        (fetchSite && fetchSite !== 'same-origin') || (!origin && !fetchSite)) {
+        return hiddenAdminResponse(res);
+    }
+    if (!adminAttemptAllowed('unlock:' + req.ip, 6) ||
+        !adminAttemptAllowed('unlock-global', 40) ||
+        !adminSecretMatches(req.body?.code, ADMIN_UNLOCK_CODE)) {
+        return hiddenAdminResponse(res);
+    }
+
+    const payload = Date.now() + ADMIN_UNLOCK_MS + '.' + crypto.randomBytes(16).toString('hex');
+    res.cookie(ADMIN_UNLOCK_COOKIE, payload + '.' + adminUnlockSignature(payload), {
+        secure: true, httpOnly: true, sameSite: 'strict', path: '/', maxAge: ADMIN_UNLOCK_MS
+    });
+    return res.redirect(303, '/admin-page');
 });
 
 app.get('/api/device-id', (req, res) => {

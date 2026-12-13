@@ -145,15 +145,15 @@ app.use((req, res, next) => {
 function requireAdminUnlockPage(req, res, next) {
     res.set('Cache-Control', 'no-store');
     res.set('X-Robots-Tag', 'noindex, nofollow');
-    res.set('Referrer-Policy', 'no-referrer');
+    // A no-referrer policy can make a same-origin HTML form send Origin: null.
+    res.set('Referrer-Policy', 'same-origin');
     res.set('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
     if (!req.secure || !adminUnlockConfigured()) return hiddenAdminResponse(res);
     return next();
 }
 
-app.get('/unlock', requireAdminUnlockPage, (req, res) => {
-    if (validAdminUnlock(req.cookies?.[ADMIN_UNLOCK_COOKIE])) return res.redirect(303, '/admin-page');
-    return res.type('html').send(`<!doctype html><html lang="en"><meta charset="utf-8">
+function renderAdminUnlockForm(res, status = 200, message = '') {
+    return res.status(status).type('html').send(`<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>GoldenoAI | Unlock access</title>
 <style>
@@ -161,15 +161,21 @@ app.get('/unlock', requireAdminUnlockPage, (req, res) => {
 body{min-height:100dvh;margin:0;display:grid;place-items:center;background:Canvas;color:CanvasText}
 main{width:min(100% - 2rem,27rem);box-sizing:border-box;padding:1.5rem;border:1px solid GrayText;border-radius:1rem}
 h1{margin:0 0 1.25rem;font-size:1.45rem}
+p{line-height:1.4}
 form{display:grid;gap:.65rem}
 input,button{box-sizing:border-box;min-height:44px;padding:.6rem .8rem;border-radius:.55rem;font:inherit}
 input{width:100%;border:1px solid GrayText}
 button{border:0;background:#d4af37;color:#201a08;font-weight:650;cursor:pointer}
 :focus-visible{outline:2px solid Highlight;outline-offset:2px}
 </style>
-<main><h1>Unlock access</h1><form method="post" action="/unlock">
+<main><h1>Unlock access</h1>${message ? '<p role="alert">' + message + '</p>' : ''}<form method="post" action="/unlock">
 <label for="code">Access code</label><input id="code" name="code" type="password" autocomplete="current-password" maxlength="256" required>
 <button type="submit">Continue</button></form></main></html>`);
+}
+
+app.get('/unlock', requireAdminUnlockPage, (req, res) => {
+    if (validAdminUnlock(req.cookies?.[ADMIN_UNLOCK_COOKIE])) return res.redirect(303, '/admin-page');
+    return renderAdminUnlockForm(res);
 });
 
 app.post('/unlock', requireAdminUnlockPage, express.urlencoded({ extended: false, limit: '2kb', parameterLimit: 1 }), (req, res) => {
@@ -179,10 +185,13 @@ app.post('/unlock', requireAdminUnlockPage, express.urlencoded({ extended: false
         (fetchSite && fetchSite !== 'same-origin') || (!origin && !fetchSite)) {
         return hiddenAdminResponse(res);
     }
-    if (!adminAttemptAllowed('unlock:' + req.ip, 6) ||
-        !adminAttemptAllowed('unlock-global', 40) ||
-        !adminSecretMatches(req.body?.code, ADMIN_UNLOCK_CODE)) {
-        return hiddenAdminResponse(res);
+    if (!adminAttemptAllowed('unlock:' + req.ip, 6) || !adminAttemptAllowed('unlock-global', 40)) {
+        res.set('Retry-After', '900');
+        return renderAdminUnlockForm(res, 429, 'Too many attempts. Wait 15 minutes before trying again.');
+    }
+    const code = req.body?.code;
+    if (typeof code !== 'string' || !adminSecretMatches(code.trim(), ADMIN_UNLOCK_CODE)) {
+        return renderAdminUnlockForm(res, 401, 'The access code didn’t match. Check it and try again.');
     }
 
     const payload = Date.now() + ADMIN_UNLOCK_MS + '.' + crypto.randomBytes(16).toString('hex');

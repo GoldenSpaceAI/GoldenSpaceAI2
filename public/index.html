@@ -4992,17 +4992,10 @@ body.gsa-chat .interactive-tool p{margin:.6rem 0;overflow-wrap:anywhere}
 </style>
 <style>
 .welcome-brand-row { display:flex; align-items:center; justify-content:space-between; width:100%; gap:12px; }
-.private-chat-launch { display:inline-flex; align-items:center; gap:7px; min-height:44px; padding:0 13px; border:1px solid var(--border); border-radius:999px; background:var(--surface-1); color:var(--text); font:inherit; font-size:.82rem; font-weight:650; cursor:pointer; }
-.private-chat-launch svg { width:17px; height:17px; color:var(--gold); }
-.private-chat-launch:hover, .private-chat-banner button:hover { background:var(--gold-soft); }
-.private-chat-banner { display:flex; align-items:center; justify-content:space-between; gap:10px; width:min(100% - 24px, 740px); box-sizing:border-box; flex:none; align-self:center; margin:10px auto 0; padding:7px 10px 7px 13px; border:1px solid var(--border); border-radius:12px; background:var(--surface-1); color:var(--text); }
-.private-chat-banner[hidden] { display:none; }
-.private-chat-banner > svg { flex:none; color:var(--gold); }
-.private-chat-banner div { flex:1; min-width:0; }
-.private-chat-banner strong,.private-chat-banner span { display:block; }
-.private-chat-banner strong { font-size:.875rem; }
-.private-chat-banner span { color:var(--text-muted); font-size:.75rem; }
-.private-chat-banner button { min-height:38px; min-width:44px; padding:5px 9px; border:0; border-radius:8px; background:transparent; color:var(--text); font:inherit; font-size:.82rem; cursor:pointer; }
+.private-chat-launch, .private-chat-exit { display:inline-grid; place-items:center; width:42px; height:42px; padding:0; flex:none; border:1px solid transparent; border-radius:50%; background:transparent; color:var(--gold); cursor:pointer; }
+.private-chat-launch:hover, .private-chat-exit:hover { background:var(--gold-soft); }
+.private-chat-exit { background:var(--gold-soft); border-color:var(--border); }
+.private-chat-exit[hidden] { display:none; }
 .gsa-chat-dialog.private-chat-dialog { padding:22px; }
 .private-chat-dialog h2 { display:flex; align-items:center; gap:9px; }
 .private-chat-dialog h2 svg { color:var(--gold); flex:none; }
@@ -5143,11 +5136,6 @@ body.gsa-chat .interactive-tool p{margin:.6rem 0;overflow-wrap:anywhere}
             </div>
 
             <div class="chat-area">
-                <div class="private-chat-banner" id="privateChatBanner" hidden>
-                    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s7-3 7-10V5l-7-3-7 3v7c0 7 7 10 7 10Z"/><path d="m9 12 2 2 4-4"/></svg>
-                    <div><strong>Incognito chat</strong><span>This chat won’t appear in history.</span></div>
-                    <button type="button" onclick="endPrivateChat()">Exit</button>
-                </div>
                 
                 <div class="messages-container" id="messagesContainer"></div>
 
@@ -5224,6 +5212,7 @@ body.gsa-chat .interactive-tool p{margin:.6rem 0;overflow-wrap:anywhere}
                                 <button type="button" class="plus-menu-item" data-tool="exam" aria-pressed="false" onclick="studyTool('exam')"><span class="attach-menu-icon">✓</span><span><strong>Interactive exam</strong><small>Practice with a timed test</small></span></button>
                             </div>
 
+                            <button type="button" class="private-chat-exit" id="privateChatExit" aria-label="Exit incognito chat" onclick="endPrivateChat()" hidden><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s7-3 7-10V5l-7-3-7 3v7c0 7 7 10 7 10Z"/><path d="m9 12 2 2 4-4"/></svg></button>
                             <button class="input-btn mic-dictate" id="micBtn" type="button" onclick="toggleVoiceInput()" aria-label="Dictate" title="Dictate" aria-pressed="false"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="11" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><path d="M12 17v4M8 21h8"/></svg><span class="mic-dictate-label">Dictate</span></button>
                         </div>
                         
@@ -7089,7 +7078,7 @@ body.gsa-chat .interactive-tool p{margin:.6rem 0;overflow-wrap:anywhere}
             }) || isSending || liveModeActive || currentChatId !== chatId || chats[chatId]?.messages?.length) return;
             const id = 'incognito_' + crypto.randomUUID();
             const now = new Date().toISOString();
-            chats[id] = { name: 'Incognito chat', messages: [], createdAt: now, updatedAt: now, mode: 'normal', studyState: {}, incognito: true };
+            chats[id] = { name: 'New Chat', messages: [], createdAt: now, updatedAt: now, mode: 'normal', studyState: {}, incognito: true };
             currentChatId = id;
             resetPrivateChatDraft();
             loadChat();
@@ -7303,8 +7292,8 @@ body.gsa-chat .interactive-tool p{margin:.6rem 0;overflow-wrap:anywhere}
         }
         function renderEmptyStateHtml() {
             const incognitoButton = isPrivateChat() ? '' :
-                '<button type="button" class="private-chat-launch" onclick="promptPrivateChat()" aria-haspopup="dialog">' +
-                '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s7-3 7-10V5l-7-3-7 3v7c0 7 7 10 7 10Z"/><path d="m9 12 2 2 4-4"/></svg><span>Incognito</span></button>';
+                '<button type="button" class="private-chat-launch" onclick="promptPrivateChat()" aria-label="Start incognito chat" aria-haspopup="dialog">' +
+                '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s7-3 7-10V5l-7-3-7 3v7c0 7 7 10 7 10Z"/><path d="m9 12 2 2 4-4"/></svg></button>';
             return '<section class="workspace-welcome" aria-labelledby="workspace-title"><header class="welcome-intro"><div class="welcome-brand-row"><img src="/icon-192.png" width="44" height="44" alt="">' + incognitoButton + '</div><h1 id="workspace-title">What can I help you with?</h1><p>Ask a question, study a topic, or create something.</p></header>'+
                 (typeof nativeWorkCards==='function'?nativeWorkCards():'')+'</section>';
         }
@@ -7691,7 +7680,7 @@ body.gsa-chat .interactive-tool p{margin:.6rem 0;overflow-wrap:anywhere}
                 for (const id of discarded) delete chats[id];
                 resetPrivateChatDraft();
             }
-            document.getElementById('privateChatBanner').hidden = !isPrivateChat();
+            document.getElementById('privateChatExit').hidden = !isPrivateChat();
             const container = document.getElementById('messagesContainer');
             clearComposerTool(true);
             const menu=document.getElementById('messageContextMenu');

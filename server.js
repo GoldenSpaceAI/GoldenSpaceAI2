@@ -72,6 +72,8 @@ const PORT = process.env.PORT || 3000;
 const UPSTREAM_TIMEOUT_MS = Number(process.env.UPSTREAM_TIMEOUT_MS) || 60000;
 const THINKING_TIMEOUT_MS = Math.max(UPSTREAM_TIMEOUT_MS, 120000);
 const THINKING_REASONING_EFFORT = 'low';
+const GAME_STREAM_TIMEOUT_MS = Math.max(UPSTREAM_TIMEOUT_MS, 150000);
+const GAME_RECOVERY_TIMEOUT_MS = Math.max(UPSTREAM_TIMEOUT_MS, 120000);
 const THINKING_REQUEST_OPTIONS = { timeout: THINKING_TIMEOUT_MS, maxRetries: 0 };
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
 const CHATS_FILE = path.join(DATA_DIR, 'chats.json');
@@ -1482,6 +1484,14 @@ function isStudioGameGeneration(body) {
     return body?.feature === 'game' && isStudioHtmlRequest(body) && !isAutoTitleRequest(body);
 }
 
+function hasCompleteGameHtml(text) {
+    const html = String(text || '');
+    const start = html.search(/<!doctype\s+html\s*>|<html(?:\s|>)/i);
+    if (start < 0 || html.length - start > 200000) return false;
+    const document = html.slice(start);
+    return /(?:<\/body\s*>|<\/html\s*>)\s*(?:\x60{3})?\s*$/i.test(document);
+}
+
 function isQuizGenerationPrompt(body) {
     if (isStudioDocumentRequest(body) || isStudioHtmlRequest(body)) return false;
     if (body?.chatMode === 'study') return false;
@@ -2409,6 +2419,7 @@ app.post('/api/chat', async (req, res) => {
 // ==================== STREAMING CHAT ENDPOINT ====================
 app.post('/api/chat/stream', async (req, res) => {
     const studioHtml = isStudioHtmlRequest(req.body);
+    const gameGeneration = isStudioGameGeneration(req.body);
     const workAcknowledgement = studioHtml && req.body.workAcknowledgement === true;
     const preserveStructuredText = studioHtml || isRunnableCodePrompt(req.body) ||
         isQuizGenerationPrompt(req.body) || isOfficeDocumentPrompt(req.body) || req.body?.chatMode === 'study';
@@ -2652,7 +2663,7 @@ app.post('/api/chat/stream', async (req, res) => {
 
         const structuredRequest = studioHtml ? 'code' : isQuizGenerationPrompt(req.body) ? 'quiz' : (isOfficeDocumentPrompt(req.body) ? 'document' : (isRunnableCodePrompt(req.body) ? 'code' : null));
         const abortCtrl = new AbortController();
-        const streamTimeout = isThinking ? THINKING_TIMEOUT_MS :
+        const streamTimeout = gameGeneration ? GAME_STREAM_TIMEOUT_MS : isThinking ? THINKING_TIMEOUT_MS :
             (studioHtml ? Math.max(UPSTREAM_TIMEOUT_MS, 120000) : UPSTREAM_TIMEOUT_MS);
         const thinkingTimeout = { message: 'Thinking request timed out', status: 504 };
         const timeoutId = setTimeout(() => abortCtrl.abort(isThinking ? thinkingTimeout : undefined), streamTimeout);
@@ -2674,15 +2685,18 @@ app.post('/api/chat/stream', async (req, res) => {
             }
             if (isThinking) createArgs.reasoning_effort = THINKING_REASONING_EFFORT;
             return activeClient.chat.completions.create(createArgs, {
-                ...(isThinking ? THINKING_REQUEST_OPTIONS : {}),
+                ...(gameGeneration ? { timeout: streamTimeout, maxRetries: 0 } : isThinking ? THINKING_REQUEST_OPTIONS : {}),
                 signal: abortCtrl.signal
             });
         }
 
-        async function nonStreamCompletion(activeClient, activeConfig, label) {
+        async function nonStreamCompletion(activeClient, activeConfig, label, recoverGame = false) {
             const fallbackArgs = {
                 model: activeConfig.model,
-                messages: conversationMessages,
+                messages: recoverGame ? [{
+                    role: 'system',
+                    content: 'Finish a complete playable project in this attempt. Use compact CSS and JavaScript and omit optional artwork if it would prevent completion. Preserve the existing game mechanics and requested edits.'
+                }, ...conversationMessages] : conversationMessages,
                 ...chatTokenLimitParams(activeConfig.provider || provider, activeConfig.maxTokens),
                 ...chatTemperatureParams(activeConfig.provider || provider, activeConfig.model, activeConfig.temperature),
             };
@@ -2691,12 +2705,13 @@ app.post('/api/chat/stream', async (req, res) => {
                 if (structuredRequest !== 'code' && ['deepseek', 'grok'].includes(activeConfig.provider || provider)) fallbackArgs.response_format = { type: 'json_object' };
             }
             if (isThinking) fallbackArgs.reasoning_effort = THINKING_REASONING_EFFORT;
-            const requestOptions = isThinking
-                ? { ...THINKING_REQUEST_OPTIONS, signal: abortCtrl.signal }
-                : { signal: disconnect.signal };
+            const requestOptions = recoverGame
+                ? { timeout: GAME_RECOVERY_TIMEOUT_MS, maxRetries: 0, signal: disconnect.signal }
+                : isThinking ? { ...THINKING_REQUEST_OPTIONS, signal: abortCtrl.signal }
+                    : { signal: disconnect.signal };
             const completion = await withTimeout(
                 activeClient.chat.completions.create(fallbackArgs, requestOptions),
-                isThinking ? THINKING_TIMEOUT_MS : UPSTREAM_TIMEOUT_MS,
+                recoverGame ? GAME_RECOVERY_TIMEOUT_MS : isThinking ? THINKING_TIMEOUT_MS : UPSTREAM_TIMEOUT_MS,
                 label
             );
             let text = extractChatCompletionText(completion);
@@ -2749,6 +2764,47 @@ app.post('/api/chat/stream', async (req, res) => {
         }
 
         let full = '';
+        let streamUsage = null;
+        let finishReason = null;
+        let gameFinalizing = false;
+
+        async function finishGameResponse(error) {
+            gameFinalizing = true;
+            if (isClientClosed()) return;
+            if (finishReason !== 'content_filter' && !hasCompleteGameHtml(full)) {
+                const retryable = !error || abortCtrl.signal.aborted || isProviderConnectionFailure(error) ||
+                    [408, 429, 500, 502, 503, 504].includes(error.status) || /timed?\s*out|timeout/i.test(error.message || '');
+                if (retryable) {
+                    try {
+                        const useBackup = provider === 'deepseek' && allowGrokFallback;
+                        const recoveryProvider = useBackup ? 'grok' : provider;
+                        const recoveryConfig = useBackup ? { ...config, model: GROK_FAST_MODEL, provider: 'grok' } : config;
+                        sendSse({ status: 'generating' });
+                        const result = await nonStreamCompletion(useBackup ? grok : client, recoveryConfig, 'Game recovery', true);
+                        if (isClientClosed()) return;
+                        if (result.finishReason !== 'content_filter' && hasCompleteGameHtml(result.text)) {
+                            provider = recoveryProvider;
+                            config = recoveryConfig;
+                            full = result.text;
+                            streamUsage = result.usage;
+                        }
+                    } catch (retryError) {
+                        console.warn('Game generation recovery failed:', retryError?.status || retryError?.name || 'unknown');
+                    }
+                }
+            }
+
+            if (isClientClosed()) return;
+            if (finishReason === 'content_filter' || !hasCompleteGameHtml(full)) {
+                sendSse({ error: 'The model did not finish a runnable game. Retry to try again.', done: true });
+                return res.end();
+            }
+            commitStreamSpend(config.model, streamUsage, full);
+            keepUsage = true;
+            sendSse({ done: true, model: safeMode, actualModel: config.model, provider, full, contextPack: contextPackPayload() });
+            return res.end();
+        }
+
         try {
             let stream;
             try {
@@ -2772,14 +2828,12 @@ app.post('/api/chat/stream', async (req, res) => {
 
             let emittedReasoningProgress = false;
             let emittedGenerating = false;
-            let streamUsage = null;
             let firstDeltaLogged = false;
-            let sawFinishReason = false;
             for await (const chunk of stream) {
                 if (isClientClosed()) break;
                 if (chunk && chunk.usage) streamUsage = chunk.usage;
                 const choice = chunk.choices?.[0];
-                if (choice?.finish_reason) sawFinishReason = true;
+                if (choice?.finish_reason) finishReason = choice.finish_reason;
                 const deltaObj = choice?.delta || {};
                 // Surface real reasoning fields only when the provider sends them (never invent CoT)
                 const reasoningDelta = typeof deltaObj.reasoning_summary === 'string'
@@ -2807,8 +2861,12 @@ app.post('/api/chat/stream', async (req, res) => {
                     sendSse({ text: cleanedDelta });
                 }
             }
+            if (gameGeneration) {
+                clearTimeout(timeoutId);
+                return await finishGameResponse();
+            }
             if (isThinking && abortCtrl.signal.aborted) throw abortCtrl.signal.reason;
-            if (isThinking && full.trim() && !sawFinishReason) {
+            if (isThinking && full.trim() && !finishReason) {
                 throw new Error('The model stopped before finishing its reply. Tap Retry to try again.');
             }
             if (!isThinking) clearTimeout(timeoutId);
@@ -2903,6 +2961,8 @@ app.post('/api/chat/stream', async (req, res) => {
         } catch (err) {
             clearTimeout(timeoutId);
             if (isClientClosed()) return;
+            if (gameFinalizing) throw err;
+            if (gameGeneration) return await finishGameResponse(err);
             if (isThinking && abortCtrl.signal.aborted) {
                 sendSse({ error: mapApiError(abortCtrl.signal.reason, provider) });
                 sendSse({ done: true });

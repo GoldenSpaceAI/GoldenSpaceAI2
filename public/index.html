@@ -4964,7 +4964,26 @@ body.gsa-chat .interactive-tool p{margin:.6rem 0;overflow-wrap:anywhere}
 .interactive-feedback:empty{display:none}
 .interactive-walkthrough details{margin:.5rem 0;overflow-wrap:anywhere}
 .interactive-walkthrough summary{cursor:pointer;font-weight:600}
-</style></head>
+</style><style>
+#chatsPanel .chats-panel-header { padding-block-end: 9px; }
+#chatsPanel .chat-search-wrap { padding-block: 8px; }
+.drawer-nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 8px 12px; }
+.drawer-nav .imagine-nav-link { margin: 0; min-height: 40px; background: var(--surface-1); border-color: var(--border); }
+.drawer-nav .imagine-nav-link:hover { background: var(--gold-soft); }
+#chatsPanel .chats-panel-footer { padding: 8px 12px calc(8px + var(--safe-bottom)); gap: 6px; background: var(--black-light); }
+#chatsPanel .account-strip { padding: 0; margin: 0; border: 0; background: transparent; box-shadow: none; }
+#chatsPanel .account-logged-in { flex-wrap: nowrap; }
+#chatsPanel .account-actions { width: auto; }
+#chatsPanel .account-email { font-size: .9rem; }
+#chatsPanel .account-gear { width: 44px; height: 44px; }
+.drawer-balances { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 14px; padding: 7px 9px; border-radius: 8px; color: var(--text); text-decoration: none; background: var(--surface-1); }
+.drawer-balances:hover { background: var(--gold-soft); }
+.drawer-balance { display: inline-flex; align-items: baseline; gap: 5px; font-size: .75rem; color: var(--text-muted); white-space: nowrap; }
+.drawer-balance strong { color: var(--text); font-weight: 650; font-variant-numeric: tabular-nums; }
+.drawer-balances[hidden], .drawer-balance[hidden] { display: none; }
+@media (prefers-reduced-motion: reduce) { #chatsPanel { transition: none; } }
+</style>
+</head>
 <body class="gsa-polished gsa-chat">
     <script>
       (function removeStrayNewlineToken(){
@@ -4978,7 +4997,7 @@ body.gsa-chat .interactive-tool p{margin:.6rem 0;overflow-wrap:anywhere}
     </script>
     <div class="app-container">
         <div class="top-bar page-phone-header">
-            <button class="hamburger" onclick="toggleChatsPanel()" aria-label="Menu">&#9776;</button>
+            <button class="hamburger" onclick="toggleChatsPanel()" aria-label="Chat history" aria-controls="chatsPanel">&#9776;</button>
             <img class="brand-mark" src="/icon-192.png" width="36" height="42" alt="">
             <div class="top-bar-title-wrap">
                 <span class="top-bar-title" id="topBarTitle" contenteditable="false" spellcheck="false" title="Tap to rename chat" role="textbox" aria-label="Chat title">GoldenoAI</span>
@@ -5053,8 +5072,10 @@ body.gsa-chat .interactive-tool p{margin:.6rem 0;overflow-wrap:anywhere}
                     <input class="chat-search" id="chatSearch" type="search" placeholder="Search chats..." oninput="renderChatsList()" aria-label="Search chats">
                 </div>
                 <div class="chats-scroll-content">
-                <a class="imagine-nav-link" href="/profile" aria-label="Open profile"><span aria-hidden="true">◉</span><span>Profile</span></a>
-                <a class="imagine-nav-link" href="/games"><span aria-hidden="true">◇</span><span>Games</span></a>
+                <nav class="drawer-nav" aria-label="Workspace">
+                    <a class="imagine-nav-link" href="/profile" aria-label="Open profile"><span aria-hidden="true">◉</span><span>Profile</span></a>
+                    <a class="imagine-nav-link" href="/games"><span aria-hidden="true">◇</span><span>Games</span></a>
+                </nav>
                 <div class="projects-section">
                     <div class="projects-section-head"><span>Projects</span><button type="button" onclick="openProjectEditor()" aria-label="Create project" title="Create project">+</button></div>
                     <button type="button" class="project-row project-all active" id="allChatsProjectBtn" onclick="selectProject(null)"><span>All chats</span><span id="allChatsCount" class="project-count"></span></button>
@@ -5063,20 +5084,6 @@ body.gsa-chat .interactive-tool p{margin:.6rem 0;overflow-wrap:anywhere}
                 <div class="chats-list" id="chatsList"></div>
                 </div>
                 <div class="chats-panel-footer">
-                    <div class="plan-strip" id="planStrip" hidden aria-label="Plan usage" data-nosnippet>
-                        <div class="plan-status-card" id="planStatusCard">
-                            <div class="plan-status-head">
-                                <span class="plan-status-name" id="planStripName">Plan</span>
-                                <span class="plan-status-badge" id="planStripBadge">—</span>
-                            </div>
-                            <div class="plan-usage-line" id="planStripUsage"></div>
-                            <div class="plan-quota-bar" id="planStripBar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Primary usage">
-                                <div class="plan-quota-fill" id="planStripFill" style="width:0%"></div>
-                            </div>
-                            <p class="plan-next-hint" id="planStripNext"></p>
-                            <a class="plan-status-link" id="planStripCta" href="/upgrade">Upgrade plan</a>
-                        </div>
-                    </div>
                     <div class="account-strip" id="accountStrip" aria-label="Account">
                         <div class="account-guest-row" id="accountGuestRow">
                             <a class="account-login-btn" id="accountLoginBtn" href="/login">Log in</a>
@@ -5091,7 +5098,6 @@ body.gsa-chat .interactive-tool p{margin:.6rem 0;overflow-wrap:anywhere}
                         <div class="account-logged-in" id="accountLoggedIn" hidden>
                             <div class="account-identity">
                                 <span class="account-email" id="accountEmail" title=""></span>
-                                <span class="account-plan-badge" id="accountPlanBadge">FREE</span>
                             </div>
                             <div class="account-actions">
                                 <button type="button" class="account-gear notification-trigger" onclick="toggleNotificationPanel()" aria-label="Notifications" title="Notifications"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg><span class="notification-badge" hidden></span></button>
@@ -5104,13 +5110,10 @@ body.gsa-chat .interactive-tool p{margin:.6rem 0;overflow-wrap:anywhere}
                             </div>
                         </div>
                     </div>
-                    
-                    <a class="chat-contact-link" href="/contact">Contact us</a>
-                    <nav class="footer-legal" aria-label="Legal">
-                        <a href="/terms">Terms</a>
-                        <a href="/privacy">Privacy</a>
-                        <a href="/refund">Refund</a>
-                    </nav>
+                    <a class="drawer-balances" id="drawerBalances" href="/my-plan" aria-label="View credit balances and usage" hidden>
+                        <span class="drawer-balance" id="drawerAiBalance" hidden>AI credits <strong></strong></span>
+                        <span class="drawer-balance" id="drawerMediaBalance" hidden>Media credits <strong></strong></span>
+                    </a>
                 </div>
             </div>
 
@@ -5316,6 +5319,11 @@ body.gsa-chat .interactive-tool p{margin:.6rem 0;overflow-wrap:anywhere}
                         <a href="/contact">Contact us</a>
                         <button type="button" class="danger" id="settingsLogoutBtn" onclick="logoutAccount()">Log out</button>
                     </div>
+                    <nav class="footer-legal" aria-label="Legal">
+                        <a href="/terms">Terms</a>
+                        <a href="/privacy">Privacy</a>
+                        <a href="/refund">Refund</a>
+                    </nav>
                 </div>
             </div>
         </div>
@@ -5553,12 +5561,6 @@ body.gsa-chat .interactive-tool p{margin:.6rem 0;overflow-wrap:anywhere}
             if (data.endsAt) return 'Period ends ' + new Date(data.endsAt).toLocaleDateString() + '. When a paid feature allowance runs out, its Free allowance applies.';
             return 'Paid mode allowances reset each paid period; chat images use model allowance; Talk is per paid period.';
         }
-        function updateAccountPlanBadge(data) {
-            const badge = document.getElementById('accountPlanBadge');
-            if (!badge || !data) return;
-            badge.textContent = (data.plan || 'free').toUpperCase();
-            badge.title = data.label || data.plan || 'Plan';
-        }
         const NEXT_TIER = {
             free: { id: 'plus', label: 'Plus', benefit: 'Thinking + Talk 5 min + 10 images/day' },
             plus: { id: 'pro', label: 'Pro', benefit: 'Expert 4 + Talk 10 min + 20 images/day' },
@@ -5567,75 +5569,18 @@ body.gsa-chat .interactive-tool p{margin:.6rem 0;overflow-wrap:anywhere}
         };
         let planModes = { fast: true, thinking: false, expert4: false, expert16: false };
         let lastPlanStatus = null;
-        function primaryQuota(data) {
-            const list = (data && Array.isArray(data.quotas)) ? data.quotas : [];
-            if (!list.length) return null;
-            // Prefer the quota closest to exhaustion; else Fast
-            let best = list[0];
-            for (let i = 0; i < list.length; i++) {
-                const q = list[i];
-                if ((Number(q.percent) || 0) > (Number(best.percent) || 0)) best = q;
-            }
-            const fast = list.find(function(q) { return q.id === 'fast'; });
-            if (fast && (Number(best.percent) || 0) < 50) return fast;
-            return best;
-        }
-        function renderPlanStrip(data) {
-            const nameEl = document.getElementById('planStripName');
-            const badgeEl = document.getElementById('planStripBadge');
-            const usageEl = document.getElementById('planStripUsage');
-            const fillEl = document.getElementById('planStripFill');
-            const barEl = document.getElementById('planStripBar');
-            const nextEl = document.getElementById('planStripNext');
-            const cta = document.getElementById('planStripCta');
-            if (!usageEl) return;
-            document.getElementById('planStrip').hidden=!isLoggedIn()||!data;
-            if(!isLoggedIn())return;
-            if (!data) {
-                usageEl.textContent = 'Plan status unavailable';
-                return;
-            }
-            const plan = data.plan || 'free';
-            const label = data.label || 'Free';
-            if (nameEl) nameEl.textContent = label;
-            if (badgeEl) badgeEl.textContent = String(plan).toUpperCase();
-            const shared=data.quotas?.find(q=>q.id==='aiCredits');
-            const media=data.quotas?.find(q=>q.id==='mediaCredits');
-            const balance=document.getElementById('hubBalance');
-            if(shared&&balance){
-                balance.textContent=Number(shared.left).toLocaleString(undefined,{maximumFractionDigits:2})+' AI credits';
-                balance.hidden=false;
-            }
-            if(barEl)barEl.hidden=!!shared;
-            const q = primaryQuota(data);
-            if(shared){
-                const format=value=>Number(value).toLocaleString(undefined,{maximumFractionDigits:2});
-                usageEl.textContent=format(shared.left)+' AI credits · '+format(media?.left||0)+' Media credits';
-            }else if (q) {
-                const pct = Math.max(0, Math.min(100, Number(q.percent) || 0));
-                const leftPct = Math.max(0, 100 - pct);
-                const period = q.period === 'daily' ? 'today' : 'this period';
-                usageEl.textContent = (q.label || q.id) + ' · ' + pct + '% used · ' + leftPct + '% left · ' + period;
-                if (fillEl) {
-                    fillEl.style.width = pct + '%';
-                    fillEl.className = 'plan-quota-fill' + (pct >= 90 ? ' crit' : (pct >= 70 ? ' warn' : ''));
-                }
-                if (barEl) barEl.setAttribute('aria-valuenow', String(pct));
-            } else {
-                usageEl.textContent = 'No usage data yet';
-            }
-            const next = NEXT_TIER[plan] || NEXT_TIER.free;
-            if (nextEl) {
-                if (plan === 'max') nextEl.textContent = next.benefit + '.';
-                else nextEl.textContent = 'Next: ' + next.label + ' — ' + next.benefit + '.';
-            }
-            if (cta) {
-                cta.href = '/upgrade';
-                cta.textContent = (plan === 'max') ? 'Renew / add capacity' : ('Upgrade to ' + next.label);
-            }
-            // Soft refresh empty-state plan hint if visible
-            const hint = document.getElementById('emptyPlanHint');
-            if (hint) hint.innerHTML = emptyPlanHintHtml(data);
+        function renderDrawerBalances(ai, media) {
+            const row = document.getElementById('drawerBalances');
+            const render = (id, value) => {
+                const item = document.getElementById(id);
+                item.hidden = !Number.isFinite(value);
+                item.querySelector('strong').textContent = item.hidden ? '' :
+                    value.toLocaleString(undefined, { maximumFractionDigits: 2 });
+                return !item.hidden;
+            };
+            const aiVisible = render('drawerAiBalance', ai);
+            const mediaVisible = render('drawerMediaBalance', media);
+            row.hidden = !isLoggedIn() || (!aiVisible && !mediaVisible);
         }
         function emptyPlanHintHtml(data) {
             const plan = (data && data.plan) || 'free';
@@ -5683,18 +5628,38 @@ body.gsa-chat .interactive-tool p{margin:.6rem 0;overflow-wrap:anywhere}
                 const data = await res.json();
                 if (!res.ok) throw new Error(data.error || 'Failed');
                 cachedPlan = data;
-                if(isLoggedIn()&&!data.quotas?.some(q=>q.id==='aiCredits')) apiFetch('/api/studio/credits',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(wallet=>{
-                    const value=wallet?.available?.studioAi;
-                    if(Number.isFinite(value)){const balance=document.getElementById('hubBalance');balance.textContent='Credits · '+value.toLocaleString();balance.hidden=false}
-                }).catch(()=>{});
                 lastPlanStatus = data;
                 planModes = Object.assign(
                     { fast: true, thinking: false, expert4: false, expert16: false },
                     data.modes || {}
                 );
                 applyPlanModeLocks();
-                updateAccountPlanBadge(data);
-                renderPlanStrip(data);
+                const ai = data.quotas?.find(quota => quota.id === 'aiCredits')?.left;
+                const media = data.quotas?.find(quota => quota.id === 'mediaCredits')?.left;
+                if (isLoggedIn()) {
+                    renderDrawerBalances(ai, media);
+                    const headerBalance = document.getElementById('hubBalance');
+                    if (Number.isFinite(ai)) {
+                        headerBalance.textContent = ai.toLocaleString(undefined, { maximumFractionDigits: 2 }) + ' AI credits';
+                        headerBalance.hidden = false;
+                    }
+                    if (!Number.isFinite(ai) || !Number.isFinite(media)) {
+                        const userId = authState.user.id;
+                        apiFetch('/api/studio/credits', { cache: 'no-store' })
+                            .then(response => response.ok ? response.json() : null)
+                            .then(wallet => {
+                                if (!wallet || authState.user?.id !== userId || lastPlanStatus !== data) return;
+                                const availableAi = ai ?? wallet.available?.studioAi;
+                                renderDrawerBalances(availableAi, media ?? wallet.available?.media);
+                                if (!Number.isFinite(ai) && Number.isFinite(availableAi)) {
+                                    headerBalance.textContent = 'Credits · ' + availableAi.toLocaleString();
+                                    headerBalance.hidden = false;
+                                }
+                            }).catch(() => {});
+                    }
+                    const hint = document.getElementById('emptyPlanHint');
+                    if (hint) hint.innerHTML = emptyPlanHintHtml(data);
+                }
                 const settingsQuotas = document.getElementById('settingsQuotas');
                 const settingsLoading = document.getElementById('settingsUsageLoading');
                 const settingsNote = document.getElementById('settingsUsageNote');
@@ -5705,7 +5670,8 @@ body.gsa-chat .interactive-tool p{margin:.6rem 0;overflow-wrap:anywhere}
                 if (settingsLoading) settingsLoading.hidden = true;
                 if (settingsNote) settingsNote.textContent = planPeriodNote(data);
             } catch (e) {
-                renderPlanStrip(null);
+                lastPlanStatus = null;
+                renderDrawerBalances();
                 const settingsLoading = document.getElementById('settingsUsageLoading');
                 if (settingsLoading) {
                     settingsLoading.hidden = false;
@@ -5778,8 +5744,7 @@ body.gsa-chat .interactive-tool p{margin:.6rem 0;overflow-wrap:anywhere}
             const loggedIn = document.getElementById('accountLoggedIn');
             const emailEl = document.getElementById('accountEmail');
             if (authState.user) {
-                const email = authState.user.email || authState.user.name || ('User ' + authState.user.id);
-                // Signed in: email · plan · gear (logout only in Settings)
+                const name = usernameFromUser(authState.user);
                 if (guestRow) guestRow.hidden = true;
                 if (loginBtn) {
                     loginBtn.hidden = true;
@@ -5790,8 +5755,8 @@ body.gsa-chat .interactive-tool p{margin:.6rem 0;overflow-wrap:anywhere}
                     loggedIn.removeAttribute('aria-hidden');
                 }
                 if (emailEl) {
-                    emailEl.textContent = email;
-                    emailEl.title = email;
+                    emailEl.textContent = name;
+                    emailEl.title = name;
                 }
                 const sEmail = document.getElementById('settingsEmail');
                 const sUser = document.getElementById('settingsUsername');
@@ -5807,7 +5772,7 @@ body.gsa-chat .interactive-tool p{margin:.6rem 0;overflow-wrap:anywhere}
                     loggedIn.hidden = true;
                     loggedIn.setAttribute('aria-hidden', 'true');
                 }
-                // Do not force-close settings on guest refresh (theme/instructions still useful)
+                renderDrawerBalances();
             }
         }
         function decodePushKey(value) {
@@ -11941,7 +11906,7 @@ body.gsa-chat .interactive-tool p{margin:.6rem 0;overflow-wrap:anywhere}
                 panel.classList.add('open');
                 overlay.classList.add('show');
                 document.body.classList.add('chats-open');
-                history.pushState({panel:true}, '');
+                if (!history.state?.panel) history.pushState({ ...history.state, panel: true }, '');
             }
         }
 
@@ -11958,7 +11923,7 @@ body.gsa-chat .interactive-tool p{margin:.6rem 0;overflow-wrap:anywhere}
                 exitLiveMode();
                 return;
             }
-            if (e.state && e.state.panel) closeChatsPanel(); 
+            if (document.getElementById('chatsPanel').classList.contains('open')) closeChatsPanel(); 
         });
         document.addEventListener('keydown', function(e) {
             if (e.key === 'Escape' && liveModeActive) {
@@ -11966,6 +11931,51 @@ body.gsa-chat .interactive-tool p{margin:.6rem 0;overflow-wrap:anywhere}
                 exitLiveMode();
             }
         });
+
+        function bindChatDrawerSwipe() {
+            const panel = document.getElementById('chatsPanel');
+            const ignored = 'a,button,input,textarea,select,[contenteditable],.composer-shell,pre,iframe,video,.md-table-wrap,.table-scroll';
+            const overlayOpen = 'dialog[open], #settingsOverlay.open, #productTourOverlay.open, #notificationPanel:not([hidden]), #projectDialog:not([hidden]), #feedbackModal:not([hidden])';
+            let swipe = null;
+            function blocked() {
+                return isDesktop() || liveModeActive || document.body.classList.contains('chat-keyboard-open') ||
+                    !!document.querySelector(overlayOpen);
+            }
+            document.addEventListener('touchstart', event => {
+                swipe = null;
+                if (event.touches.length !== 1 || blocked() || event.target.closest(ignored)) return;
+                const touch = event.touches[0];
+                const closing = panel.classList.contains('open');
+                if (closing ? !panel.contains(event.target) : touch.clientX > 44) return;
+                swipe = { id: touch.identifier, x: touch.clientX, y: touch.clientY, closing };
+            }, { passive: true });
+            document.addEventListener('touchmove', event => {
+                if (!swipe) return;
+                const touch = event.touches[0];
+                if (event.touches.length !== 1 || touch.identifier !== swipe.id) {
+                    swipe = null;
+                    return;
+                }
+                const dx = (touch.clientX - swipe.x) * (swipe.closing ? -1 : 1);
+                const dy = Math.abs(touch.clientY - swipe.y);
+                if ((dy > 14 && dy > dx) || dx < -12) {
+                    swipe = null;
+                    return;
+                }
+                if (dx > 14 && dx > dy * 1.6 && event.cancelable) event.preventDefault();
+            }, { passive: false, capture: true });
+            document.addEventListener('touchend', event => {
+                const gesture = swipe;
+                swipe = null;
+                if (!gesture || blocked() || gesture.closing !== panel.classList.contains('open')) return;
+                const touch = Array.from(event.changedTouches).find(item => item.identifier === gesture.id);
+                if (!touch) return;
+                const dx = (touch.clientX - gesture.x) * (gesture.closing ? -1 : 1);
+                if (dx >= 72 && dx >= Math.abs(touch.clientY - gesture.y) * 1.6) toggleChatsPanel();
+            }, { passive: true });
+            document.addEventListener('touchcancel', () => { swipe = null; }, { passive: true });
+        }
+        bindChatDrawerSwipe();
 
         function isNearBottom(mc) {
             if (!mc) return true;

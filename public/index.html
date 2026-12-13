@@ -4623,7 +4623,7 @@ textarea.writing-body { resize:none; border:0; background:transparent; color:inh
 #chatCommandMenu button{display:flex;align-items:center;gap:12px;width:100%;min-height:44px;padding:8px 12px;border:0;border-radius:10px;background:none;color:var(--text);font:inherit;text-align:start;cursor:pointer}
 #chatCommandMenu button[aria-current=true],#chatCommandMenu button:hover{background:var(--surface-2)}
 #chatCommandMenu small{color:var(--text-muted)}
-</style><link rel="stylesheet" href="/writing-drafts.css"><script defer src="/writing-drafts.js"></script>
+</style><link rel="stylesheet" href="/writing-drafts.css?v=2"><script defer src="/writing-drafts.js?v=2"></script>
 <script defer src="/account-restriction.js" data-composer="messageInput"></script>
 <style>
 body:has(#plusMenu.show) #jumpLatestBtn {display:none!important}
@@ -4994,7 +4994,8 @@ body.gsa-chat .interactive-tool p{margin:.6rem 0;overflow-wrap:anywhere}
 @media (prefers-reduced-motion: reduce) { #chatsPanel, #overlay { transition: none; } }
 </style>
 <style>
-.welcome-brand-row { display:flex; align-items:center; justify-content:space-between; width:100%; gap:12px; }
+.welcome-brand-row { display:flex; align-items:flex-start; justify-content:space-between; width:100%; gap:8px; }
+body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
 .private-chat-launch, .private-chat-exit { display:inline-grid; place-items:center; width:42px; height:42px; padding:0; flex:none; border:1px solid transparent; border-radius:50%; background:transparent; color:var(--gold); cursor:pointer; }
 .private-chat-launch:hover, .private-chat-exit:hover { background:var(--gold-soft); }
 .private-chat-exit { background:var(--gold-soft); border-color:var(--border); }
@@ -7298,7 +7299,7 @@ body.gsa-chat .interactive-tool p{margin:.6rem 0;overflow-wrap:anywhere}
             const incognitoButton = isPrivateChat() ? '' :
                 '<button type="button" class="private-chat-launch" onclick="promptPrivateChat()" aria-label="Start incognito chat" aria-haspopup="dialog">' +
                 '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s7-3 7-10V5l-7-3-7 3v7c0 7 7 10 7 10Z"/><path d="m9 12 2 2 4-4"/></svg></button>';
-            return '<section class="workspace-welcome" aria-labelledby="workspace-title"><header class="welcome-intro"><div class="welcome-brand-row"><img src="/icon-192.png" width="44" height="44" alt="">' + incognitoButton + '</div><h1 id="workspace-title">Hi! How can I help?</h1><p>Ask a question, study a topic, or create something.</p></header>'+
+            return '<section class="workspace-welcome" aria-labelledby="workspace-title"><header class="welcome-intro"><div class="welcome-brand-row"><h1 id="workspace-title">Hi! How can I help?</h1>' + incognitoButton + '</div><p>Ask a question, study a topic, or create something.</p></header>'+
                 (typeof nativeWorkCards==='function'?nativeWorkCards():'')+'</section>';
         }
         window.addEventListener('load',()=>{if(location.hash==='#account-settings')openSettingsPanel();});

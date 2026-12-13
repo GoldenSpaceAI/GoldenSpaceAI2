@@ -4981,7 +4981,14 @@ body.gsa-chat .interactive-tool p{margin:.6rem 0;overflow-wrap:anywhere}
 .drawer-balance { display: inline-flex; align-items: baseline; gap: 5px; font-size: .75rem; color: var(--text-muted); white-space: nowrap; }
 .drawer-balance strong { color: var(--text); font-weight: 650; font-variant-numeric: tabular-nums; }
 .drawer-balances[hidden], .drawer-balance[hidden] { display: none; }
-@media (prefers-reduced-motion: reduce) { #chatsPanel { transition: none; } }
+@media (max-width: 768px) {
+    #messagesContainer, #chatsPanel .chats-scroll-content { touch-action: pan-y pinch-zoom; }
+    #overlay { display: block; opacity: 0; pointer-events: none; transition: opacity .3s ease; }
+    #overlay.show { opacity: 1; pointer-events: auto; }
+    .chats-dragging #chatsPanel { transform: translateX(var(--chat-drawer-offset)); transition: none; }
+    .chats-dragging #overlay { opacity: var(--chat-drawer-shade); pointer-events: none; transition: none; }
+}
+@media (prefers-reduced-motion: reduce) { #chatsPanel, #overlay { transition: none; } }
 </style>
 </head>
 <body class="gsa-polished gsa-chat">
@@ -11934,46 +11941,78 @@ body.gsa-chat .interactive-tool p{margin:.6rem 0;overflow-wrap:anywhere}
 
         function bindChatDrawerSwipe() {
             const panel = document.getElementById('chatsPanel');
-            const ignored = 'a,button,input,textarea,select,[contenteditable],.composer-shell,pre,iframe,video,.md-table-wrap,.table-scroll';
+            const ignored = 'input,textarea,select,[contenteditable],.composer-shell,pre,iframe,video,.md-table-wrap,.table-scroll';
             const overlayOpen = 'dialog[open], #settingsOverlay.open, #productTourOverlay.open, #notificationPanel:not([hidden]), #projectDialog:not([hidden]), #feedbackModal:not([hidden])';
             let swipe = null;
+
             function blocked() {
                 return isDesktop() || liveModeActive || document.body.classList.contains('chat-keyboard-open') ||
                     !!document.querySelector(overlayOpen);
             }
-            document.addEventListener('touchstart', event => {
+
+            function finish(completed) {
+                if (!swipe) return;
+                const dragging = swipe.dragging;
                 swipe = null;
+                if (!dragging) return;
+                // Commit the position already drawn before releasing the CSS transition.
+                panel.getBoundingClientRect();
+                if (completed) toggleChatsPanel();
+                document.body.classList.remove('chats-dragging');
+                document.body.style.removeProperty('--chat-drawer-offset');
+                document.body.style.removeProperty('--chat-drawer-shade');
+            }
+
+            document.addEventListener('touchstart', event => {
+                finish(false);
                 if (event.touches.length !== 1 || blocked() || event.target.closest(ignored)) return;
                 const touch = event.touches[0];
                 const closing = panel.classList.contains('open');
-                if (closing ? !panel.contains(event.target) : touch.clientX > 44) return;
-                swipe = { id: touch.identifier, x: touch.clientX, y: touch.clientY, closing };
+                const width = panel.offsetWidth;
+                if (closing ? !panel.contains(event.target) : touch.clientX > window.innerWidth * 0.55) return;
+                swipe = { id: touch.identifier, x: touch.clientX, y: touch.clientY, closing, width, dragging: false };
             }, { passive: true });
+
             document.addEventListener('touchmove', event => {
                 if (!swipe) return;
                 const touch = event.touches[0];
-                if (event.touches.length !== 1 || touch.identifier !== swipe.id) {
-                    swipe = null;
+                if (event.touches.length !== 1 || touch.identifier !== swipe.id || blocked() ||
+                    swipe.closing !== panel.classList.contains('open')) {
+                    finish(false);
                     return;
                 }
                 const dx = (touch.clientX - swipe.x) * (swipe.closing ? -1 : 1);
                 const dy = Math.abs(touch.clientY - swipe.y);
-                if ((dy > 14 && dy > dx) || dx < -12) {
-                    swipe = null;
+                if (!swipe.dragging) {
+                    if ((dy > 10 && dy > Math.abs(dx) * 1.15) || dx < -10) {
+                        finish(false);
+                        return;
+                    }
+                    if (dx < 8 || dx <= dy * 1.25) return;
+                    swipe.dragging = true;
+                }
+                if (event.cancelable) event.preventDefault();
+                const travel = Math.min(swipe.width, Math.max(0, dx));
+                const offset = swipe.closing ? -travel : travel - swipe.width;
+                document.body.style.setProperty('--chat-drawer-offset', offset + 'px');
+                document.body.style.setProperty('--chat-drawer-shade', String(1 + offset / swipe.width));
+                document.body.classList.add('chats-dragging');
+            }, { passive: false, capture: true });
+
+            document.addEventListener('touchend', event => {
+                if (!swipe) return;
+                const touch = Array.from(event.changedTouches).find(item => item.identifier === swipe.id);
+                if (!touch || !swipe.dragging) {
+                    finish(false);
                     return;
                 }
-                if (dx > 14 && dx > dy * 1.6 && event.cancelable) event.preventDefault();
-            }, { passive: false, capture: true });
-            document.addEventListener('touchend', event => {
-                const gesture = swipe;
-                swipe = null;
-                if (!gesture || blocked() || gesture.closing !== panel.classList.contains('open')) return;
-                const touch = Array.from(event.changedTouches).find(item => item.identifier === gesture.id);
-                if (!touch) return;
-                const dx = (touch.clientX - gesture.x) * (gesture.closing ? -1 : 1);
-                if (dx >= 72 && dx >= Math.abs(touch.clientY - gesture.y) * 1.6) toggleChatsPanel();
-            }, { passive: true });
-            document.addEventListener('touchcancel', () => { swipe = null; }, { passive: true });
+                if (event.cancelable) event.preventDefault();
+                const dx = (touch.clientX - swipe.x) * (swipe.closing ? -1 : 1);
+                const completed = !blocked() && swipe.closing === panel.classList.contains('open') &&
+                    dx >= Math.min(56, swipe.width * 0.14);
+                finish(completed);
+            }, { passive: false });
+            document.addEventListener('touchcancel', () => finish(false), { passive: true });
         }
         bindChatDrawerSwipe();
 

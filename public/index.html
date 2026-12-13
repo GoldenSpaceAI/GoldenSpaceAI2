@@ -4418,7 +4418,7 @@ html:not(.light) .quiz-card{color:#f4f0e7}html.light .quiz-card{color:#201b12;ba
   <link rel="stylesheet" href="/chat-work.css">
   <link rel="stylesheet" href="/studio-publishing.css?v=2">
   <script defer src="/studio-publishing.js?v=3"></script>
-  <script defer src="/chat-work.js?v=3"></script>
+  <script defer src="/chat-work.js?v=4"></script>
   <link rel="stylesheet" href="/product.css?v=20261123-2">
 <style id="live-professional-polish">
 .live-page{background:radial-gradient(900px 520px at 50% 8%,rgba(212,175,55,.09),transparent 62%),var(--bg,#0a0a0a)}
@@ -4990,6 +4990,22 @@ body.gsa-chat .interactive-tool p{margin:.6rem 0;overflow-wrap:anywhere}
 }
 @media (prefers-reduced-motion: reduce) { #chatsPanel, #overlay { transition: none; } }
 </style>
+<style>
+.private-chat-launch { display:grid; place-items:center; min-width:40px; min-height:40px; border:1px solid var(--border); border-radius:11px; background:var(--surface-1); color:var(--gold); cursor:pointer; }
+.private-chat-launch:hover, .private-chat-banner button:hover { background:var(--gold-soft); }
+.private-chat-banner { display:flex; align-items:center; justify-content:space-between; gap:10px; width:min(100% - 24px, 740px); box-sizing:border-box; flex:none; align-self:center; margin:10px auto 0; padding:7px 10px 7px 13px; border:1px solid var(--border); border-radius:12px; background:var(--surface-1); color:var(--text); }
+.private-chat-banner[hidden] { display:none; }
+.private-chat-banner > svg { flex:none; color:var(--gold); }
+.private-chat-banner div { flex:1; min-width:0; }
+.private-chat-banner strong,.private-chat-banner span { display:block; }
+.private-chat-banner strong { font-size:.875rem; }
+.private-chat-banner span { color:var(--text-muted); font-size:.75rem; }
+.private-chat-banner button { min-height:38px; min-width:44px; padding:5px 9px; border:0; border-radius:8px; background:transparent; color:var(--text); font:inherit; font-size:.82rem; cursor:pointer; }
+.gsa-chat-dialog.private-chat-dialog { padding:22px; }
+.private-chat-dialog h2 { display:flex; align-items:center; gap:9px; }
+.private-chat-dialog h2 svg { color:var(--gold); flex:none; }
+.private-chat-dialog p { line-height:1.55; }
+</style>
 </head>
 <body class="gsa-polished gsa-chat">
     <script>
@@ -5071,6 +5087,7 @@ body.gsa-chat .interactive-tool p{margin:.6rem 0;overflow-wrap:anywhere}
                 <div class="chats-panel-header">
                     <span class="chats-panel-title">Chats</span>
                     <div class="header-actions">
+                        <button type="button" class="private-chat-launch" onclick="promptPrivateChat()" aria-label="New incognito chat" title="New incognito chat"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s7-3 7-10V5l-7-3-7 3v7c0 7 7 10 7 10Z"/><path d="m9 12 2 2 4-4"/></svg></button>
                         <button class="new-chat-btn" onclick="createNewChat()" aria-label="New chat">+</button>
                         <button type="button" class="panel-close-btn" onclick="closeChatsPanel()" aria-label="Close menu">&times;</button>
                     </div>
@@ -5125,6 +5142,11 @@ body.gsa-chat .interactive-tool p{margin:.6rem 0;overflow-wrap:anywhere}
             </div>
 
             <div class="chat-area">
+                <div class="private-chat-banner" id="privateChatBanner" hidden>
+                    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s7-3 7-10V5l-7-3-7 3v7c0 7 7 10 7 10Z"/><path d="m9 12 2 2 4-4"/></svg>
+                    <div><strong>Incognito chat</strong><span>This chat won’t appear in history.</span></div>
+                    <button type="button" onclick="endPrivateChat()">Exit</button>
+                </div>
                 
                 <div class="messages-container" id="messagesContainer"></div>
 
@@ -6001,7 +6023,7 @@ body.gsa-chat .interactive-tool p{margin:.6rem 0;overflow-wrap:anywhere}
             const chatId = currentChatId;
             const request = ++conversationMemoryRequest;
             const current = () => request === conversationMemoryRequest && chatId === currentChatId && isLoggedIn();
-            card.hidden = !isLoggedIn() || !chatId;
+            card.hidden = !isLoggedIn() || !chatId || isPrivateChat(chatId);
             if (card.hidden) {
                 list.replaceChildren();
                 return;
@@ -6661,18 +6683,28 @@ body.gsa-chat .interactive-tool p{margin:.6rem 0;overflow-wrap:anywhere}
                 try { currentChatId = sessionStorage.getItem('goldenspaceai2_guest_current') || null; } catch (e) {}
             }
         }
+        function isPrivateChat(id = currentChatId) {
+            return chats[id]?.incognito === true;
+        }
+
+        function savedChatIds() {
+            return Object.keys(chats).filter(id => !isPrivateChat(id));
+        }
+
         function saveChatsLocal() {
+            const saved = Object.fromEntries(savedChatIds().map(id => [id, chats[id]]));
+            const selectedId = isPrivateChat() ? newestChatId() : currentChatId;
             if (isLoggedIn()) {
-                try { localStorage.setItem('goldenspaceai2_chats', JSON.stringify(chats)); } catch (e) {}
+                try { localStorage.setItem('goldenspaceai2_chats', JSON.stringify(saved)); } catch (e) {}
                 try {
-                    if (currentChatId) localStorage.setItem('goldenspaceai2_current', currentChatId);
+                    if (selectedId) localStorage.setItem('goldenspaceai2_current', selectedId);
                     else localStorage.removeItem('goldenspaceai2_current');
                 } catch (e) {}
             } else {
                 clearAccountChatLocalStorage();
-                try { sessionStorage.setItem('goldenspaceai2_guest_chats', JSON.stringify(chats)); } catch (e) {}
+                try { sessionStorage.setItem('goldenspaceai2_guest_chats', JSON.stringify(saved)); } catch (e) {}
                 try {
-                    if (currentChatId) sessionStorage.setItem('goldenspaceai2_guest_current', currentChatId);
+                    if (selectedId) sessionStorage.setItem('goldenspaceai2_guest_current', selectedId);
                     else sessionStorage.removeItem('goldenspaceai2_guest_current');
                 } catch (e) {}
             }
@@ -6682,9 +6714,10 @@ body.gsa-chat .interactive-tool p{margin:.6rem 0;overflow-wrap:anywhere}
             if (isLoggedIn()) scheduleSyncToServer();
         }
         function scheduleSyncToServer() {
-            if (!isLoggedIn()) return;
+            if (!isLoggedIn() || isPrivateChat()) return;
+            const id = currentChatId;
             if (syncTimer) clearTimeout(syncTimer);
-            syncTimer = setTimeout(function() { syncChatToServer(currentChatId); }, 600);
+            syncTimer = setTimeout(() => syncChatToServer(id), 600);
         }
         function chatUpdatedMs(c) {
             if (!c) return 0;
@@ -6693,7 +6726,7 @@ body.gsa-chat .interactive-tool p{margin:.6rem 0;overflow-wrap:anywhere}
             return Number.isFinite(ms) ? ms : 0;
         }
         function newestChatId() {
-            const ids = Object.keys(chats || {});
+            const ids = savedChatIds();
             if (!ids.length) return null;
             ids.sort(function(a, b) { return chatUpdatedMs(chats[b]) - chatUpdatedMs(chats[a]); });
             return ids[0];
@@ -6790,7 +6823,7 @@ body.gsa-chat .interactive-tool p{margin:.6rem 0;overflow-wrap:anywhere}
             saveChatsLocal();
         }
         async function syncChatToServer(id) {
-            if (!isLoggedIn() || !id || !chats[id] || !navigator.onLine) return;
+            if (!isLoggedIn() || !id || !chats[id] || isPrivateChat(id) || !navigator.onLine) return;
             const chat = chats[id];
             chat.updatedAt = new Date().toISOString();
             try {
@@ -7018,7 +7051,7 @@ body.gsa-chat .interactive-tool p{margin:.6rem 0;overflow-wrap:anywhere}
         const initialChatWrites = new Map();
 
         function createNewChat(options) {
-            if(chatInitializationPending)return;
+            if (chatInitializationPending || (isPrivateChat() && isSending)) return;
             const id = 'chat_' + Date.now();
             chats[id] = { name: 'New Chat', messages: [], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), projectId: options?.standalone ? null : activeProjectId || null, systemPrompt: '', rollingSummary: '', summaryMessageCount: 0, mode: 'normal', studyState: {} };
             currentChatId = id;
@@ -7031,6 +7064,51 @@ body.gsa-chat .interactive-tool p{margin:.6rem 0;overflow-wrap:anywhere}
                 initialChatWrites.set(id, write);
             }
         }
+
+        function resetPrivateChatDraft() {
+            const input = document.getElementById('messageInput');
+            input.value = '';
+            autoGrow(input);
+            composerAttachments = [];
+            selectedImage = null;
+            selectedFileText = null;
+            selectedFileName = null;
+            selectedFilePreferMode = 'fast';
+            selectedFileNote = null;
+        }
+
+        async function promptPrivateChat() {
+            if (chatInitializationPending || isSending || liveModeActive) return;
+            closeChatsPanel();
+            if (!await chatDialog('Start an incognito chat?', {
+                privateChat: true,
+                detail: 'This conversation stays out of your chat history and memory. It disappears when you leave or refresh. AI providers still process your messages, and normal credits apply. Media generation, timed exams, Live voice, and publishing are available in regular chats.',
+                action: 'Create private chat'
+            }) || isSending || liveModeActive) return;
+            const id = 'incognito_' + crypto.randomUUID();
+            const now = new Date().toISOString();
+            chats[id] = { name: 'Incognito chat', messages: [], createdAt: now, updatedAt: now, mode: 'normal', studyState: {}, incognito: true };
+            currentChatId = id;
+            resetPrivateChatDraft();
+            loadChat();
+            renderChatsList();
+        }
+
+        function endPrivateChat() {
+            if (!isPrivateChat()) return;
+            if (isSending) {
+                showToast('Stop the current response before leaving incognito.', 'warn');
+                return;
+            }
+            const id = newestChatId();
+            if (id) switchChat(id);
+            else createNewChat({ standalone: true });
+        }
+
+        // A browser may restore a page from its back/forward cache without re-running startup.
+        window.addEventListener('pageshow', event => {
+            if (event.persisted && isPrivateChat()) location.reload();
+        });
 
         async function deleteChat(id) {
             if(!await chatDialog('Delete this chat? This cannot be undone.')) return;
@@ -7050,10 +7128,12 @@ body.gsa-chat .interactive-tool p{margin:.6rem 0;overflow-wrap:anywhere}
             return new Promise(resolve => {
                 const dialog = document.createElement('dialog');
                 const editing = Object.prototype.hasOwnProperty.call(options, 'value');
-                dialog.className = 'gsa-chat-dialog';
+                dialog.className = 'gsa-chat-dialog' + (options.privateChat ? ' private-chat-dialog' : '');
                 dialog.setAttribute('aria-labelledby', 'gsa-chat-dialog-title');
                 dialog.innerHTML = '<form method="dialog"><h2 id="gsa-chat-dialog-title"></h2><p hidden></p><footer><button value="cancel" formnovalidate>Cancel</button><button value="accept"></button></footer></form>';
-                dialog.querySelector('h2').textContent = title;
+                const heading = dialog.querySelector('h2');
+                heading.textContent = title;
+                if (options.privateChat) heading.insertAdjacentHTML('afterbegin', '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s7-3 7-10V5l-7-3-7 3v7c0 7 7 10 7 10Z"/><path d="m9 12 2 2 4-4"/></svg>');
                 const detail = dialog.querySelector('p');
                 if (options.detail) { detail.hidden = false; detail.textContent = options.detail; }
                 const accept = dialog.querySelector('[value="accept"]');
@@ -7095,6 +7175,7 @@ body.gsa-chat .interactive-tool p{margin:.6rem 0;overflow-wrap:anywhere}
         }
 
         function switchChat(id) {
+            if (isPrivateChat() && isSending) return;
             if (document.getElementById('chatWorkPreview').open) closeChatWorkPreview();
             currentChatId = id;
             loadChat();
@@ -7120,7 +7201,7 @@ body.gsa-chat .interactive-tool p{margin:.6rem 0;overflow-wrap:anywhere}
         }
 
         function beginTitleEdit() {
-            if (!currentChatId || !chats[currentChatId]) return;
+            if (isPrivateChat() || !currentChatId || !chats[currentChatId]) return;
             const el = document.getElementById('topBarTitle');
             if (!el || el.classList.contains('editing')) return;
             el.classList.add('editing');
@@ -7336,6 +7417,7 @@ body.gsa-chat .interactive-tool p{margin:.6rem 0;overflow-wrap:anywhere}
             }[data.type] || 'Your study tool is ready.');
             if (data.type === 'exam') {
                 if (!examRequested) return null;
+                if (isPrivateChat()) return { text: 'Timed exams are saved by GoldenoAI. Open a regular chat to create one, or ask for an untimed quiz here.' };
                 const questions = normalizeStudyExamQuestions(data);
                 if (!questions.length) throw new Error('The exam contained no valid questions. Ask me to generate it again.');
                 const res = await apiFetch('/api/study/exams', {
@@ -7599,6 +7681,12 @@ body.gsa-chat .interactive-tool p{margin:.6rem 0;overflow-wrap:anywhere}
         }
 
         function loadChat() {
+            const discarded = Object.keys(chats).filter(id => id !== currentChatId && isPrivateChat(id));
+            if (discarded.length) {
+                for (const id of discarded) delete chats[id];
+                resetPrivateChatDraft();
+            }
+            document.getElementById('privateChatBanner').hidden = !isPrivateChat();
             const container = document.getElementById('messagesContainer');
             clearComposerTool(true);
             const menu=document.getElementById('messageContextMenu');
@@ -7682,7 +7770,7 @@ body.gsa-chat .interactive-tool p{margin:.6rem 0;overflow-wrap:anywhere}
             if (!list) return;
             list.replaceChildren();
             if (allButton) allButton.classList.toggle('active', !activeProjectId);
-            if (count) count.textContent = String(Object.keys(chats || {}).length);
+            if (count) count.textContent = String(savedChatIds().length);
             projects.forEach(function(project) {
                 const row = document.createElement('div');
                 row.className = 'project-row' + (project.id === activeProjectId ? ' active' : '');
@@ -7703,6 +7791,7 @@ body.gsa-chat .interactive-tool p{margin:.6rem 0;overflow-wrap:anywhere}
             });
         }
         function selectProject(projectId) {
+            if (isPrivateChat() && isSending) return;
             activeProjectId = projectId || null;
             try {
                 if (activeProjectId) localStorage.setItem('goldenspaceai2_active_project', activeProjectId);
@@ -7805,7 +7894,7 @@ body.gsa-chat .interactive-tool p{margin:.6rem 0;overflow-wrap:anywhere}
             const list = document.getElementById('chatsList');
             list.innerHTML = '';
             const q = ((document.getElementById('chatSearch') || {}).value || '').trim().toLowerCase();
-            let chatIds = Object.keys(chats).sort(function(a, b) {
+            let chatIds = savedChatIds().sort(function(a, b) {
                 const ua = chats[a].updatedAt || chats[a].createdAt || '';
                 const ub = chats[b].updatedAt || chats[b].createdAt || '';
                 return String(ub).localeCompare(String(ua));
@@ -8200,7 +8289,8 @@ body.gsa-chat .interactive-tool p{margin:.6rem 0;overflow-wrap:anywhere}
             const c = chats[currentChatId];
             const body = {
                 messages: (extra && extra.messages) ? extra.messages : c.messages.slice(-HISTORY_WINDOW),
-                chatId: currentChatId,
+                chatId: c.incognito ? undefined : currentChatId,
+                incognito: c.incognito === true ? true : undefined,
                 chatMode: extra?.studyTurn ? 'study' : 'normal',
                 surface: extra?.workKind ? 'studio' : undefined,
                 feature: extra?.workKind === 'game' ? 'game' : extra?.workKind ? 'code' : undefined,
@@ -8322,7 +8412,7 @@ body.gsa-chat .interactive-tool p{margin:.6rem 0;overflow-wrap:anywhere}
         }
 
         function applyChatTitle(name, markNamed) {
-            if (!name || !currentChatId || !chats[currentChatId]) return;
+            if (isPrivateChat() || !name || !currentChatId || !chats[currentChatId]) return;
             if (chats[currentChatId].named) return;
             chats[currentChatId].name = name;
             if (markNamed) chats[currentChatId].named = true;
@@ -8332,7 +8422,7 @@ body.gsa-chat .interactive-tool p{margin:.6rem 0;overflow-wrap:anywhere}
         }
 
         async function autoNameChat(seed) {
-            if (!currentChatId || !chats[currentChatId]) return;
+            if (isPrivateChat() || !currentChatId || !chats[currentChatId]) return;
             if (chats[currentChatId].named) return;
             if (!seed) return;
             // Provisional title from the first user message so the sidebar never shows PACK/Error
@@ -8424,6 +8514,11 @@ body.gsa-chat .interactive-tool p{margin:.6rem 0;overflow-wrap:anywhere}
             const explicitCodeTool = !liveModeActive && !opts.skipUserAppend && nativeWorkTool === 'code';
             if(!liveModeActive && !opts.skipUserAppend && text){
                 const tool=nativeWorkTool||workToolFor(text);
+                if (isPrivateChat() && ['image', 'video', 'edit-image'].includes(tool)) {
+                    showToast('Open a regular chat to generate media. Media is saved to your profile.', 'warn');
+                    restoreForcedModel();
+                    return;
+                }
                 if(['image','video','search','edit-image'].includes(tool) && !isLoggedIn()){
                     showToast('Sign in to create with Work.','err');
                     restoreForcedModel();
@@ -10135,6 +10230,7 @@ body.gsa-chat .interactive-tool p{margin:.6rem 0;overflow-wrap:anywhere}
             pendingFeedback = null;
         }
         async function submitMessageFeedback(button, rating, index) {
+            if (isPrivateChat()) { showToast('Message feedback is available in regular chats.', 'warn'); return; }
             const chat = currentChatId && chats[currentChatId];
             const messages = chat && Array.isArray(chat.messages) ? chat.messages : [];
             const msg = messages[index];
@@ -10215,7 +10311,7 @@ body.gsa-chat .interactive-tool p{margin:.6rem 0;overflow-wrap:anywhere}
             }
         }
         function totalUserMessagesSent() {
-            return Object.values(chats || {}).reduce((total, chat) => total + (Array.isArray(chat && chat.messages) ? chat.messages.filter(item => item && item.role === 'user').length : 0), 0);
+            return savedChatIds().map(id => chats[id]).reduce((total, chat) => total + (Array.isArray(chat && chat.messages) ? chat.messages.filter(item => item && item.role === 'user').length : 0), 0);
         }
         function maybeShowMilestoneFeedback() {
             try {
@@ -10889,6 +10985,7 @@ body.gsa-chat .interactive-tool p{margin:.6rem 0;overflow-wrap:anywhere}
         }
 
         function enterLiveMode() {
+            if (isPrivateChat()) { showToast('Live voice is available in regular chats.', 'warn'); return; }
             if (!recognition) {
                 showToast('Live chat needs speech recognition in this browser.', 'err', 5000);
                 return;

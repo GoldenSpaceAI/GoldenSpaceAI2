@@ -22,14 +22,14 @@ function chatGamePublishLabel(artifact) {
 }
 
 function renderChatWorkCard(artifact, index) {
-    const publish = isLoggedIn()
+    const publish = isLoggedIn() && !isPrivateChat()
         ? '<button type="button" onclick="publishChatWork(' + index + ')">' +
             chatGamePublishLabel(artifact) + '</button>'
         : '';
     return '<section class="chat-work-card"><strong>' + escapeHtmlRaw(artifact.title) + '</strong>' +
         '<button type="button" onclick="openChatWorkPreview(' + index + ')">Preview</button>' + publish +
         '<button type="button" onclick="openChatWorkPreview(' + index + ', true)">Edit code</button>' +
-        (artifact.versionId ? '<button type="button" onclick="askToEditChatWork(' + index + ')">Ask AI to edit</button>' : '') +
+        (artifact.versionId && !isPrivateChat() ? '<button type="button" onclick="askToEditChatWork(' + index + ')">Ask AI to edit</button>' : '') +
         '<button type="button" onclick="downloadChatWork(' + index + ')">Download HTML</button>' +
         '</section>';
 }
@@ -75,7 +75,7 @@ function openChatWorkPreview(index, edit = false) {
     document.getElementById('chatWorkTitle').textContent = artifact.title;
     const publish = document.getElementById('chatWorkPublish');
     if (publish) {
-        publish.hidden = artifact.kind !== 'game' || !isLoggedIn();
+        publish.hidden = artifact.kind !== 'game' || !isLoggedIn() || isPrivateChat();
         publish.textContent = chatGamePublishLabel(artifact);
     }
     document.getElementById('chatWorkBody').innerHTML = renderRunnableChatPreview(source);
@@ -169,7 +169,7 @@ function publishChatWork(index) {
     const source = extractRunnableChatHtml(message?.runnablePreview);
     const work = getChatWorkArtifact(message, index, source);
     // The publishing service reviews the HTML for gameplay and safety, independent of its Work label.
-    if (!window.StudioPublishing || !work || !source || !isLoggedIn()) return;
+    if (!window.StudioPublishing || !work || !source || !isLoggedIn() || isPrivateChat()) return;
     const artifact = { kind: 'code', data: source, title: work.title, publication: work.publication };
     workPublishingTarget = { chatId: currentChatId, message, artifact };
     window.StudioPublishing.open(artifact);

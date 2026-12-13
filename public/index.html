@@ -5282,7 +5282,7 @@ body.gsa-chat .interactive-tool p{margin:.6rem 0;overflow-wrap:anywhere}
                         <select class="settings-select" id="replyAppearance">
                             <option value="signature">Goldeno Signature</option>
                             <option value="classic">Classic</option>
-                            <option value="reader">Reader</option>
+                            <option value="reader" selected>Reader</option>
                         </select>
                         <div class="reply-appearance-sample ai-content" aria-label="Reply appearance preview">
                             <strong>Start with one clear idea</strong>
@@ -6421,13 +6421,14 @@ body.gsa-chat .interactive-tool p{margin:.6rem 0;overflow-wrap:anywhere}
             ensureClientId();
             initTheme();
             const appearance = document.getElementById('replyAppearance');
+            const defaultAppearance = 'reader';
             const applyAppearance = value => {
-                const selected = ['signature', 'classic', 'reader'].includes(value) ? value : 'signature';
+                const selected = ['signature', 'classic', 'reader'].includes(value) ? value : defaultAppearance;
                 document.documentElement.dataset.replyAppearance = selected;
                 appearance.value = selected;
             };
             try { applyAppearance(localStorage.getItem('gsa_reply_appearance')); }
-            catch (_) { applyAppearance('signature'); }
+            catch (_) { applyAppearance(defaultAppearance); }
             appearance.addEventListener('change', () => {
                 applyAppearance(appearance.value);
                 try { localStorage.setItem('gsa_reply_appearance', appearance.value); } catch (_) {}
@@ -7297,7 +7298,7 @@ body.gsa-chat .interactive-tool p{margin:.6rem 0;overflow-wrap:anywhere}
             const incognitoButton = isPrivateChat() ? '' :
                 '<button type="button" class="private-chat-launch" onclick="promptPrivateChat()" aria-label="Start incognito chat" aria-haspopup="dialog">' +
                 '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s7-3 7-10V5l-7-3-7 3v7c0 7 7 10 7 10Z"/><path d="m9 12 2 2 4-4"/></svg></button>';
-            return '<section class="workspace-welcome" aria-labelledby="workspace-title"><header class="welcome-intro"><div class="welcome-brand-row"><img src="/icon-192.png" width="44" height="44" alt="">' + incognitoButton + '</div><h1 id="workspace-title">What can I help you with?</h1><p>Ask a question, study a topic, or create something.</p></header>'+
+            return '<section class="workspace-welcome" aria-labelledby="workspace-title"><header class="welcome-intro"><div class="welcome-brand-row"><img src="/icon-192.png" width="44" height="44" alt="">' + incognitoButton + '</div><h1 id="workspace-title">Hi! How can I help?</h1><p>Ask a question, study a topic, or create something.</p></header>'+
                 (typeof nativeWorkCards==='function'?nativeWorkCards():'')+'</section>';
         }
         window.addEventListener('load',()=>{if(location.hash==='#account-settings')openSettingsPanel();});

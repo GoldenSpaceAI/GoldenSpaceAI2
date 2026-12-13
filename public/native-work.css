@@ -119,6 +119,43 @@ dialog.native-artifact-preview:has(.native-document-preview){position:fixed;inse
 .work-result-actions :is(button,a):is(:hover,:focus-visible){border-color:var(--product-accent)}
 dialog.native-video-viewer{position:fixed;inset:0;margin:auto;width:min(calc(100% - 24px),880px);box-sizing:border-box;max-height:calc(100% - 24px);padding:clamp(12px,2vw,20px)}
 .native-video-viewer video{width:100%;background:#141414}
-body.gsa-chat .composer-tool-chip{background:var(--product-accent-wash);border-color:var(--product-accent);color:var(--product-ink)}
+body.gsa-chat .composer-tool-chip {
+    display: inline-flex;
+    align-items: center;
+    align-self: center;
+    min-width: 0;
+    max-width: 100%;
+    gap: 7px;
+    padding-inline: 11px 2px;
+    border: 1px solid color-mix(in srgb, var(--product-accent) 32%, var(--product-line));
+    border-radius: 999px;
+    background: var(--product-accent-wash);
+    color: var(--product-ink);
+    font-size: .8125rem;
+    font-weight: 650;
+    line-height: 1.2;
+}
+.composer-tool-icon { display: inline-flex; flex: none; color: var(--product-accent); }
+.composer-tool-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.composer-tool-chip button {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--product-ink);
+    cursor: pointer;
+}
+.composer-tool-chip button:is(:hover, :active) {
+    background: color-mix(in srgb, var(--product-accent) 14%, transparent);
+}
+.composer-tool-chip button:focus-visible {
+    outline: 2px solid var(--product-accent);
+    outline-offset: -3px;
+}
 body.gsa-chat #plusBtn.has-tool{color:var(--product-accent)}
 body.gsa-chat #plusMenu [aria-pressed=true]{background:var(--product-accent-wash);box-shadow:inset 0 0 0 1px var(--product-accent)}

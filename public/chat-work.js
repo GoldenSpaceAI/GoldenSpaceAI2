@@ -22,16 +22,16 @@ function chatGamePublishLabel(artifact) {
 }
 
 function renderChatWorkCard(artifact, index) {
-    const publish = artifact.kind === 'game' && isLoggedIn()
+    const publish = isLoggedIn()
         ? '<button type="button" onclick="publishChatWork(' + index + ')">' +
             chatGamePublishLabel(artifact) + '</button>'
         : '';
     return '<section class="chat-work-card"><strong>' + escapeHtmlRaw(artifact.title) + '</strong>' +
-        '<button type="button" onclick="openChatWorkPreview(' + index + ')">Preview</button>' +
+        '<button type="button" onclick="openChatWorkPreview(' + index + ')">Preview</button>' + publish +
         '<button type="button" onclick="openChatWorkPreview(' + index + ', true)">Edit code</button>' +
         (artifact.versionId ? '<button type="button" onclick="askToEditChatWork(' + index + ')">Ask AI to edit</button>' : '') +
         '<button type="button" onclick="downloadChatWork(' + index + ')">Download HTML</button>' +
-        publish + '</section>';
+        '</section>';
 }
 
 function askToEditChatWork(index) {
@@ -168,7 +168,8 @@ function publishChatWork(index) {
     const message = chats[currentChatId]?.messages[index];
     const source = extractRunnableChatHtml(message?.runnablePreview);
     const work = getChatWorkArtifact(message, index, source);
-    if (!window.StudioPublishing || work?.kind !== 'game' || !source || !isLoggedIn()) return;
+    // The publishing service reviews the HTML for gameplay and safety, independent of its Work label.
+    if (!window.StudioPublishing || !work || !source || !isLoggedIn()) return;
     const artifact = { kind: 'code', data: source, title: work.title, publication: work.publication };
     workPublishingTarget = { chatId: currentChatId, message, artifact };
     window.StudioPublishing.open(artifact);

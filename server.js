@@ -87,6 +87,55 @@ const ADMIN_PASSKEY = process.env.ADMIN_PASSKEY || '';
 // Auth + Postgres chat store (email OTP / Google). Live login needs keys — see AUTH_ENV.md.
 let auth = null;
 
+const ADMIN_APPROVAL_COOKIE = '__Host-goldeno-device-approval';
+const approvedDeviceIds = new Set(
+    Object.entries(process.env)
+        .filter(([key, value]) => /^APPROVED_DEVICE[1-9]\d*$/.test(key) && /^[a-f0-9]{64}$/i.test(value.trim()))
+        .map(([, value]) => value.trim().toLowerCase())
+);
+
+function isAdminSurface(pathname) {
+    const adminPath = /^\/(?:admin|api\/admin)(?:[/.-]|$)/i;
+    if (adminPath.test(pathname)) return true;
+    // Express static serving decodes and normalizes asset paths before opening them.
+    try {
+        return adminPath.test(path.posix.normalize(decodeURIComponent(pathname).replace(/\\/g, '/')));
+    } catch (_) {
+        return false;
+    }
+}
+
+function deviceApprovalId(token) {
+    return crypto.createHash('sha256').update('goldeno-device-approval:').update(token).digest('hex');
+}
+
+app.use(cookieParser());
+app.use((req, res, next) => {
+    if (!isAdminSurface(req.path || '')) return next();
+    res.locals.gsaStaticCacheControl = 'no-store';
+    res.set('Cache-Control', 'no-store');
+    const token = req.cookies?.[ADMIN_APPROVAL_COOKIE];
+    if (!adminTokenValid(token) || !approvedDeviceIds.has(deviceApprovalId(token))) {
+        return res.status(404).type('text/plain').send('Not found');
+    }
+    return next();
+});
+
+app.get('/api/device-id', (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    res.set('Cross-Origin-Resource-Policy', 'same-origin');
+    if (!req.secure) return res.status(400).json({ error: 'Open this page over HTTPS to get your device ID.' });
+
+    let token = req.cookies?.[ADMIN_APPROVAL_COOKIE];
+    if (!adminTokenValid(token)) {
+        token = crypto.randomBytes(32).toString('hex');
+        res.cookie(ADMIN_APPROVAL_COOKIE, token, {
+            secure: true, httpOnly: true, sameSite: 'strict', path: '/', maxAge: 365 * 86400000
+        });
+    }
+    return res.json({ deviceId: deviceApprovalId(token) });
+});
+
 // Canonical-domain redirect: preserve old links while moving visitors to GoldenoAI.
 // A short-lived signed handoff preserves existing sessions when a user arrives from
 // the old .space domain. Cookies cannot be shared directly between two domains.
@@ -183,7 +232,6 @@ if (corsOptions && typeof corsOptions === 'object') {
     corsOptions.credentials = true;
 }
 app.use(cors(corsOptions));
-app.use(cookieParser());
 app.use(express.json({ limit: '50mb' }));
 
 // Shared input policy for search, AI requests, and public Studio submissions.
@@ -226,13 +274,7 @@ const PAUSE_ASSET_EXEMPT = new Set([
 
 function isPauseExemptPath(pathname) {
     const p = String(pathname || '');
-    if (p === '/admin-page' || p === '/admin-page.html') return true;
-    if (p === '/admin-feedback' || p === '/admin-feedback.html') return true;
-    if (p === '/admin-whatsapp' || p === '/admin-whatsapp.html') return true;
-    if (p === '/admin-users' || p === '/admin-users.html') return true;
-    if (p === '/admin-income' || p === '/admin-income.html') return true;
-    if (p === '/admin-guests' || p === '/admin-guests.html') return true;
-    if (p.startsWith('/api/admin/')) return true;
+    if (isAdminSurface(p)) return true;
     if (p === '/api/maintenance/status') return true;
     if (PAUSE_ASSET_EXEMPT.has(p)) return true;
     return false;
@@ -293,6 +335,7 @@ app.get('/api/maintenance/status', (req, res) => {
 // Keep page documents and the service worker fresh; cache versioned static assets
 // for repeat visits, with a shorter revalidation window for unversioned assets.
 app.use((req, res, next) => {
+    if (res.locals.gsaStaticCacheControl === 'no-store') return next();
     if (req.method !== 'GET' && req.method !== 'HEAD') return next();
     const pathname = String(req.path || '');
     const accept = String(req.headers.accept || '');

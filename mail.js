@@ -30,6 +30,22 @@ function safeEmailHref(value) {
     return '#';
 }
 
+function announcementEmail(title, message, linkLabel, linkUrl, unsubscribe) {
+    let action = null;
+    if (linkUrl && linkLabel) {
+        const target = new URL(linkUrl);
+        if (target.protocol !== 'https:' || target.username || target.password) throw new Error('Invalid announcement destination');
+        action = { label: linkLabel, url: target.href };
+    }
+    return renderBrandedEmail({
+        preheader: message.replace(/\s+/g, ' ').slice(0, 115),
+        title, paragraphs: message.split(/\n\s*\n/), action,
+        announcement: true,
+        footer: 'You enabled GoldenoAI announcements in Settings.',
+        footerLink: { label: 'Unsubscribe from announcements', url: unsubscribe }
+    });
+}
+
 function renderBrandedEmail(options) {
     const o = options || {};
     const tone = String((o.status && o.status.tone) || 'neutral');
@@ -55,7 +71,7 @@ function renderBrandedEmail(options) {
         return item && item.value != null && String(item.value) !== '';
     }).map(function(item, index) {
         const valueStyle = item.kind === 'code'
-            ? 'font-family:SFMono-Regular,Consolas,monospace;font-size:20px;font-weight:700;letter-spacing:.12em;color:#142239;'
+            ? 'font-family:SFMono-Regular,Consolas,monospace;font-size:20px;font-weight:700;letter-spacing:.12em;color:#202122;'
             : 'font-family:Arial,Helvetica,sans-serif;font-size:14px;font-weight:600;color:#182230;';
         return '<tr><td style="padding:12px 0;' + (index ? 'border-top:1px solid #e9edf2;' : '') +
             'font-family:Arial,Helvetica,sans-serif;font-size:13px;color:#667085;vertical-align:top;width:38%;">' +
@@ -74,8 +90,8 @@ function renderBrandedEmail(options) {
           '</td></tr></table>'
         : '';
     const action = o.action && o.action.url && o.action.label
-        ? '<table role="presentation" cellpadding="0" cellspacing="0" style="margin:24px 0 8px;"><tr><td bgcolor="#142239" style="border-radius:9px;">' +
-          '<a href="' + safeEmailHref(o.action.url) + '" style="display:inline-block;padding:13px 20px;border:1px solid #142239;border-radius:9px;' +
+        ? '<table role="presentation" cellpadding="0" cellspacing="0" style="margin:24px 0 8px;"><tr><td bgcolor="#202122" style="border-radius:12px;">' +
+          '<a href="' + (o.announcement ? escapeEmailHtml(o.action.url) : safeEmailHref(o.action.url)) + '" style="display:inline-block;padding:15px 24px;border:1px solid #202122;border-radius:12px;' +
           'font-family:Arial,Helvetica,sans-serif;font-size:14px;font-weight:700;color:#ffffff;text-decoration:none;">' +
           escapeEmailHtml(o.action.label) + '</a></td></tr></table>'
         : '';
@@ -86,20 +102,21 @@ function renderBrandedEmail(options) {
     const footer = escapeEmailHtml(o.footer || 'This message relates to your GoldenoAI account.').replace(/\r?\n/g, '<br>');
     return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">' +
         '<meta name="color-scheme" content="light"><title>' + title + '</title></head>' +
-        '<body style="margin:0;padding:0;background:#f2f4f7;">' +
+        '<body style="margin:0;padding:0;background:#f6f5f1;">' +
         '<div style="display:none!important;visibility:hidden;opacity:0;color:transparent;height:0;width:0;overflow:hidden;">' + preview + '</div>' +
-        '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f2f4f7;">' +
+        '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f6f5f1;">' +
         '<tr><td align="center" style="padding:28px 12px 36px;">' +
         '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:620px;">' +
         '<tr><td style="padding:0 8px 16px;">' +
-        '<table role="presentation" cellpadding="0" cellspacing="0"><tr><td width="34" height="34" align="center" valign="middle" bgcolor="#d4af37" style="width:34px;height:34px;border-radius:10px;font-family:Arial,Helvetica,sans-serif;font-size:20px;font-weight:700;color:#142239;">G</td>' +
-        '<td style="padding-left:10px;font-family:Arial,Helvetica,sans-serif;font-size:16px;font-weight:700;letter-spacing:.01em;color:#142239;">GoldenoAI</td></tr></table>' +
+        '<table role="presentation" cellpadding="0" cellspacing="0"><tr><td width="34" height="34" align="center" valign="middle" bgcolor="#d4af37" style="width:34px;height:34px;border-radius:10px;font-family:Arial,Helvetica,sans-serif;font-size:20px;font-weight:700;color:#202122;">G</td>' +
+        '<td style="padding-left:10px;font-family:Arial,Helvetica,sans-serif;font-size:16px;font-weight:700;letter-spacing:.01em;color:#202122;">GoldenoAI</td></tr></table>' +
         '</td></tr>' +
         '<tr><td bgcolor="#ffffff" style="padding:0;background:#ffffff;border:1px solid #e4e7ec;border-radius:16px;overflow:hidden;">' +
         '<div style="height:4px;background:#d4af37;font-size:1px;line-height:4px;">&nbsp;</div>' +
         '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td style="padding:30px 32px 32px;">' +
         (status ? '<div style="margin:0 0 16px;">' + status + '</div>' : '') +
-        '<h1 style="margin:0 0 14px;font-family:Arial,Helvetica,sans-serif;font-size:25px;line-height:1.25;letter-spacing:-.02em;color:#142239;">' + title + '</h1>' +
+        (o.announcement ? '<p style="margin:0 0 12px;font:700 11px Arial;letter-spacing:2px;color:#825b0a">GOLDENOAI NEWS</p>' : '') +
+        '<h1 style="margin:0 0 14px;font-family:Arial,Helvetica,sans-serif;font-size:25px;line-height:1.25;letter-spacing:-.02em;color:#202122;">' + title + '</h1>' +
         paragraphs + detailCard + notice + action +
         '</td></tr></table></td></tr>' +
         '<tr><td style="padding:18px 10px 0;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.65;color:#667085;">' +
@@ -291,6 +308,7 @@ async function sendPlanDeclinedEmail(payment) {
 }
 
 module.exports = {
+    announcementEmail,
     sendResendEmail: sendResendEmail,
     sendPlanRequestReceivedEmail: sendPlanRequestReceivedEmail,
     sendPlanApprovedEmail: sendPlanApprovedEmail,

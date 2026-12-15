@@ -482,6 +482,11 @@
       </fieldset>
       <label>Optional button label<input id="broadcastLinkLabel" maxlength="80" placeholder="For example, Open the update"></label>
       <label>Optional button destination<input id="broadcastLinkUrl" type="url" inputmode="url" placeholder="https://www.goldenoai.com/…"></label>
+      <button class="btn ghost" type="button" id="reviewEmail">Preview email</button>
+      <div id="mailReview" hidden>
+        <iframe sandbox title="Email preview" style="width:100%;height:min(58vh,540px);border:0;border-radius:14px;margin-top:12px"></iframe>
+        <a target="_blank" rel="noopener noreferrer" style="color:var(--gold);overflow-wrap:anywhere"></a>
+      </div>
       <div class="announcement-actions">
         <button class="btn" type="button" id="sendBroadcastNotice">Send in-app notification to all accounts</button>
         <button class="btn ghost" type="button" id="sendBroadcastEmail">Send announcement email</button>
@@ -1122,6 +1127,10 @@
   document.getElementById('emailRecipientSearch').addEventListener('input', renderEmailRecipients);
   document.getElementById('emailRecipientList').addEventListener('change', updateRecipientCount);
 
+  const review = document.getElementById('mailReview');
+  let revision = 0;
+  document.querySelector('.announcement-panel').addEventListener('input', () => { revision++; review.hidden = true; });
+  document.getElementById('reviewEmail').onclick = () => sendBroadcast('preview');
   async function sendBroadcast(channel) {
     const title = document.getElementById('broadcastTitle').value.trim();
     const message = document.getElementById('broadcastMessage').value.trim();
@@ -1133,6 +1142,27 @@
     const selectedEmailIds = Array.from(selectedRecipientIds);
     const linkLabel = document.getElementById('broadcastLinkLabel').value.trim();
     const linkUrl = document.getElementById('broadcastLinkUrl').value.trim();
+    if (channel === 'preview') {
+      const version = ++revision;
+      review.hidden = true;
+      feedback.textContent = 'Preparing preview…';
+      try {
+        const { res, data } = await api('/api/admin/email/preview', {
+          method:'POST', headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({ title, message, linkLabel, linkUrl })
+        });
+        if (version !== revision) return;
+        if (!res.ok || !data.html) throw new Error(data.error || 'Preview unavailable.');
+        review.querySelector('iframe').srcdoc = data.html;
+        const link = review.querySelector('a');
+        link.hidden = !linkUrl;
+        link.href = linkUrl;
+        link.textContent = 'Check link ↗ ' + linkUrl;
+        review.hidden = false;
+        feedback.textContent = 'Preview only. No email sent.';
+      } catch (error) { feedback.textContent = error.message; }
+      return;
+    }
     if (channel === 'email' && !sendAllEmail && !selectedEmailIds.length) { feedback.textContent = 'Select at least one opted-in account, or choose all opted-in accounts.'; return; }
     if (channel === 'email' && (!!linkLabel !== !!linkUrl)) { feedback.textContent = 'Add both the button label and its HTTPS destination.'; return; }
     if (channel === 'email' && !confirm(sendAllEmail

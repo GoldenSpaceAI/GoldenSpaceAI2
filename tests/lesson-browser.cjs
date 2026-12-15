@@ -60,7 +60,7 @@ async function run() {
     click('#water li:nth-child(2) button');
     check($('#water [role=status]').textContent.includes('clouds') && $('#water ol').dataset.loop==='true','Water cycle reveals condensation and loops');
     check(getComputedStyle(document.querySelector('.lesson-tool')).backgroundColor ===
-        (innerWidth < 600 ? 'rgb(255, 255, 255)' : 'rgb(29, 29, 25)'), 'Theme colors applied');
+        (innerWidth < 600 ? 'rgb(255, 255, 255)' : 'rgb(27, 29, 33)'), 'Theme colors applied');
     const worksheet = ${JSON.stringify(worksheet)};
     main.insertAdjacentHTML('beforeend', renderInteractiveVisualizationHtml([worksheet], 2));
     const sheet = $('.study-sheet');

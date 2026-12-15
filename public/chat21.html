@@ -537,7 +537,13 @@
   }
 </style>
   <script src="/site-analytics.js" defer></script>
-</head>
+<style>
+body{font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+body h1{letter-spacing:-.035em;text-wrap:balance}
+body :is(.card,.rail,.compose,form){border-radius:18px;box-shadow:0 10px 32px #0001}
+body :is(.button,button,input,select,textarea):focus-visible{outline:2px solid #c59d40;outline-offset:3px}
+body :is(.card,form){background-image:linear-gradient(140deg,#d4af3712,transparent 60%)}
+</style></head>
 <body>
   <div class="app">
     <aside class="rail" id="rail" aria-label="Conversations">

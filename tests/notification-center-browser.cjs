@@ -56,7 +56,7 @@ async function check(browser, url, { name, width, height, light }) {
         assert.ok(name === 'mobile' ? rect.width >= width - 24 : rect.width >= 520 && rect.width <= 560);
         assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).overflow), 'hidden');
         const color = await dialog.evaluate(el => getComputedStyle(el).backgroundColor);
-        assert.equal(color, light ? 'rgb(255, 255, 255)' : 'rgb(29, 29, 25)');
+        assert.equal(color, light ? 'rgb(255, 255, 255)' : 'rgb(27, 29, 33)');
         const close = dialog.getByRole('button', { name: 'Close notifications' });
         assert.ok(await close.evaluate(el => document.activeElement === el));
         await page.keyboard.press('Shift+Tab');
@@ -131,6 +131,41 @@ async function run() {
         await new Promise((resolve, reject) => server.once('listening', resolve).once('error', reject));
         const url = 'http://127.0.0.1:' + server.address().port;
         browser = await chromium.launch({ channel: 'chrome' });
+        for (const width of [375,1100]) {
+            const page = await browser.newPage({viewport:{width,height:800}});
+            page.setDefaultTimeout(5000);
+            let sent = false;
+            await page.route('**/*', route => {
+                const request = route.request();
+                if (!request.url().startsWith(url)) return route.abort();
+                if (!request.url().includes('/api/')) return route.continue();
+                if (request.url().endsWith('/email/preview')) {
+                    const b = request.postDataJSON();
+                    return route.fulfill({json:{html:require('../mail').announcementEmail(b.title,b.message,b.linkLabel,b.linkUrl,'#')}});
+                }
+                if (request.method()==='POST') sent = true;
+                return route.fulfill({json:{ok:true,users:[]}});
+            });
+            await page.goto(url+'/admin-users.html');
+            await page.fill('#broadcastTitle','A new guide');
+            await page.fill('#broadcastMessage','Welcome');
+            await page.fill('#broadcastLinkLabel','Explore');
+            await page.fill('#broadcastLinkUrl','https://example.org/guide');
+            await page.click('#reviewEmail');
+            const link = page.frameLocator('#mailReview iframe').getByText('Explore',{exact:true});
+            assert.equal(await link.getAttribute('href'),'https://example.org/guide');
+            await page.goto(url+'/admin-whatsapp.html');
+            const days = page.locator('#customDurationDays');
+            assert.ok(await days.isHidden());
+            await page.check('input[value="custom"]');
+            await days.fill('480');
+            assert.ok(await days.evaluate(el=>el.checkValidity()));
+            await page.check('input[value="regular"]');
+            assert.ok(await days.isDisabled() && await days.isHidden());
+            assert.equal(sent,false);
+            await page.close();
+            console.log('Admin preview and duration controls passed',width);
+        }
         await check(browser, url, { name: 'desktop', width:1100, height:800, light:false });
         await check(browser, url, { name: 'mobile', width:375, height:740, light:true });
     } finally {

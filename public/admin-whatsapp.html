@@ -144,7 +144,7 @@
   .duration-choice legend { padding:0 6px; font-size:13px; font-weight:800; }
   .duration-choice label { display:block; margin:9px 0; font-size:13px; font-weight:650; }
   .duration-choice input[type="radio"] { accent-color:var(--gold); }
-  #customDurationWrap { display:flex; align-items:center; gap:8px; margin-top:12px; }
+  #customDurationWrap[hidden]{display:none}.whatsapp-workspace .duration-choice input[type=radio]{width:auto;margin-right:8px} #customDurationWrap {flex-wrap:wrap; display:flex; align-items:center; gap:8px; margin-top:12px; }
   #customDurationWrap label { margin:0; white-space:nowrap; }
   #customDurationDays { width:110px; }
   .stat-card:hover { border-color: rgba(212,175,55,0.4); }
@@ -444,7 +444,7 @@
           <label><input type="radio" name="durationMode" value="custom"> Set a custom number of days</label>
           <div id="customDurationWrap" hidden>
             <label for="customDurationDays">Expires after</label>
-            <input id="customDurationDays" type="number" min="1" max="365" step="1" inputmode="numeric" placeholder="For example, 14">
+            <input id="customDurationDays" type="number" min="1" disabled required step="1" inputmode="numeric" placeholder="For example, 14">
             <span>days</span>
           </div>
         </fieldset>
@@ -514,11 +514,11 @@
     const billingPeriod = document.getElementById('customerPeriod').value;
     const durationMode = document.querySelector('input[name="durationMode"]:checked').value;
     const customDurationDays = durationMode === 'custom' ? Number(document.getElementById('customDurationDays').value) : null;
-    if (durationMode === 'custom' && (!Number.isSafeInteger(customDurationDays) || customDurationDays < 1 || customDurationDays > 365)) {
-      status.textContent = 'Enter a custom duration from 1 to 365 days.';
+    if (durationMode === 'custom' && (!Number.isSafeInteger(customDurationDays) || customDurationDays < 1 || !Number.isFinite(new Date(Date.now()+customDurationDays*86400000).getTime()))) {
+      status.textContent = 'Enter a custom duration in whole days within the calendar range.';
       return;
     }
-    const durationText = durationMode === 'custom' ? customDurationDays + ' days' : billingPeriod;
+    const durationText = durationMode === 'custom' ? customDurationDays + ' day(s), recorded at the ' + billingPeriod + ' price' : billingPeriod;
     if (!confirm('Activate ' + plan.toUpperCase() + ' for ' + durationText + ' for ' + email + '?')) return;
     const key = JSON.stringify([email.toLowerCase(), plan, billingPeriod, customDurationDays]);
     if (!lastAttempt || lastAttempt.key !== key) lastAttempt = { key, id: crypto.randomUUID() };
@@ -536,18 +536,22 @@
         if (res.status === 401) showApp(false);
         return;
       }
-      status.textContent = data.email + ' now has ' + data.plan.toUpperCase() + ' for ' + (data.durationDays || (billingPeriod === 'yearly' ? 365 : 30)) + ' days.';
+      status.textContent = data.email + ' · ' + data.plan.toUpperCase() + (data.queued ? ' scheduled from ' + new Date(data.startsAt).toLocaleString() : ' activated') + ' · Ends ' + new Date(data.endsAt).toLocaleString();
       lastAttempt = null;
-      form.reset();
+      form.reset(); syncDuration();
     } catch {
       status.textContent = 'Connection lost. Retry with the same details to check activation.';
     } finally {
       button.disabled = false;
     }
   });
-  document.querySelectorAll('input[name="durationMode"]').forEach(input => input.addEventListener('change', event => {
-    document.getElementById('customDurationWrap').hidden = event.target.value !== 'custom';
-  }));
+  function syncDuration() {
+    const regular = form.elements.durationMode.value === 'regular';
+    document.getElementById('customDurationWrap').hidden = regular;
+    document.getElementById('customDurationDays').disabled = regular;
+  }
+  form.addEventListener('change', syncDuration);
+  syncDuration();
   loadUsers().catch(() => showApp(false));
 </script>
 </body>

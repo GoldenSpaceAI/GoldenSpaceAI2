@@ -219,3 +219,18 @@
 }
 .study-sheet.sheet-showcase > header { background:#fff; }
 .sheet-showcase .sheet-drawing svg { border-color:#e9ecf1; }
+
+.gsa-chat :is(.lesson-tool,.study-sheet){border-radius:20px;border:1px solid var(--product-line);box-shadow:var(--depth);overflow-wrap:anywhere}
+.gsa-chat .study-sheet>header{padding:clamp(18px,4vw,32px);background:radial-gradient(ellipse at 100% 0,var(--product-accent-wash),transparent 75%),var(--product-surface)!important;border-bottom:1px solid var(--product-line)}
+.gsa-chat .study-sheet>header h3{max-width:34ch;letter-spacing:-.035em}
+.study-sheet .sheet-visual .lesson-tool{box-shadow:none;border-radius:14px}
+.gsa-chat .sheet-example,.gsa-chat .sheet-note{border-radius:14px;padding:1rem 1.15rem}
+.gsa-chat .sheet-note{background:color-mix(in srgb,#508bbe 10%,var(--product-surface));border-inline-start-color:#548bbe}
+.gsa-chat .lesson-tool .lesson-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));gap:9px}
+.gsa-chat :is(.lesson-options,.sheet-options) button{min-height:48px;text-align:start;border-radius:13px;padding:11px 14px;line-height:1.45;white-space:normal;overflow-wrap:anywhere}
+.gsa-chat :is(.lesson-options,.sheet-options) button:not(:disabled):hover,.gsa-chat .lesson-node[open]{border-color:var(--product-accent);background:var(--product-accent-wash)}
+.gsa-chat .lesson-options button[data-result=correct]{border-color:#31936d;background:color-mix(in srgb,#34bb88 15%,var(--product-surface))}
+.gsa-chat .lesson-options button[data-result=incorrect]{border-color:#cd6556;background:color-mix(in srgb,#d55d4c 12%,var(--product-surface))}
+.lesson-tool .lesson-flashcards details{border-radius:15px;padding:.45rem;box-shadow:0 3px 8px #00000008}
+.lesson-tool .lesson-flashcards details[open]{border-color:var(--product-accent)}
+@media(max-width:520px){.gsa-chat .sheet-page{grid-template-columns:minmax(0,1fr)}.gsa-chat .sheet-page>.sheet-block{grid-column:1/-1}}

@@ -3177,9 +3177,9 @@ function createPlansStore(dataDir, options = {}) {
 
     function activateWhatsAppPlan({ userId, email, plan, billingPeriod, requestId, customDurationDays }) {
         const id = 'wa_' + requestId;
-        const duration = customDurationDays == null ? null : Number(customDurationDays);
-        if (duration !== null && (!Number.isSafeInteger(duration) || duration < 1 || duration > 365)) {
-            return { ok: false, error: 'Custom plan duration must be between 1 and 365 days.' };
+        const duration = customDurationDays == null ? null : customDurationDays;
+        if (duration !== null && (!Number.isSafeInteger(duration) || duration < 1 || !Number.isFinite(new Date(Date.now() + duration * 86400000).getTime()))) {
+            return { ok: false, error: 'Custom plan duration must be a positive whole number of days within the calendar range.' };
         }
         const store = read();
         const existing = store.payments.find(payment => payment.id === id);
@@ -3364,7 +3364,7 @@ function createPlansStore(dataDir, options = {}) {
         const isSameActivePlan = stack.mode === 'same_stack' && currentSub &&
             currentSub.plan === planId && Date.parse(currentSub.endsAt || 0) > Date.now();
         const customDurationDays = Number(payment.customDurationDays);
-        const periodMs = Number.isSafeInteger(customDurationDays) && customDurationDays >= 1 && customDurationDays <= 365
+        const periodMs = Number.isSafeInteger(customDurationDays) && customDurationDays >= 1 && payment.paymentMethod === 'whatsapp'
             ? customDurationDays * 24 * 60 * 60 * 1000
             : (payment.billingPeriod === 'yearly' ? YEARLY_PERIOD_MS : PAID_PERIOD_MS);
         let startsAt;
@@ -3377,6 +3377,7 @@ function createPlansStore(dataDir, options = {}) {
             const latestQueuedEnd = queue.reduce((latest, item) => Math.max(latest, Date.parse(item && item.endsAt || '') || 0), 0);
             const currentEnd = Date.parse(currentSub.endsAt || '');
             const queuedStartMs = Math.max(currentEnd, latestQueuedEnd);
+            if (!Number.isFinite(new Date(queuedStartMs + periodMs).getTime())) return { ok:false, error:'Expiry date exceeds the calendar range.' };
             startsAt = new Date(queuedStartMs);
             endsAt = new Date(queuedStartMs + periodMs);
             queue.push({

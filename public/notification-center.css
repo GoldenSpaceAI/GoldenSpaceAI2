@@ -22,7 +22,7 @@ html.notifications-open { overflow: hidden; }
     transition: opacity 150ms ease, transform 150ms ease, display 150ms allow-discrete, overlay 150ms allow-discrete;
 }
 
-#notificationPanel[open] { opacity: 1; transform: translateY(0); }
+#notificationPanel[open] { opacity: 1; transform: none; }
 #notificationPanel::backdrop {
     background: rgb(0 0 0 / 55%);
     backdrop-filter: blur(4px);

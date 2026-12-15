@@ -48,7 +48,7 @@ async function check(browser, url, { name, width, height, light }) {
         const dialog = page.getByRole('dialog', { name: 'Notifications' });
         await dialog.waitFor();
         assert.equal(await dialog.locator('#pushToggleBtn').count(), 1);
-        await page.waitForFunction(() => getComputedStyle(document.getElementById('notificationPanel')).transform === 'none');
+        await dialog.evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished.catch(() => {}))));
         const rect = await dialog.boundingBox();
         assert.ok(Math.abs(rect.x + rect.width / 2 - width / 2) < 1);
         assert.ok(Math.abs(rect.y + rect.height / 2 - height / 2) < 1);
@@ -113,6 +113,12 @@ async function check(browser, url, { name, width, height, light }) {
         await close.click();
         await dialog.waitFor({state:'hidden'});
         console.log(name + ' notification modal checks passed');
+    } catch (error) {
+        console.error(name + ' notification state', await page.locator('#notificationPanel').evaluate(el => ({
+            open: el.open, focus: document.activeElement?.getAttribute('aria-label'), rect: el.getBoundingClientRect().toJSON(),
+            color: getComputedStyle(el).backgroundColor, text: el.textContent.trim().slice(0, 300)
+        })).catch(() => null));
+        throw error;
     } finally {
         await page.close();
     }

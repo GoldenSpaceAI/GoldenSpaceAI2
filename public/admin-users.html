@@ -1056,17 +1056,23 @@
   });
 
   let emailRecipients = [];
+  const selectedRecipientIds = new Set();
   function renderEmailRecipients() {
     const query = document.getElementById('emailRecipientSearch').value.trim().toLowerCase();
     const eligible = emailRecipients.filter(user => user.optedIn);
     const shown = eligible.filter(user => ((user.name || '') + ' ' + user.email).toLowerCase().includes(query));
     const list = document.getElementById('emailRecipientList');
-    list.innerHTML = shown.map(user => '<label class="recipient-account"><input type="checkbox" value="' + escapeHtml(user.id) + '"><span>' + escapeHtml((user.name ? user.name + ' · ' : '') + user.email) + '</span></label>').join('');
+    list.innerHTML = shown.map(user => '<label class="recipient-account"><input type="checkbox" value="' + escapeHtml(user.id) + '"' + (selectedRecipientIds.has(String(user.id)) ? ' checked' : '') + '><span>' + escapeHtml((user.name ? user.name + ' · ' : '') + user.email) + '</span></label>').join('');
     document.getElementById('emailRecipientHint').textContent = eligible.length + ' opted-in account(s) available. Search, then check each account you want.';
     updateRecipientCount();
   }
-  function updateRecipientCount() {
-    const selected = document.querySelectorAll('#emailRecipientList input[type="checkbox"]:checked').length;
+  function updateRecipientCount(event) {
+    const input = event && event.target;
+    if (input && input.matches('input[type="checkbox"]')) {
+      if (input.checked) selectedRecipientIds.add(input.value);
+      else selectedRecipientIds.delete(input.value);
+    }
+    const selected = selectedRecipientIds.size;
     document.getElementById('emailRecipientCount').textContent = selected ? selected + ' account(s) selected.' : 'No accounts selected.';
   }
   async function loadEmailRecipients() {
@@ -1092,7 +1098,7 @@
     const emailBtn = document.getElementById('sendBroadcastEmail');
     if (!title || !message) { feedback.textContent = 'Add a title and message first.'; return; }
     const sendAllEmail = document.querySelector('input[name="emailRecipientMode"]:checked').value === 'all';
-    const selectedEmailIds = Array.from(document.querySelectorAll('#emailRecipientList input[type="checkbox"]:checked')).map(input => input.value);
+    const selectedEmailIds = Array.from(selectedRecipientIds);
     const linkLabel = document.getElementById('broadcastLinkLabel').value.trim();
     const linkUrl = document.getElementById('broadcastLinkUrl').value.trim();
     if (channel === 'email' && !sendAllEmail && !selectedEmailIds.length) { feedback.textContent = 'Select at least one opted-in account, or choose all opted-in accounts.'; return; }

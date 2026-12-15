@@ -84,6 +84,13 @@ async function run() {
     check(sheet.textContent.includes('1/1 correct on targeted practice'), 'Targeted practice is graded');
     sheet.outerHTML = renderInteractiveVisualizationHtml([{...worksheet,progress:saved}], 2);
     check($('.study-sheet').textContent.includes('1/1 correct on targeted practice'), 'Rerender restores graded progress');
+    const engine = ${JSON.stringify(lesson.parse(lesson.finalize('A piston turns a crankshaft.', 'Sketch how an engine works', () => {}, true)).visualizations[0])};
+    main.insertAdjacentHTML('beforeend', renderInteractiveVisualizationHtml([engine], 3));
+    const showcase = $('.sheet-showcase');
+    check(showcase?.querySelector('.sheet-drawing svg') && showcase.textContent.includes('Crankshaft'), 'Engine showcase has a labeled sketch');
+    check(getComputedStyle(showcase.querySelector('.sheet-drawing svg')).backgroundColor === 'rgb(255, 255, 255)' &&
+        getComputedStyle(showcase).backgroundColor === 'rgb(255, 255, 255)', 'Showcase paper stays white in both themes');
+    check(!showcase.querySelector('.sheet-practice') && showcase.querySelectorAll('[data-process-stage]').length === 5, 'Showcase includes a four-stroke cycle and no quiz');
     window.results = checks;
 }
 run().catch(error=>{ window.results = [{name:error.message,pass:false}]; });

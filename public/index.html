@@ -4634,7 +4634,7 @@ textarea.writing-body { resize:none; border:0; background:transparent; color:inh
 #chatCommandMenu button{display:flex;align-items:center;gap:12px;width:100%;min-height:44px;padding:8px 12px;border:0;border-radius:10px;background:none;color:var(--text);font:inherit;text-align:start;cursor:pointer}
 #chatCommandMenu button[aria-current=true],#chatCommandMenu button:hover{background:var(--surface-2)}
 #chatCommandMenu small{color:var(--text-muted)}
-</style><link rel="stylesheet" href="/writing-drafts.css?v=2"><script defer src="/writing-drafts.js?v=2"></script><link rel="stylesheet" href="/lesson-tools.css?v=4"><script defer src="/study-sheet.js?v=2"></script><script defer src="/lesson-tools.js?v=4"></script>
+</style><link rel="stylesheet" href="/writing-drafts.css?v=2"><script defer src="/writing-drafts.js?v=2"></script><link rel="stylesheet" href="/lesson-tools.css?v=5"><script defer src="/study-sheet.js?v=3"></script><script defer src="/lesson-tools.js?v=5"></script>
 <script defer src="/account-restriction.js" data-composer="messageInput"></script>
 <style>
 body:has(#plusMenu.show) #jumpLatestBtn {display:none!important}
@@ -8733,7 +8733,8 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
                 title: '',
                 stages: ['Sending the request','Thinking',wantsPreview?'Writing code':'Generating '+artifactName,wantsPreview?'Rendering the preview':'Preparing the result']
             } : null;
-            const thinkingId = showThinkingIndicator(guidedStudy ? 'creating-study-guide' :
+            const thinkingId = showThinkingIndicator(guidedStudy ? (window.StudySheet?.wantsShowcase(prompt)
+                ? 'drawing-visual-explainer' : 'creating-study-guide') :
                 requestedArtifact ? 'Generating your ' + requestedArtifact : initialThinkingStatus(), creation);
             let gameErrorCode = '';
             let streamedText = '';
@@ -10497,6 +10498,7 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
             'recovering-game': 'Retrying the game build…',
             streaming: 'Streaming…',
             'creating-study-guide': 'Creating study guide…',
+            'drawing-visual-explainer': 'Drawing visual explainer…',
             waiting: 'Waiting for reply…',
             stopping: 'Stopping…'
         };
@@ -10612,7 +10614,9 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
             const act = emptyActivity();
             act.status = statusKey || initialThinkingStatus();
             div._activity = act;
-            if (statusKey === 'creating-study-guide') div.dataset.studyGuidePending = 'true';
+            if (['creating-study-guide', 'drawing-visual-explainer'].includes(statusKey)) {
+                div.dataset.studyGuidePending = statusKey;
+            }
             div.innerHTML = '<div class="ai-block"><div class="thinking-indicator" id="' + id + '_ind">' +
                 '<div class="thinking-row">' +
                 '<span class="goldeno-orbit" aria-hidden="true"></span>' +
@@ -10654,7 +10658,7 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
             const el = document.getElementById(id);
             if (!el || el.classList.contains('creation-progress')) return;
             const act = getThinkingActivity(id);
-            if (el.dataset.studyGuidePending && statusKey !== 'stopping') statusKey = 'creating-study-guide';
+            if (el.dataset.studyGuidePending && statusKey !== 'stopping') statusKey = el.dataset.studyGuidePending;
             act.status = statusKey;
             const label = el.querySelector('.thinking-status');
             if (label) label.textContent = statusLabel(statusKey);

@@ -65,3 +65,28 @@ test('a plain answer to the reported bonding prompt still gets an adaptive guide
     const ordinaryAnswer = lessons.finalize(plain, prompt, () => {}, false);
     assert.equal(ordinaryAnswer, plain);
 });
+
+test('sketch and showcase language selects visual-first teaching without requiring a quiz', () => {
+    for (const prompt of ['scketch how an engine works', 'Showcase hwo this works', 'Draw a diagram of a pulley']) {
+        assert.ok(sheets.wantsShowcase(prompt), prompt);
+        assert.ok(sheets.shouldGuide(prompt), prompt);
+    }
+    assert.ok(!sheets.wantsShowcase('Explain ionic bonding simply'));
+    assert.ok(!sheets.shouldGuide('Sketch how an engine works in plain text'));
+    const outcome = lessons.parse(lessons.finalize('A piston turns a crankshaft.', 'Sketch how an engine works', () => {}, true));
+    const sheet = outcome.visualizations[0];
+    assert.equal(sheet.showcase, true);
+    assert.equal(sheet.blocks[0].kind, 'drawing');
+    assert.equal(sheet.blocks[2].visual.stages.length, 4);
+    assert.equal(sheet.checks.length, 0);
+    assert.doesNotMatch(lessons.render(sheet), /Ask for a guided practice sheet/);
+    assert.equal(sheets.fallback('Sketch how a jet engine works'), null);
+});
+
+test('keeps drawing labels away from the edge of a white-page illustration', () => {
+    const input = structuredClone(fixture);
+    input.blocks[2].marks.push({ kind: 'text', x: 599, y: 180, label: 'Edge label' });
+    const html = lessons.render(input);
+    assert.match(html, /<text x="436" y="171"[^>]+>Edge label<\/text>/);
+    assert.match(html, /viewBox="-12 -12 624 204"/);
+});

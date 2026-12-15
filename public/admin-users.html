@@ -374,9 +374,15 @@
 .announcement-panel input,.announcement-panel textarea{width:100%;border:1px solid var(--border);border-radius:10px;background:var(--panel-elev);color:var(--text);padding:11px 12px;font:inherit;font-weight:450;resize:vertical}
 .announcement-panel select{width:100%;min-height:44px;border:1px solid var(--border);border-radius:10px;background:var(--panel-elev);color:var(--text);padding:10px 12px;font:inherit;font-weight:450}
 .announcement-panel select[multiple]{min-height:150px;padding:7px}
-.announcement-panel .recipient-mode{display:flex;align-items:center;gap:9px;margin:14px 0;color:var(--text);font-size:13px;font-weight:600}
-.announcement-panel .recipient-mode input{width:18px;height:18px;accent-color:var(--gold);margin:0}
-.announcement-panel .recipient-hint{margin:-4px 0 12px;color:var(--muted);font-size:12px}
+.announcement-panel .recipient-picker{margin:16px 0;padding:14px;border:1px solid var(--border);border-radius:12px;min-width:0}
+.announcement-panel .recipient-picker legend{padding:0 6px;font-size:13px;font-weight:700;color:var(--text)}
+.announcement-panel .recipient-choice{display:flex;align-items:center;gap:9px;margin:8px 0;color:var(--text);font-size:13px;font-weight:600}
+.announcement-panel .recipient-choice input{width:18px;height:18px;accent-color:var(--gold);margin:0}
+.announcement-panel .recipient-hint{margin:6px 0;color:var(--muted);font-size:12px}
+.announcement-panel .recipient-list{display:grid;gap:6px;max-height:220px;overflow:auto;padding:5px 2px}
+.announcement-panel .recipient-account{display:flex;align-items:center;gap:10px;padding:9px 10px;border:1px solid var(--border);border-radius:9px;background:var(--panel-elev);font-size:13px;overflow-wrap:anywhere}
+.announcement-panel .recipient-account:hover{border-color:var(--gold)}
+.announcement-panel .recipient-account input{width:18px;height:18px;flex:none;accent-color:var(--gold);margin:0}
 .announcement-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}.announcement-actions .btn{min-height:42px}
 #broadcastFeedback:empty{display:none}
 @media(max-width:600px){.announcement-panel{padding:15px}.announcement-actions{display:grid}.announcement-actions .btn{width:100%}}
@@ -462,10 +468,18 @@
       <div class="announcement-heading"><div><h2>Send an announcement</h2><p>In-app notices go to all accounts. Announcement email respects each account’s email preference.</p></div></div>
       <label>Title or email subject<input id="broadcastTitle" maxlength="120" placeholder="A short, clear title"></label>
       <label>Message<textarea id="broadcastMessage" maxlength="4000" rows="4" placeholder="Write your message to users…"></textarea></label>
-      <label class="recipient-mode"><input id="emailAllRecipients" type="checkbox" checked> Send to all opted-in email accounts</label>
-      <label for="emailRecipients">Or select specific opted-in accounts</label>
-      <select id="emailRecipients" multiple size="6" aria-label="Select opted-in email recipients" disabled></select>
-      <p class="recipient-hint" id="emailRecipientHint">Loading email accounts… Opted-out accounts are excluded from announcement mail.</p>
+      <fieldset class="recipient-picker">
+        <legend>Who should receive this email?</legend>
+        <label class="recipient-choice"><input type="radio" name="emailRecipientMode" value="all" checked> All opted-in accounts</label>
+        <label class="recipient-choice"><input type="radio" name="emailRecipientMode" value="selected"> Choose specific accounts</label>
+        <div id="emailRecipientPicker" hidden>
+          <label for="emailRecipientSearch">Find an account</label>
+          <input id="emailRecipientSearch" type="search" placeholder="Search by name or email…" autocomplete="off">
+          <p class="recipient-hint" id="emailRecipientHint">Loading opted-in accounts…</p>
+          <div id="emailRecipientList" class="recipient-list" role="group" aria-label="Opted-in email accounts"></div>
+          <p class="recipient-hint" id="emailRecipientCount">No accounts selected.</p>
+        </div>
+      </fieldset>
       <label>Optional button label<input id="broadcastLinkLabel" maxlength="80" placeholder="For example, Open the update"></label>
       <label>Optional button destination<input id="broadcastLinkUrl" type="url" inputmode="url" placeholder="https://www.goldenoai.com/…"></label>
       <div class="announcement-actions">
@@ -1041,23 +1055,40 @@
     });
   });
 
+  let emailRecipients = [];
+  const selectedRecipientIds = new Set();
+  function renderEmailRecipients() {
+    const query = document.getElementById('emailRecipientSearch').value.trim().toLowerCase();
+    const eligible = emailRecipients.filter(user => user.optedIn);
+    const shown = eligible.filter(user => ((user.name || '') + ' ' + user.email).toLowerCase().includes(query));
+    const list = document.getElementById('emailRecipientList');
+    list.innerHTML = shown.map(user => '<label class="recipient-account"><input type="checkbox" value="' + escapeHtml(user.id) + '"' + (selectedRecipientIds.has(String(user.id)) ? ' checked' : '') + '><span>' + escapeHtml((user.name ? user.name + ' · ' : '') + user.email) + '</span></label>').join('');
+    document.getElementById('emailRecipientHint').textContent = eligible.length + ' opted-in account(s) available. Search, then check each account you want.';
+    updateRecipientCount();
+  }
+  function updateRecipientCount(event) {
+    const input = event && event.target;
+    if (input && input.matches('input[type="checkbox"]')) {
+      if (input.checked) selectedRecipientIds.add(input.value);
+      else selectedRecipientIds.delete(input.value);
+    }
+    const selected = selectedRecipientIds.size;
+    document.getElementById('emailRecipientCount').textContent = selected ? selected + ' account(s) selected.' : 'No accounts selected.';
+  }
   async function loadEmailRecipients() {
-    const select = document.getElementById('emailRecipients');
     const hint = document.getElementById('emailRecipientHint');
     try {
       const { res, data } = await api('/api/admin/email/recipients');
       if (!res.ok) throw new Error(data.error || 'Could not load email accounts.');
-      const users = data.users || [];
-      select.innerHTML = users.map(user => {
-        const display = (user.name ? user.name + ' · ' : '') + user.email + (user.optedIn ? '' : ' · opted out');
-        return '<option value="' + escapeHtml(user.id) + '"' + (user.optedIn ? '' : ' disabled') + '>' + escapeHtml(display) + '</option>';
-      }).join('');
-      hint.textContent = users.filter(user => user.optedIn).length + ' opted-in account(s) available. Opted-out accounts are excluded from announcement mail.';
+      emailRecipients = data.users || [];
+      renderEmailRecipients();
     } catch (error) { hint.textContent = error.message || 'Could not load email accounts.'; }
   }
-  document.getElementById('emailAllRecipients').addEventListener('change', event => {
-    document.getElementById('emailRecipients').disabled = event.target.checked;
-  });
+  document.querySelectorAll('input[name="emailRecipientMode"]').forEach(input => input.addEventListener('change', event => {
+    document.getElementById('emailRecipientPicker').hidden = event.target.value !== 'selected';
+  }));
+  document.getElementById('emailRecipientSearch').addEventListener('input', renderEmailRecipients);
+  document.getElementById('emailRecipientList').addEventListener('change', updateRecipientCount);
 
   async function sendBroadcast(channel) {
     const title = document.getElementById('broadcastTitle').value.trim();
@@ -1066,8 +1097,8 @@
     const noticeBtn = document.getElementById('sendBroadcastNotice');
     const emailBtn = document.getElementById('sendBroadcastEmail');
     if (!title || !message) { feedback.textContent = 'Add a title and message first.'; return; }
-    const sendAllEmail = document.getElementById('emailAllRecipients').checked;
-    const selectedEmailIds = Array.from(document.getElementById('emailRecipients').selectedOptions).map(option => option.value);
+    const sendAllEmail = document.querySelector('input[name="emailRecipientMode"]:checked').value === 'all';
+    const selectedEmailIds = Array.from(selectedRecipientIds);
     const linkLabel = document.getElementById('broadcastLinkLabel').value.trim();
     const linkUrl = document.getElementById('broadcastLinkUrl').value.trim();
     if (channel === 'email' && !sendAllEmail && !selectedEmailIds.length) { feedback.textContent = 'Select at least one opted-in account, or choose all opted-in accounts.'; return; }

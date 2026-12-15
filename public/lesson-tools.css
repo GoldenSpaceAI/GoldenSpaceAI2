@@ -85,3 +85,85 @@
 .lesson-process-link svg { width:20px; height:36px; fill:none; stroke:currentColor; stroke-width:2; }
 .lesson-process-link i { position:absolute; inset:0 auto auto 6px; width:8px; height:8px; border-radius:50%; background:currentColor; }
 .lesson-process-detail { padding:.65rem .8rem; border:1px solid var(--product-line); border-radius:10px; margin:0; }
+
+.study-sheet.lesson-tool {
+    padding:0;
+    background:var(--product-canvas);
+    border-color:var(--product-line);
+    border-radius:18px;
+}
+.study-sheet > header {
+    padding:clamp(18px, 4vw, 32px);
+    background:var(--product-surface);
+    border-radius:18px 18px 0 0;
+    border-block-end:2px solid var(--product-accent);
+}
+.study-sheet > header > span { color:var(--product-accent); font-weight:700; font-size:.78rem; }
+.study-sheet > header > h3 { font-size:clamp(1.4rem, 3vw, 2.2rem); line-height:1.12; margin:.45rem 0 0; }
+.study-sheet > header > p { margin:.65rem 0 0; color:var(--product-muted); }
+.sheet-page {
+    display:grid;
+    grid-template-columns:repeat(2, minmax(0, 1fr));
+    gap:clamp(10px, 2vw, 20px);
+    padding:clamp(14px, 3vw, 26px);
+    background:var(--product-surface);
+}
+.sheet-block { min-width:0; align-self:start; }
+.sheet-full { grid-column:1/-1; }
+.sheet-block h4, .sheet-practice h4 { font-size:1.08rem; line-height:1.3; margin:0 0 .45rem; }
+.sheet-block p { white-space:pre-line; margin:0; line-height:1.65; }
+.sheet-example, .sheet-note {
+    padding:.85rem 1rem;
+    background:var(--product-accent-wash);
+    border-inline-start:3px solid var(--product-accent);
+    border-radius:6px 12px 12px 6px;
+}
+.sheet-visual :is(.lesson-tool,.visualization-card) { margin:0; max-width:100%; }
+.sheet-drawing figure { margin:0; }
+.sheet-drawing svg {
+    box-sizing:border-box;
+    width:100%;
+    height:auto;
+    display:block;
+    padding:.4rem;
+    border:1px solid var(--product-line);
+    border-radius:12px;
+    background-color:var(--product-canvas);
+    background-image:radial-gradient(var(--product-line) 1px, transparent 1px);
+    background-size:14px 14px;
+}
+.sheet-drawing :is(polyline,circle,rect) { fill:none; stroke-width:2.5; stroke-linecap:round; stroke-linejoin:round; }
+.sheet-drawing text { font-size:25px; font-weight:650; }
+.sheet-drawing figcaption { margin:.4rem 0 0; color:var(--product-muted); font-size:.85rem; }
+.sheet-practice { border-block-start:1px solid var(--product-line); padding:clamp(14px, 3vw, 26px); }
+.study-sheet .sheet-practice fieldset { margin-block:.9rem; }
+.sheet-practice legend { font-weight:650; }
+.sheet-options { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:.4rem; }
+.study-sheet .sheet-options button { text-align:start; min-height:44px; }
+.study-sheet .sheet-options [aria-pressed="true"] {
+    background:var(--product-accent-wash);
+    border-color:var(--product-accent);
+    box-shadow:inset 0 0 0 1px var(--product-accent);
+}
+.study-sheet button.sheet-primary {
+    background:var(--product-accent);
+    border-color:var(--product-accent);
+    color:var(--product-accent-ink);
+    font-weight:700;
+}
+.sheet-correction {
+    margin:.75rem 0;
+    padding:.75rem .9rem;
+    border:1px solid var(--product-line);
+    border-radius:10px;
+    background:var(--product-surface);
+}
+.sheet-correction h5 { font-size:1rem; margin:0 0 .35rem; }
+.sheet-correction p { margin:.25rem 0; }
+.sheet-correction + h4 { margin-top:1.2rem; }
+.sheet-practice [data-sheet-status] { margin:.4rem 0 0; color:var(--product-muted); }
+.sheet-practice [data-sheet-status]:empty { display:none; }
+.sheet-incomplete { padding:0 1rem; color:var(--product-muted); }
+@media (max-width:640px) {
+    .sheet-page, .sheet-options { grid-template-columns:minmax(0, 1fr); }
+}

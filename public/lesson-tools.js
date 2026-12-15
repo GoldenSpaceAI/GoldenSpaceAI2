@@ -1,10 +1,11 @@
 (() => {
+    const studySheet = typeof module === 'object' && module.exports ? require('./study-sheet') : window.StudySheet;
     const text = (value, max) => typeof value === 'string' ? value.trim().slice(0, max) : '';
     const list = (value, max) => Array.isArray(value) ? value.slice(0, max) : [];
     const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({
         '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
     })[c]);
-    const types = new Set(['flowchart', 'diagram', 'inline_quiz', 'flashcards', 'sticky_notes', 'chart', 'timeline', 'comparison_table', 'simulation', 'animated_process']);
+    const types = new Set(['flowchart', 'diagram', 'inline_quiz', 'flashcards', 'sticky_notes', 'chart', 'timeline', 'comparison_table', 'simulation', 'animated_process', 'study_sheet']);
 
     const instruction = [
         'Teach with a short explanation, a concrete example, and a check for understanding when helpful. Place a component next to the idea it illustrates using a marker on its own line such as [[VISUAL 1]] for the first component. Then provide the interactive-json block at the end. Do not put markers inside other code blocks or mention the markers to the user. Use up to four components for distinct purposes.',
@@ -29,6 +30,7 @@
         if (!tool || !types.has(tool.type)) return null;
         const base = { type: tool.type, title: text(tool.title, 140), description: text(tool.description, 400) };
         switch (tool.type) {
+            case 'study_sheet': return studySheet?.clean(tool, validateComponent) || null;
             case 'diagram':
             case 'flowchart': {
                 const rows = list(tool.rows, 5).map(row => list(row, 4).map(node => ({
@@ -289,7 +291,8 @@
         if (reply?.reason) warn(reply.reason);
         else if (reply && (!candidates.length || candidates.includes(null))) warn('invalid_component');
         const indexes = new Map();
-        const needsFallback = route && !candidates.some(visual => visual && route.accepts.includes(visual.type));
+        const needsFallback = route && !candidates.some(visual => visual &&
+            (visual.type === 'study_sheet' || route.accepts.includes(visual.type)));
         const visualizations = candidates.filter((candidate, index) => {
             if (!candidate) return false;
             if (needsFallback && !route.accepts.length &&
@@ -491,9 +494,12 @@
             '</output></div><p data-lesson-detail>' + escape(first.detail) + '</p></div>';
     }
 
-    function render(input) {
+    function render(input, options = {}) {
         const tool = clean(input);
         if (!tool) return '';
+        if (tool.type === 'study_sheet') {
+            return studySheet.render(tool, { ...options, progress: input.progress, renderVisual: options.renderVisual || render });
+        }
         let body = '';
         switch (tool.type) {
             case 'flowchart':
@@ -548,6 +554,7 @@
     if (typeof document !== 'undefined') document.addEventListener('click', event => {
         const button = event.target.closest('.lesson-tool button');
         if (!button) return;
+        if (button.matches('[data-sheet-action], [data-sheet-choice]')) studySheet?.act(button);
         if (button.hasAttribute('data-lesson-answer')) answer(button);
         if (button.hasAttribute('data-lesson-sort')) sortColumn(button);
         if (button.closest('.lesson-process')) processAction(button);

@@ -1330,16 +1330,18 @@ function createAuth(options = {}) {
         return { ok: !!result.ok };
     }
 
-    async function sendAnnouncementEmails(title, message, baseUrl) {
+    async function sendAnnouncementEmails(title, message, baseUrl, options = {}) {
         if (!env('RESEND_API_KEY')) return { ok: false, error: 'Email delivery is not configured (RESEND_API_KEY).' };
         const p = getPool();
         if (!p || !(await ensureSchema())) return { ok: false, error: 'Email recipients are unavailable.' };
+        const selectedIds = Array.isArray(options.userIds) ? [...new Set(options.userIds.map(String))] : null;
         const users = await p.query(`
             SELECT u.id, u.email FROM users u
             INNER JOIN user_notification_preferences pref ON pref.user_id = u.id AND pref.email_announcements = TRUE
             WHERE u.email IS NOT NULL AND btrim(u.email) <> ''
+              AND ($1::uuid[] IS NULL OR u.id = ANY($1::uuid[]))
             ORDER BY u.created_at
-        `);
+        `, [selectedIds]);
         const recipients = users.rows;
         const from = emailFromAddress();
         const base = String(baseUrl || 'https://www.goldenoai.com').replace(/\/$/, '');
@@ -1347,6 +1349,8 @@ function createAuth(options = {}) {
         const safeTitle = String(title || '').slice(0, 120);
         const safeMessage = String(message || '').slice(0, 4000);
         const htmlMessage = safe(safeMessage).replace(/\r?\n/g, '<br>');
+        const linkUrl = String(options.linkUrl || '').trim();
+        const linkLabel = String(options.linkLabel || '').trim().slice(0, 80);
         let sent = 0, failed = 0;
         for (let i = 0; i < recipients.length; i += 100) {
             const batch = recipients.slice(i, i + 100).map(user => {
@@ -1359,10 +1363,11 @@ function createAuth(options = {}) {
                         preheader: safeTitle,
                         title: safeTitle,
                         paragraphs: [safeMessage],
+                        action: linkUrl && linkLabel ? { label: linkLabel, url: linkUrl } : null,
                         footer: 'You are receiving this account announcement because email announcements are enabled in your preferences.',
                         footerLink: { label: 'Unsubscribe from announcement emails', url: url }
                     }),
-                    text: safeTitle + '\n\n' + safeMessage + '\n\nUnsubscribe: ' + url,
+                    text: safeTitle + '\n\n' + safeMessage + (linkUrl && linkLabel ? '\n\n' + linkLabel + ': ' + linkUrl : '') + '\n\nUnsubscribe: ' + url,
                     headers: { 'List-Unsubscribe': '<' + url + '>', 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' }
                 };
             });
@@ -1383,7 +1388,7 @@ function createAuth(options = {}) {
                 console.error('Resend broadcast batch error:', error.message);
             }
         }
-        return { ok: failed === 0, sent, failed, recipients: recipients.length };
+        return { ok: failed === 0, sent, failed, recipients: recipients.length, optedOutExcluded: selectedIds ? Math.max(0, selectedIds.length - recipients.length) : 0 };
     }
 
     async function listUsersForAdmin() {

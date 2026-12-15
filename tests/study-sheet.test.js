@@ -44,3 +44,24 @@ test('preserves valid teaching content if the diagnostic questions fail validati
     assert.match(lessons.render(validated), /The y-intercept is where x = 0/);
     assert.match(lessons.render(validated), /This sheet has the lesson/);
 });
+
+test('normal explanation requests automatically qualify for a study guide', () => {
+    assert.ok(sheets.shouldGuide('Can u explain chemical bonding simply'));
+    assert.ok(sheets.shouldGuide('How does blood circulation work?'));
+    assert.ok(sheets.shouldGuide('What are linear equations?'));
+    assert.ok(!sheets.shouldGuide('Explain chemical bonding in plain text'));
+    assert.ok(!sheets.shouldGuide('How do I open the chat settings?'));
+    assert.ok(!sheets.shouldGuide('Hi'));
+});
+
+test('a plain answer to the reported bonding prompt still gets an adaptive guide', () => {
+    const prompt = 'Can u explain chemical bonding simply';
+    const plain = 'Ionic bonds involve electron transfer.';
+    const answer = lessons.parse(lessons.finalize(plain, prompt, () => {}, true));
+    assert.equal(answer.text, plain);
+    assert.equal(answer.visualizations[0].title, 'Chemical bonding');
+    assert.equal(answer.visualizations[0].checks.length, 2);
+    assert.equal(answer.visualizations[0].blocks[1].visual.type, 'diagram');
+    const ordinaryAnswer = lessons.finalize(plain, prompt, () => {}, false);
+    assert.equal(ordinaryAnswer, plain);
+});

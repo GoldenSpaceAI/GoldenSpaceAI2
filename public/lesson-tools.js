@@ -225,7 +225,9 @@
         const candidates = validate(result.data.visualizations);
         const visualizations = candidates.filter(Boolean);
         if (!visualizations.length) return null;
-        const prose = result.prose || text(result.data.text, 10000) || 'Explore the visual below.';
+        const sheetSummary = visualizations.find(visual => visual.type === 'study_sheet')?.blocks
+            .find(block => block.kind === 'text')?.text;
+        const prose = result.prose || text(result.data.text, 10000) || sheetSummary || 'Explore the visual below.';
         return { text: prose.replace(markers, '').trim() || 'Explore the visual below.',
             layout: placement(prose, candidates), visualizations };
     }
@@ -281,26 +283,30 @@
         return matches.length === 1 ? matches[0] : null;
     }
 
-    function finalize(input, prompt, warn = () => {}) {
+    function finalize(input, prompt, warn = () => {}, guided = false) {
         const source = String(input || '');
         if (!source.trim()) return source;
         const reply = read(source);
         const route = teachingRoute(String(prompt || ''));
-        if (!reply && !route) return source;
         const candidates = validate(reply?.data?.visualizations || []);
+        const hasSheet = candidates.some(visual => visual?.type === 'study_sheet' && visual.checks.length);
+        const fallbackSheet = guided && !hasSheet ? studySheet?.fallback(prompt) : null;
+        if (guided && !hasSheet) warn('study_guide_missing');
+        if (!reply && !route && !fallbackSheet) return source;
         if (reply?.reason) warn(reply.reason);
         else if (reply && (!candidates.length || candidates.includes(null))) warn('invalid_component');
         const indexes = new Map();
-        const needsFallback = route && !candidates.some(visual => visual &&
+        const needsFallback = !fallbackSheet && route && !candidates.some(visual => visual &&
             (visual.type === 'study_sheet' || route.accepts.includes(visual.type)));
         const visualizations = candidates.filter((candidate, index) => {
-            if (!candidate) return false;
+            if (!candidate || fallbackSheet && (candidate.type === 'study_sheet' || indexes.size === 3)) return false;
             if (needsFallback && !route.accepts.length &&
                 ['diagram', 'flowchart', 'animated_process'].includes(candidate.type)) return false;
             if (needsFallback && indexes.size === 3) return false;
             indexes.set(index + 1, indexes.size + 1);
             return true;
         });
+        if (fallbackSheet) visualizations.push(fallbackSheet);
         if (needsFallback) {
             warn(reply ? 'lesson_fallback' : 'missing_visual');
             visualizations.push(route.visual);
@@ -554,7 +560,7 @@
     if (typeof document !== 'undefined') document.addEventListener('click', event => {
         const button = event.target.closest('.lesson-tool button');
         if (!button) return;
-        if (button.matches('[data-sheet-action], [data-sheet-choice]')) studySheet?.act(button);
+        if (button.matches('[data-sheet-action], [data-sheet-choice], [data-sheet-jump]')) studySheet?.act(button);
         if (button.hasAttribute('data-lesson-answer')) answer(button);
         if (button.hasAttribute('data-lesson-sort')) sortColumn(button);
         if (button.closest('.lesson-process')) processAction(button);

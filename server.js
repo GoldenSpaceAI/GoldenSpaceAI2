@@ -1908,7 +1908,7 @@ async function resolveContextPack(req) {
     const studyMode = body.chatMode === 'study' || (body.chatMode !== 'normal' && storedChat?.mode === 'study');
     if (guidedStudy) packed.messages.unshift({
         role: 'system',
-        content: 'Use the guided worksheet protocol for this teaching turn. Return a short standalone summary followed by one fenced interactive-json block containing the interactive_visualization envelope with the study_sheet. ' +
+        content: 'If no lesson can be inferred or the user is only greeting you, use the same JSON object with a conversational text value and an empty visualizations array. Otherwise return one valid JSON object without fences, using the shape {"type":"interactive_visualization","text":"standalone explanation","visualizations":[{"type":"study_sheet", ...}]}. The site renders the text field as the chat explanation and the sheet underneath it. ' +
             studySheet.instruction
     });
     else if (studyMode) packed.messages.unshift({ role: 'system', content: 'The current message is using Study tools. Teach clearly and interactively: explain concepts in small steps, check understanding with one useful question, and use study tools when they genuinely help. Never create a Word document, PDF, or presentation unless the user explicitly asks for that file. When the student asks for an interactive exam, flashcards, sticky notes, or a graph, append the requested tool. Also choose one tool proactively when it makes the current lesson more useful, even if the student never names a tool. Pin a short sticky note for a durable correction, formula, deadline, or essay outline; use flashcards for a useful set of recall items; use a graph when adjusting a mathematical relationship would clarify it. Use the recent conversation to avoid repeating an existing artifact. Keep simple acknowledgements and routine answers as prose. Create a timed exam only when the student asks for an exam or agrees to take one. When using any tool, append a fenced block labelled study-json after a short visible explanation. It must be one valid JSON object only: flashcards uses {type:"flashcards",cards:[{front,back}]}; notes uses {type:"notes",notes:[{text,color}]}; graph uses {type:"graph",title,expression}; exam uses {type:"exam",title,durationMinutes,questions:[{id,type,prompt,options,answer,points}]}. Supported exam types are true_false, multiple_choice, open_answer, paragraph_answer, long_answer. Choose durationMinutes from 5 to 180 based on exam length, difficulty, reading time, and time needed for written answers. Honor a specific time requested by the student within that range. Design varied tasks suited to the topic: fill in a blank with open_answer, interpret a short source excerpt or data values included in the prompt, compare viewpoints in a paragraph, or explain a multi-step solution. Include clear instructions and a specific grading rubric in answer for written responses. For true_false/multiple_choice include the exact answer. Do not expose the JSON in prose or claim the tool is already created; the site turns it into the interactive tool.' });
@@ -2565,7 +2565,7 @@ app.post('/api/chat/stream', async (req, res) => {
     const finalizeLesson = reply => lessonTurn
         ? lessonVisuals.finalize(reply, latestUserPromptText(req.body), reason => {
             console.warn('Lesson visual:', reason);
-        })
+        }, guidedStudy)
         : reply;
     const workAcknowledgement = studioHtml && req.body.workAcknowledgement === true;
     const preserveStructuredText = lessonTurn || studioHtml || isRunnableCodePrompt(req.body) ||
@@ -2615,7 +2615,7 @@ app.post('/api/chat/stream', async (req, res) => {
 
         let { safeMode, config, client, provider, allowGrokFallback } = target;
         config = applyQuizOutputBudget(req.body, applyLiveFastConfig(req.body, config));
-        if (guidedStudy && !isLiveFastRequest(req.body)) config = { ...config, maxTokens: Math.max(config.maxTokens, 4600) };
+        if (guidedStudy && !isLiveFastRequest(req.body)) config = { ...config, maxTokens: Math.max(config.maxTokens, 3400) };
         const useWebSearch = webSearch === true;
         const streamT0 = Date.now();
         const streamMark = (label) => {
@@ -2818,12 +2818,16 @@ app.post('/api/chat/stream', async (req, res) => {
         disconnect.signal.addEventListener('abort', () => abortCtrl.abort(), { once: true });
         const isClientClosed = () => disconnect.signal.aborted;
 
+        const guideFastOptions = activeConfig => guidedStudy && safeMode !== 'smart' &&
+            (activeConfig.provider || provider) === 'deepseek' ? { thinking: { type: 'disabled' } } : {};
+
         async function openStream(activeClient, activeConfig) {
             const createArgs = {
                 model: activeConfig.model,
                 messages: conversationMessages,
                 ...chatTokenLimitParams(activeConfig.provider || provider, activeConfig.maxTokens),
                 ...chatTemperatureParams(activeConfig.provider || provider, activeConfig.model, activeConfig.temperature),
+                ...guideFastOptions(activeConfig),
                 stream: true,
                 stream_options: { include_usage: true }
             };
@@ -2831,6 +2835,7 @@ app.post('/api/chat/stream', async (req, res) => {
                 createArgs.max_tokens = structuredRequest === 'quiz' ? Math.max(4096, activeConfig.maxTokens || 0) : (structuredRequest === 'code' ? 14000 : 7000);
                 if (structuredRequest !== 'code' && ['deepseek', 'grok'].includes(activeConfig.provider || provider)) createArgs.response_format = { type: 'json_object' };
             }
+            if (guidedStudy && ['deepseek', 'grok'].includes(activeConfig.provider || provider)) createArgs.response_format = { type: 'json_object' };
             if (isThinking) createArgs.reasoning_effort = THINKING_REASONING_EFFORT;
             return activeClient.chat.completions.create(createArgs, {
                 ...(gameGeneration ? { timeout: streamTimeout, maxRetries: 0 } : isThinking ? THINKING_REQUEST_OPTIONS : {}),
@@ -2847,11 +2852,13 @@ app.post('/api/chat/stream', async (req, res) => {
                 }, ...conversationMessages] : conversationMessages,
                 ...chatTokenLimitParams(activeConfig.provider || provider, activeConfig.maxTokens),
                 ...chatTemperatureParams(activeConfig.provider || provider, activeConfig.model, activeConfig.temperature),
+                ...guideFastOptions(activeConfig),
             };
             if (structuredRequest) {
                 fallbackArgs.max_tokens = structuredRequest === 'quiz' ? Math.max(4096, activeConfig.maxTokens || 0) : (structuredRequest === 'code' ? 14000 : 7000);
                 if (structuredRequest !== 'code' && ['deepseek', 'grok'].includes(activeConfig.provider || provider)) fallbackArgs.response_format = { type: 'json_object' };
             }
+            if (guidedStudy && ['deepseek', 'grok'].includes(activeConfig.provider || provider)) fallbackArgs.response_format = { type: 'json_object' };
             if (isThinking) fallbackArgs.reasoning_effort = THINKING_REASONING_EFFORT;
             const requestOptions = recoverGame
                 ? { timeout: GAME_RECOVERY_TIMEOUT_MS, maxRetries: 0, signal: disconnect.signal }

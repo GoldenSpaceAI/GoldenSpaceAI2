@@ -448,9 +448,11 @@
             justify-content: center;
         }
         .msg-btn:active { color: var(--gold); background: #1a1a1a; }
-        .msg-btn.feedback-btn { font-size:15px; opacity:.72; transition:background .16s,color .16s,opacity .16s,transform .16s; }
-        .msg-btn.feedback-btn:hover { opacity:1; transform:translateY(-1px); }
-        .msg-btn.feedback-btn.active { color:var(--gold); background:color-mix(in srgb,var(--gold) 13%,transparent); opacity:1; }
+        .msg-btn.feedback-btn { color:var(--product-ink, var(--text)); opacity:.85; transition:background .16s,opacity .16s; }
+        .msg-btn.feedback-btn svg { width:16px; height:16px; }
+        .msg-btn.feedback-btn:hover { opacity:1; background:var(--product-accent-wash); }
+        .msg-btn.feedback-btn[aria-pressed="true"] { color:var(--product-ink, var(--text)); background:var(--product-accent-wash); opacity:1; box-shadow:inset 0 -2px 0 var(--product-accent); }
+        .msg-btn.feedback-btn:focus-visible { outline:2px solid var(--product-accent); outline-offset:2px; }
         .feedback-modal-backdrop { position:fixed; inset:0; z-index:10000; display:grid; place-items:center; padding:20px; background:rgba(0,0,0,.62); backdrop-filter:blur(7px); }
         .feedback-modal-backdrop[hidden] { display:none !important; }
         .feedback-modal { width:min(100%,480px); max-height:min(90dvh,680px); overflow:auto; border:1px solid var(--border); border-radius:20px; padding:24px; background:var(--panel,#151515); color:var(--text,#f5f5f5); box-shadow:0 24px 80px rgba(0,0,0,.35); }
@@ -4632,7 +4634,7 @@ textarea.writing-body { resize:none; border:0; background:transparent; color:inh
 #chatCommandMenu button{display:flex;align-items:center;gap:12px;width:100%;min-height:44px;padding:8px 12px;border:0;border-radius:10px;background:none;color:var(--text);font:inherit;text-align:start;cursor:pointer}
 #chatCommandMenu button[aria-current=true],#chatCommandMenu button:hover{background:var(--surface-2)}
 #chatCommandMenu small{color:var(--text-muted)}
-</style><link rel="stylesheet" href="/writing-drafts.css?v=2"><script defer src="/writing-drafts.js?v=2"></script><link rel="stylesheet" href="/lesson-tools.css?v=3"><script defer src="/study-sheet.js?v=1"></script><script defer src="/lesson-tools.js?v=3"></script>
+</style><link rel="stylesheet" href="/writing-drafts.css?v=2"><script defer src="/writing-drafts.js?v=2"></script><link rel="stylesheet" href="/lesson-tools.css?v=4"><script defer src="/study-sheet.js?v=2"></script><script defer src="/lesson-tools.js?v=4"></script>
 <script defer src="/account-restriction.js" data-composer="messageInput"></script>
 <style>
 body:has(#plusMenu.show) #jumpLatestBtn {display:none!important}
@@ -5561,6 +5563,7 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
         let streamAbort = null;
         let clientId = null;
         let syncTimer = null;
+        const feedbackThumb = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 10 11 3a3 3 0 0 1 3 3v3h4.5a2 2 0 0 1 2 2.4l-1.4 7a2 2 0 0 1-2 1.6H7m0-10H4v10h3z"/></svg>';
         const ICO = {
             copy: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M8 16H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v2"/></svg>',
             share: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg>',
@@ -8710,7 +8713,9 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
             }
             const sheetRequested = requestsStudySheet(prompt);
             const expectedStudy = !liveModeActive && !workKind && !sheetRequested ? requestedStudyArtifact(chats[currentChatId].messages) : '';
-            const studyTurn = !liveModeActive && !workKind && !!(expectedStudy || sheetRequested || selectedTool === 'study' ||
+            const automaticGuide = !gameDiscussion && !isQuizGenerationRequest(prompt) && !requestedDocumentFormats(prompt) &&
+                !wantsRunnableChatPreview(prompt) && !chatCommand(prompt) && window.StudySheet?.shouldGuide(prompt);
+            const studyTurn = !liveModeActive && !workKind && !!(expectedStudy || sheetRequested || automaticGuide || selectedTool === 'study' ||
                 (chats[currentChatId].mode === 'study' && !requestedDocumentFormats(prompt)));
             const guidedStudy = studyTurn && !expectedStudy && !gameDiscussion && !chatCommand(prompt) &&
                 !wantsRunnableChatPreview(prompt) && !requestedDocumentFormats(prompt);
@@ -8728,7 +8733,8 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
                 title: '',
                 stages: ['Sending the request','Thinking',wantsPreview?'Writing code':'Generating '+artifactName,wantsPreview?'Rendering the preview':'Preparing the result']
             } : null;
-            const thinkingId = showThinkingIndicator(requestedArtifact ? 'Generating your ' + requestedArtifact : initialThinkingStatus(),creation);
+            const thinkingId = showThinkingIndicator(guidedStudy ? 'creating-study-guide' :
+                requestedArtifact ? 'Generating your ' + requestedArtifact : initialThinkingStatus(), creation);
             let gameErrorCode = '';
             let streamedText = '';
             let reasoningBuf = '';
@@ -8972,7 +8978,9 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
                             else mountActivityOnAi(true);
                         }
                         if (obj.text) {
-                            if(creation){
+                            if (guidedStudy) {
+                                streamedText += obj.text;
+                            } else if(creation){
                                 streamedText+=obj.text;
                                 if(workKind){
                                     updateCreationReply(thinkingId,readWorkPlan(streamedText));
@@ -8987,13 +8995,13 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
                                     else advanceCreationProgress(thinkingId,1);
                                 }else advanceCreationProgress(thinkingId,2);
                             }
-                            if (!creation && !chromeReady) {
+                            if (!guidedStudy && !creation && !chromeReady) {
                                 setThinkingStatus(thinkingId, 'streaming');
                                 const ind = document.getElementById(thinkingId + '_ind');
                                 if (ind) ind.classList.add('streaming');
                                 ensureAiChrome('');
                             }
-                            if(!creation){streamedText += obj.text;paintStream();}
+                            if(!guidedStudy && !creation){streamedText += obj.text;paintStream();}
                         }
                         if (obj.full) finalFull = obj.full;
                         if (obj.done) {
@@ -10295,7 +10303,12 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
                 dataToSend.msg.feedback = dataToSend.rating;
                 saveChats();
                 const actions = dataToSend.button && dataToSend.button.closest('.message-actions');
-                if (actions) actions.querySelectorAll('.feedback-btn').forEach(item => item.classList.toggle('active', item.dataset.rating === dataToSend.rating));
+                if (actions) actions.querySelectorAll('.feedback-btn').forEach(item => {
+                    const selected = item.dataset.rating === dataToSend.rating;
+                    item.classList.toggle('active', selected);
+                    item.setAttribute('aria-pressed', String(selected));
+                    item.title = selected ? (item.dataset.rating === 'like' ? 'Liked' : 'Disliked') : item.getAttribute('aria-label');
+                });
             }
         }
         async function sendFeedbackForm() {
@@ -10438,8 +10451,8 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
                     '<button class="msg-btn" title="Share" onclick="shareMessage(this)">' + ICO.share + '</button>' +
                     '<button class="msg-btn" title="Listen" aria-label="Listen" onclick="speakMessage(this)">' + ICO.speak + '</button>' +
                     '<button class="msg-btn stop-btn" title="Stop" onclick="stopSpeaking()">' + ICO.stop + '</button>' +
-                    '<button class="msg-btn feedback-btn' + (msg.feedback === 'like' ? ' active' : '') + '" data-rating="like" title="' + (msg.feedback === 'like' ? 'Liked' : 'Like response') + '" aria-label="Like response" onclick="submitMessageFeedback(this,\'like\',' + (typeof index === 'number' ? index : -1) + ')">👍</button>' +
-                    '<button class="msg-btn feedback-btn' + (msg.feedback === 'dislike' ? ' active' : '') + '" data-rating="dislike" title="' + (msg.feedback === 'dislike' ? 'Disliked' : 'Dislike response') + '" aria-label="Dislike response" onclick="submitMessageFeedback(this,\'dislike\',' + (typeof index === 'number' ? index : -1) + ')">👎</button>' +
+                    '<button class="msg-btn feedback-btn' + (msg.feedback === 'like' ? ' active' : '') + '" data-rating="like" aria-pressed="' + (msg.feedback === 'like') + '" title="' + (msg.feedback === 'like' ? 'Liked' : 'Like response') + '" aria-label="Like response" onclick="submitMessageFeedback(this,\'like\',' + (typeof index === 'number' ? index : -1) + ')">' + feedbackThumb + '</button>' +
+                    '<button class="msg-btn feedback-btn' + (msg.feedback === 'dislike' ? ' active' : '') + '" data-rating="dislike" aria-pressed="' + (msg.feedback === 'dislike') + '" title="' + (msg.feedback === 'dislike' ? 'Disliked' : 'Dislike response') + '" aria-label="Dislike response" onclick="submitMessageFeedback(this,\'dislike\',' + (typeof index === 'number' ? index : -1) + ')">' + feedbackThumb + '</button>' +
                     '<button class="msg-btn regen-btn wide" title="Regenerate" onclick="regenerateLast()">' + ICO.regen + '</button>' +
                     '</div></div>';
                 div.innerHTML = inner;
@@ -10483,6 +10496,7 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
             generating: 'Writing…',
             'recovering-game': 'Retrying the game build…',
             streaming: 'Streaming…',
+            'creating-study-guide': 'Creating study guide…',
             waiting: 'Waiting for reply…',
             stopping: 'Stopping…'
         };
@@ -10598,6 +10612,7 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
             const act = emptyActivity();
             act.status = statusKey || initialThinkingStatus();
             div._activity = act;
+            if (statusKey === 'creating-study-guide') div.dataset.studyGuidePending = 'true';
             div.innerHTML = '<div class="ai-block"><div class="thinking-indicator" id="' + id + '_ind">' +
                 '<div class="thinking-row">' +
                 '<span class="goldeno-orbit" aria-hidden="true"></span>' +
@@ -10639,6 +10654,7 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
             const el = document.getElementById(id);
             if (!el || el.classList.contains('creation-progress')) return;
             const act = getThinkingActivity(id);
+            if (el.dataset.studyGuidePending && statusKey !== 'stopping') statusKey = 'creating-study-guide';
             act.status = statusKey;
             const label = el.querySelector('.thinking-status');
             if (label) label.textContent = statusLabel(statusKey);

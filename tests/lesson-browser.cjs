@@ -68,6 +68,8 @@ async function run() {
         sheet.querySelector('svg polyline') && sheet.querySelector('.lesson-timeline'), 'Sheet draws vectors and embeds a visual in order');
     check(getComputedStyle(sheet.querySelector('.sheet-page')).gridTemplateColumns.split(' ').length ===
         (innerWidth < 600 ? 1 : 2), 'Sheet layout adapts to viewport');
+    click('[data-sheet-jump]');
+    check(document.activeElement === sheet.querySelector('.sheet-practice h4'), 'Jump to practice focuses the quiz');
     let saved;
     sheet.addEventListener('study-sheet-progress', event => { saved = event.detail; });
     click('[data-sheet-action=check]');

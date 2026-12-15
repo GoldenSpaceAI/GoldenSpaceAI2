@@ -65,3 +65,23 @@
     .lesson-tool .lesson-node { font-size:.78rem; }
     .lesson-tool .lesson-options button { flex:1 1 8rem; text-align:start; }
 }
+
+.lesson-tool .lesson-chart li { display:block; }
+.lesson-tool .lesson-chart summary { padding:.25rem 0; }
+.lesson-tool .lesson-chart strong { float:inline-end; margin-inline-start:.6rem; }
+.lesson-tool .lesson-chart p { color:var(--product-muted); }
+.lesson-tool .lesson-pie { width:min(55%, 180px); aspect-ratio:1; border-radius:50%; margin:.75rem auto; }
+.lesson-tool .lesson-swatch { display:inline-block; width:.8em; height:.8em; border-radius:50%; margin-inline:.2em .4em; }
+
+.lesson-process-controls, .lesson-process-key { display:flex; flex-wrap:wrap; gap:.45rem; }
+.lesson-process button:disabled { opacity:.5; cursor:default; }
+.lesson-process .oxygen_rich { --flow-color:#e34f59; }
+.lesson-process .oxygen_poor { --flow-color:#4584e3; }
+.lesson-process-key span { padding-inline-start:.6em; border-inline-start:4px solid var(--flow-color); }
+.lesson-process ol { list-style:none; padding:0; margin:1rem auto; max-width:26rem; text-align:center; }
+.lesson-process [data-process-stage] { width:100%; font-weight:650; }
+.lesson-process [aria-pressed="true"] { background:var(--product-accent-wash); border-color:var(--product-accent); }
+.lesson-process-link { display:block; width:20px; height:36px; position:relative; margin:auto; color:var(--flow-color, var(--product-accent)); }
+.lesson-process-link svg { width:20px; height:36px; fill:none; stroke:currentColor; stroke-width:2; }
+.lesson-process-link i { position:absolute; inset:0 auto auto 6px; width:8px; height:8px; border-radius:50%; background:currentColor; }
+.lesson-process-detail { padding:.65rem .8rem; border:1px solid var(--product-line); border-radius:10px; margin:0; }

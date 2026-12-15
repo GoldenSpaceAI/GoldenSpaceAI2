@@ -4388,6 +4388,11 @@ html:not(.light) .quiz-card{color:#f4f0e7}html.light .quiz-card{color:#201b12;ba
         .graph-svg path:not(.inequality-shade):not(.graph-arrow),.graph-svg polyline,.graph-svg polygon{fill:none!important}
         .graph-svg .inequality-shade{fill:rgba(68,188,174,.20)!important}
         .graph-card:has(.number-line-svg) .graph-svg{cursor:default}
+        .graph-card:has(.graph-explorer) .graph-svg{cursor:default;min-width:0;touch-action:auto}
+        .graph-explorer{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;margin-top:.8rem}
+        .graph-explorer span{grid-column:1/-1}
+        .graph-explorer input{width:100%;min-width:0}
+        .graph-explorer output{font-variant-numeric:tabular-nums}
         .graph-tick{font-size:11px;opacity:.68}
         .graph-points,.graph-legend{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
         .graph-points span,.graph-legend span{display:inline-flex;align-items:center;gap:6px;padding:5px 9px;border:1px solid var(--border,#ddd);border-radius:999px;font-size:12px}
@@ -4627,7 +4632,7 @@ textarea.writing-body { resize:none; border:0; background:transparent; color:inh
 #chatCommandMenu button{display:flex;align-items:center;gap:12px;width:100%;min-height:44px;padding:8px 12px;border:0;border-radius:10px;background:none;color:var(--text);font:inherit;text-align:start;cursor:pointer}
 #chatCommandMenu button[aria-current=true],#chatCommandMenu button:hover{background:var(--surface-2)}
 #chatCommandMenu small{color:var(--text-muted)}
-</style><link rel="stylesheet" href="/writing-drafts.css?v=2"><script defer src="/writing-drafts.js?v=2"></script><link rel="stylesheet" href="/lesson-tools.css?v=1"><script defer src="/lesson-tools.js?v=1"></script>
+</style><link rel="stylesheet" href="/writing-drafts.css?v=2"><script defer src="/writing-drafts.js?v=2"></script><link rel="stylesheet" href="/lesson-tools.css?v=2"><script defer src="/lesson-tools.js?v=2"></script>
 <script defer src="/account-restriction.js" data-composer="messageInput"></script>
 <style>
 body:has(#plusMenu.show) #jumpLatestBtn {display:none!important}
@@ -8993,7 +8998,7 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
 
                 if (errMsg && !streamedText) throw new Error(errMsg);
                 // Prefer server soft-cleaned `full` when present (KaTeX dash normalize); else stream.
-                const normalizeReply = text => isQuizReply || isDocumentReply || studyTurn || wantsPreview ? text : softCleanLatexClient(text);
+                const normalizeReply = text => isQuizReply || isDocumentReply || studyTurn || wantsPreview || window.LessonTools?.hasPayload(text) ? text : softCleanLatexClient(text);
                 let finalText = normalizeReply(finalFull || streamedText || '');
                 let parsedQuiz = null;
                 let parsedArtifact = null;
@@ -9764,102 +9769,8 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
             ].join(' ');
         }
 
-        function cleanInteractiveTool(tool) {
-            const text=(value,limit)=>typeof value==='string'?value.trim().slice(0,limit):'';
-            const title=text(tool.title,160), description=text(tool.description,500);
-            if(tool.type==='calculator'){
-                if(!['add','subtract','multiply','divide','percent_of','percent_change','power','sqrt','hypotenuse'].includes(tool.operation)||!Array.isArray(tool.inputs))return null;
-                const count=tool.operation==='sqrt'?1:2;
-                const inputs=tool.inputs.slice(0,count).map((input,index)=>({label:text(input?.label,48)||('Value '+(index+1)),value:Number.isFinite(input?.value)?Math.min(1e12,Math.max(-1e12,input.value)):0}));
-                return inputs.length===count?{type:tool.type,title:title||'Calculator',description,operation:tool.operation,inputs,resultLabel:text(tool.resultLabel,48)||'Result'}:null;
-            }
-            if(tool.type==='knowledge_check'){
-                const question=text(tool.question,400);
-                const options=Array.isArray(tool.options)?tool.options.slice(0,5).map(option=>text(option,240)):[];
-                if(!question||options.length<2||options.some(option=>!option)||!Number.isInteger(tool.correctIndex)||tool.correctIndex<0||tool.correctIndex>=options.length)return null;
-                return {type:tool.type,title:title||'Quick check',description,question,options,correctIndex:tool.correctIndex,explanation:text(tool.explanation,500)};
-            }
-            if(tool.type==='walkthrough'){
-                const steps=Array.isArray(tool.steps)?tool.steps.slice(0,8).map(step=>({title:text(step?.title,100),detail:text(step?.detail,600)})).filter(step=>step.title&&step.detail):[];
-                return steps.length?{type:tool.type,title:title||'Walkthrough',description,steps}:null;
-            }
-            return null;
-        }
-
         function parseInteractiveVisualization(text) {
-            try {
-                const source=String(text || '').trim();
-                const toolBlock=/^ {0,3}\x60{3}interactive-json[ \t]*\r?\n([\s\S]*?)\r?\n {0,3}\x60{3}[ \t]*(?=\r?\n|$)/im.exec(source);
-                const prose=toolBlock?source.replace(toolBlock[0],'').trim():'';
-                let raw = (toolBlock?toolBlock[1]:source).replace(/^\x60{3}(?:json)?\s*/i, '').replace(/\s*\x60{3}$/i, '').trim();
-                const first = raw.indexOf('{'), last = raw.lastIndexOf('}');
-                if (first >= 0 && last > first) raw = raw.slice(first, last + 1);
-                const data = JSON.parse(raw);
-                if (!data || data.type !== 'interactive_visualization' || !Array.isArray(data.visualizations)) return null;
-                const candidates = (toolBlock ? data.visualizations.slice(0, 4) : data.visualizations).map(function(v) {
-                    if (!v || typeof v !== 'object') return null;
-                    if (!['wave','graph','number_line'].includes(v.type)) return window.LessonTools?.clean(v) || cleanInteractiveTool(v);
-                    const clean = {
-                        type: v.type === 'number_line' ? 'graph' : v.type,
-                        title: String(v.title || (v.type === 'wave' ? 'Wave simulation' : v.type === 'number_line' ? 'Number line' : 'Interactive graph')).slice(0, 160),
-                        description: String(v.description || '').slice(0, 500)
-                    };
-                    if (v.type === 'wave') {
-                        clean.amplitude = Math.max(0.1, Math.min(5, Number(v.amplitude) || 2));
-                        clean.frequency = Math.max(0.1, Math.min(5, Number(v.frequency) || 1));
-                        clean.wavelength = Math.max(0.2, Math.min(10, Number(v.wavelength) || 4));
-                        clean.amplitudeUnit = String(v.amplitudeUnit || 'cm').slice(0, 16);
-                        clean.frequencyUnit = String(v.frequencyUnit || 'Hz').slice(0, 16);
-                        clean.wavelengthUnit = String(v.wavelengthUnit || 'm').slice(0, 16);
-                        clean.time = 0;
-                    } else {
-                        clean.graphType = v.type === 'number_line' ? 'number_line' : String(v.graphType || (Array.isArray(v.inequalities) ? 'number_line' : 'coordinate')).toLowerCase();
-                        if (!['coordinate', 'scatter', 'function', 'inequality', 'number_line'].includes(clean.graphType)) clean.graphType = 'coordinate';
-                        clean.xLabel = String(v.xLabel || (clean.graphType === 'number_line' ? 'Number' : 'x')).slice(0, 40);
-                        clean.yLabel = String(v.yLabel || 'y').slice(0, 40);
-                        clean.xMin = v.xMin != null && v.xMin !== '' && Number.isFinite(Number(v.xMin)) ? Math.max(-1000000, Math.min(1000000, Number(v.xMin))) : null;
-                        clean.xMax = v.xMax != null && v.xMax !== '' && Number.isFinite(Number(v.xMax)) ? Math.max(-1000000, Math.min(1000000, Number(v.xMax))) : null;
-                        clean.yMin = v.yMin != null && v.yMin !== '' && Number.isFinite(Number(v.yMin)) ? Math.max(-1000000, Math.min(1000000, Number(v.yMin))) : null;
-                        clean.yMax = v.yMax != null && v.yMax !== '' && Number.isFinite(Number(v.yMax)) ? Math.max(-1000000, Math.min(1000000, Number(v.yMax))) : null;
-                        function cleanPoints(list, limit) {
-                            return (Array.isArray(list) ? list : []).slice(0, limit || 100).map(function(p) {
-                                return { x: Number(p && p.x), y: Number(p && p.y), label: String(p && p.label || '').slice(0, 48) };
-                            }).filter(function(p) { return Number.isFinite(p.x) && Number.isFinite(p.y) && Math.abs(p.x) <= 1000000 && Math.abs(p.y) <= 1000000; });
-                        }
-                        clean.points = cleanPoints(v.points, 200);
-                        clean.series = (Array.isArray(v.series) ? v.series : []).slice(0, 8).map(function(s) {
-                            return { label: String(s && (s.label || s.equation) || 'Function').slice(0, 80), equation: String(s && s.equation || '').slice(0, 100), points: cleanPoints(s && s.points, 120) };
-                        }).filter(function(s) { return s.points.length >= 2; });
-                        clean.connect = v.connect === true;
-                        clean.relation = String(v.relation || '').slice(0, 100);
-                        clean.strict = typeof v.strict === 'boolean' ? v.strict : /\s(?:<|>)\s/.test(clean.relation);
-                        clean.shade = ['above', 'below', 'left', 'right'].includes(String(v.shade)) ? String(v.shade) : 'above';
-                        clean.boundaryPoints = cleanPoints(v.boundaryPoints, 200);
-                        clean.inequalities = (Array.isArray(v.inequalities) ? v.inequalities : []).slice(0, 8).map(function(item) {
-                            const operator = String(item && item.operator || '');
-                            const value = Number(item && item.value);
-                            if (!['<', '<=', '>', '>='].includes(operator) || !Number.isFinite(value)) return null;
-                            return { operator: operator, value: Math.max(-1000000, Math.min(1000000, value)), label: String(item.label || '').slice(0, 48) };
-                        }).filter(Boolean);
-                        clean.min = v.min != null && v.min !== '' && Number.isFinite(Number(v.min)) ? Math.max(-1000000, Math.min(1000000, Number(v.min))) : null;
-                        clean.max = v.max != null && v.max !== '' && Number.isFinite(Number(v.max)) ? Math.max(-1000000, Math.min(1000000, Number(v.max))) : null;
-                        clean.graphColor = /^#[0-9a-f]{3,8}$/i.test(String(v.color || '')) ? String(v.color) : '#44bcae';
-                        if (clean.graphType === 'number_line') {
-                            if (!clean.inequalities.length) return null;
-                        } else if (clean.graphType === 'function') {
-                            if (!clean.series.length && clean.points.length < 2) return null;
-                        } else if (clean.graphType === 'inequality') {
-                            if (clean.boundaryPoints.length < 2) return null;
-                        } else if (!['coordinate', 'scatter'].includes(clean.graphType) && clean.points.length < 1) return null;
-                    }
-                    return clean;
-                });
-                const visuals = candidates.filter(Boolean);
-                if (!visuals.length) return null;
-                const layout = window.LessonTools?.placement(prose, candidates);
-                const visible = prose.replace(/^[ \t]*\[\[VISUAL\s+\d+\]\][ \t]*\r?$/gmi, '').trim();
-                return { text: visible || String(data.text || 'Try the interactive tool below.'), visualizations: visuals, layout };
-            } catch (_) { return null; }
+            return window.LessonTools?.parse(text);
         }
 
         function hasQuizPayload(text) {
@@ -9980,6 +9891,7 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
                 if(sim.connect) parts.push('<polyline class="graph-user-line" points="'+sim.points.map(function(p){return sx(p.x).toFixed(1)+','+sy(p.y).toFixed(1);}).join(' ')+'" fill="none" stroke="'+sim.graphColor+'" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"></polyline>');
                 sim.points.forEach(function(p,i){parts.push('<circle data-point-index="'+i+'" cx="'+sx(p.x).toFixed(1)+'" cy="'+sy(p.y).toFixed(1)+'" r="6" fill="'+sim.graphColor+'" stroke="white" stroke-width="2" style="cursor:grab;touch-action:none" onpointerdown="startGraphPointDrag(event,this)"><title>'+escapeHtmlRaw(p.label||('('+p.x+', '+p.y+')'))+'</title></circle>');});
             }
+            if (sim.graphType === 'function') parts.push('<circle class="graph-sample-marker" r="7" fill="currentColor" visibility="hidden"/>');
             parts.push('<text class="visual-label" x="'+((left+right)/2)+'" y="292" text-anchor="middle">'+escapeHtmlRaw(sim.xLabel||'x')+'</text><text class="visual-label" transform="translate(15 '+((top+bottom)/2)+') rotate(-90)" text-anchor="middle">'+escapeHtmlRaw(sim.yLabel||'y')+'</text></svg>');
             return parts.join('');
         }
@@ -10049,10 +9961,45 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
             return start+sim.steps.map(step=>'<details><summary>'+escapeHtmlRaw(step.title)+'</summary><p>'+escapeHtmlRaw(step.detail)+'</p></details>').join('')+'</section>';
         }
 
+        function functionPointExplorer(sim) {
+            const points = sim.series?.[0]?.points || sim.points || [];
+            if (points.length < 2) return '';
+            const bounds = graphBounds(sim);
+            const samples = points.map(({x, y}) => ({
+                label: '(' + x + ', ' + y + ')',
+                cx: 64 + (x - bounds.xMin) / (bounds.xMax - bounds.xMin) * 674,
+                cy: 252 - (y - bounds.yMin) / (bounds.yMax - bounds.yMin) * 228
+            }));
+            const first = samples[0];
+            return '<label class="graph-explorer"><span>Explore ' + escapeHtmlRaw(sim.series?.[0]?.label || 'the line') +
+                '</span><input type="range" min="0" max="' + (samples.length - 1) + '" value="0" aria-valuetext="' + escapeAttr(first.label) +
+                '" data-graph-samples="' + escapeAttr(JSON.stringify(samples)) + '" oninput="updateFunctionPoint(this)">' +
+                '<output aria-live="polite">' + escapeHtmlRaw(first.label) + '</output></label>';
+        }
+
+        function updateFunctionPoint(slider) {
+            const point = JSON.parse(slider.dataset.graphSamples)[Number(slider.value)];
+            if (!point) return;
+            slider.setAttribute('aria-valuetext', point.label);
+            slider.parentElement.querySelector('output').textContent = point.label;
+            const marker = slider.closest('.graph-card').querySelector('.graph-sample-marker');
+            marker.setAttribute('cx', point.cx);
+            marker.setAttribute('cy', point.cy);
+            marker.removeAttribute('visibility');
+        }
+
         function renderInteractiveVisualizationHtml(visuals, messageIndex, startIndex = 0) {
             if (!Array.isArray(visuals) || !visuals.length) return '';
             const cards = visuals.map(function(sim, index) {
-                if (window.LessonTools?.supports(sim?.type)) return window.LessonTools.render(sim);
+                if (window.LessonTools?.supports(sim?.type)) {
+                    try {
+                        const card = window.LessonTools.render(sim);
+                        if (card) return card;
+                    } catch (_) {
+                        console.warn('Lesson visual renderer failed');
+                    }
+                    return '<p role="status">This visual could not be displayed. You can still read the explanation.</p>';
+                }
                 if (!sim || !['calculator', 'knowledge_check', 'walkthrough', 'wave', 'graph'].includes(sim.type)) return '';
                 const visualIndex = startIndex + index;
                 const title = escapeHtmlRaw(sim.title || 'Interactive visual');
@@ -10083,8 +10030,9 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
                 let legend='';
                 if(graphType==='function'&&sim.series&&sim.series.length) legend='<div class="graph-legend">'+sim.series.map(function(series,i){return '<span><i style="background:'+['#44bcae','#c28b21','#7c6dd8','#e27461','#438dc5','#7d9b48'][i%6]+'"></i>'+escapeHtmlRaw(series.label)+'</span>';}).join('')+'</div>';
                 const pointList=isPoints?'<div class="graph-points" data-graph-points>'+((sim.points||[]).map(function(p){return '<span>('+p.x+', '+p.y+')</span>';}).join('')||'<span class="muted">No points plotted yet</span>')+'</div>':'';
+                const explorer = graphType === 'function' ? functionPointExplorer(sim) : '';
                 const plotHint=isPoints?'<div class="graph-actions"><span>Click the plane to add a point.</span><button type="button" onclick="clearInteractivePoints(this)">Clear points</button></div>':'';
-                return '<section class="visualization-card graph-card" data-message-index="'+messageIndex+'" data-visual-index="'+visualIndex+'"><h3 class="visualization-title">'+title+'</h3>'+desc+'<div class="graph-plot">'+plot+'</div>'+legend+pointList+plotHint+'</section>';
+                return '<section class="visualization-card graph-card" data-message-index="'+messageIndex+'" data-visual-index="'+visualIndex+'"><h3 class="visualization-title">'+title+'</h3>'+desc+'<div class="graph-plot">'+plot+'</div>'+legend+explorer+pointList+plotHint+'</section>';
             }).join('');
             return '<div class="interactive-visuals">' + cards + '</div>';
         }

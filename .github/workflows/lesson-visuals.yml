@@ -5,6 +5,7 @@ on:
       - codex/interactive-teaching
       - codex/guided-study-sheets
       - codex/automatic-study-guides
+      - codex/white-page-explainers
   pull_request:
     paths:
       - server.js

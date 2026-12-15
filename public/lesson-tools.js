@@ -289,7 +289,16 @@
         const reply = read(source);
         const route = teachingRoute(String(prompt || ''));
         const candidates = validate(reply?.data?.visualizations || []);
-        const hasSheet = candidates.some(visual => visual?.type === 'study_sheet' && visual.checks.length);
+        const showcase = guided && studySheet?.wantsShowcase(prompt);
+        if (showcase) {
+            for (const visual of candidates) {
+                if (visual?.type === 'study_sheet' && visual.blocks.some(block => block.kind === 'drawing' || block.kind === 'visual')) {
+                    visual.showcase = true;
+                }
+            }
+        }
+        const hasSheet = candidates.some(visual => visual?.type === 'study_sheet' &&
+            (showcase ? visual.showcase : visual.checks.length));
         const fallbackSheet = guided && !hasSheet ? studySheet?.fallback(prompt) : null;
         if (guided && !hasSheet) warn('study_guide_missing');
         if (!reply && !route && !fallbackSheet) return source;

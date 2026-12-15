@@ -40,6 +40,12 @@ async function check(browser, url, { name, width, height, light }) {
             return route.continue();
         });
         await page.goto(url);
+        const launcher = page.locator('#messagesContainer .native-work-cards');
+        await launcher.waitFor({timeout:7000});
+        assert.equal(await launcher.locator('button svg').count(),8);
+        assert.ok(await launcher.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+        await launcher.locator('[data-tool="document"]').click();
+        assert.ok(await page.locator('#messageInput').evaluate(el=>el===document.activeElement));
         await page.evaluate(isLight => document.documentElement.classList.toggle('light', isLight), light);
         const bell = page.locator('#accountGuestRow .notification-trigger');
         if (name === 'mobile' && !await page.evaluate(() => document.body.classList.contains('chats-open'))) await page.getByRole('button', { name: 'Chat history' }).click();

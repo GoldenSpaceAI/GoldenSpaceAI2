@@ -1,0 +1,30 @@
+name: Notification center
+on:
+  push:
+    branches:
+      - codex/notification-center
+  pull_request:
+    paths:
+      - public/index.html
+      - public/notification-center.*
+      - tests/notification-center-browser.cjs
+      - .github/workflows/notification-center.yml
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - run: node --check server.js && node --check public/notification-center.js
+      - run: npm run test:publishing --if-present
+      - run: node --test tests/lesson-tools.test.js tests/study-sheet.test.js
+      - run: npm install --prefix "$RUNNER_TEMP/notice-browser" --no-audit --no-fund playwright@1.56.1
+      - run: NODE_PATH="$RUNNER_TEMP/notice-browser/node_modules" node tests/notification-center-browser.cjs

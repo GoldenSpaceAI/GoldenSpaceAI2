@@ -5126,23 +5126,25 @@ app.get('/api/admin/whatsapp-payments', (req, res) => {
 });
 app.post('/api/admin/whatsapp-payments', async (req, res) => {
     if (!requireAdmin(req, res)) return;
-    const { email, plan, billingPeriod, requestId } = req.body || {};
+    const { email, plan, billingPeriod, requestId, customDurationDays } = req.body || {};
     const address = typeof email === 'string' ? email.trim().toLowerCase() : '';
+    const customDays = customDurationDays == null || customDurationDays === '' ? null : Number(customDurationDays);
     if (address.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address) ||
         !['plus', 'pro', 'max'].includes(plan) || !['monthly', 'yearly'].includes(billingPeriod) ||
+        (customDays !== null && (!Number.isSafeInteger(customDays) || customDays < 1 || customDays > 365)) ||
         typeof requestId !== 'string' || !/^[a-f0-9-]{36}$/.test(requestId)) {
-        return res.status(400).json({ error: 'Enter an exact account email and select a paid plan and billing period.' });
+        return res.status(400).json({ error: 'Enter an account, paid plan, regular billing period, or a custom duration from 1 to 365 days.' });
     }
     try {
         const { rows } = await auth.getPool().query('SELECT id::text AS id, email FROM users WHERE lower(email) = $1 LIMIT 2', [address]);
         if (!rows.length) return res.status(404).json({ error: 'No GoldenoAI account matches that email.' });
         if (rows.length !== 1) return res.status(409).json({ error: 'More than one account matches. Resolve the duplicate before upgrading.' });
         const user = rows[0];
-        const result = plansStore.activateWhatsAppPlan({ userId: user.id, email: user.email, plan, billingPeriod, requestId });
+        const result = plansStore.activateWhatsAppPlan({ userId: user.id, email: user.email, plan, billingPeriod, requestId, customDurationDays: customDays });
         if (!result.ok) return res.status(409).json({ error: result.error });
         reviewPaymentActivity(result);
         await plansStore.flushAsync();
-        res.json({ ok: true, email: user.email, plan: result.payment.effectivePlan, already: !!result.already });
+        res.json({ ok: true, email: user.email, plan: result.payment.effectivePlan, durationDays: result.payment.durationDays, endsAt: result.payment.endsAt, already: !!result.already });
     } catch (error) {
         console.error('WhatsApp plan activation:', error.code || error.name);
         res.status(503).json({ error: 'Could not confirm activation. Retry this same request.' });

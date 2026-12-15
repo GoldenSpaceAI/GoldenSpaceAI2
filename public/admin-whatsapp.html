@@ -140,6 +140,13 @@
     gap:8px;
     transition: border-color 0.15s ease;
   }
+  .duration-choice { margin:16px 0; padding:14px; border:1px solid var(--border); border-radius:12px; }
+  .duration-choice legend { padding:0 6px; font-size:13px; font-weight:800; }
+  .duration-choice label { display:block; margin:9px 0; font-size:13px; font-weight:650; }
+  .duration-choice input[type="radio"] { accent-color:var(--gold); }
+  #customDurationWrap { display:flex; align-items:center; gap:8px; margin-top:12px; }
+  #customDurationWrap label { margin:0; white-space:nowrap; }
+  #customDurationDays { width:110px; }
   .stat-card:hover { border-color: rgba(212,175,55,0.4); }
   .stat-label {
     font-size:11px; font-weight:700; letter-spacing:0.06em;
@@ -428,9 +435,19 @@
         <div class="whatsapp-fields"><div>
         <label for="customerPlan">Plan</label>
         <select id="customerPlan" required><option value="">Select a plan</option><option value="plus">Plus</option><option value="pro">Pro</option><option value="max">Max</option></select>
-        </div><div><label for="customerPeriod">Billing period</label>
-        <select id="customerPeriod" required><option value="">Select a billing period</option><option value="monthly">Monthly</option><option value="yearly">Yearly</option></select>
+        </div><div><label for="customerPeriod">Regular billing period</label>
+        <select id="customerPeriod" required><option value="monthly">Monthly · 30 days</option><option value="yearly">Yearly · 365 days</option></select>
         </div></div>
+        <fieldset class="duration-choice">
+          <legend>Plan duration</legend>
+          <label><input type="radio" name="durationMode" value="regular" checked> Use the regular billing period</label>
+          <label><input type="radio" name="durationMode" value="custom"> Set a custom number of days</label>
+          <div id="customDurationWrap" hidden>
+            <label for="customDurationDays">Expires after</label>
+            <input id="customDurationDays" type="number" min="1" max="365" step="1" inputmode="numeric" placeholder="For example, 14">
+            <span>days</span>
+          </div>
+        </fieldset>
         <div class="whatsapp-footer"><button class="btn primary" type="submit">Upgrade account</button>
         <p id="activationStatus" role="status"></p></div>
       </form>
@@ -495,8 +512,15 @@
     const email = document.getElementById('customerEmail').value.trim();
     const plan = document.getElementById('customerPlan').value;
     const billingPeriod = document.getElementById('customerPeriod').value;
-    if (!confirm('Activate ' + plan.toUpperCase() + ' (' + billingPeriod + ') for ' + email + '?')) return;
-    const key = JSON.stringify([email.toLowerCase(), plan, billingPeriod]);
+    const durationMode = document.querySelector('input[name="durationMode"]:checked').value;
+    const customDurationDays = durationMode === 'custom' ? Number(document.getElementById('customDurationDays').value) : null;
+    if (durationMode === 'custom' && (!Number.isSafeInteger(customDurationDays) || customDurationDays < 1 || customDurationDays > 365)) {
+      status.textContent = 'Enter a custom duration from 1 to 365 days.';
+      return;
+    }
+    const durationText = durationMode === 'custom' ? customDurationDays + ' days' : billingPeriod;
+    if (!confirm('Activate ' + plan.toUpperCase() + ' for ' + durationText + ' for ' + email + '?')) return;
+    const key = JSON.stringify([email.toLowerCase(), plan, billingPeriod, customDurationDays]);
     if (!lastAttempt || lastAttempt.key !== key) lastAttempt = { key, id: crypto.randomUUID() };
     const button = form.querySelector('button');
     button.disabled = true;
@@ -505,14 +529,14 @@
       const { res, data } = await api('/api/admin/whatsapp-payments', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, plan, billingPeriod, requestId: lastAttempt.id })
+        body: JSON.stringify({ email, plan, billingPeriod, customDurationDays, requestId: lastAttempt.id })
       });
       if (!res.ok) {
         status.textContent = data.error || 'Activation could not be confirmed.';
         if (res.status === 401) showApp(false);
         return;
       }
-      status.textContent = data.email + ' now has ' + data.plan.toUpperCase() + '.';
+      status.textContent = data.email + ' now has ' + data.plan.toUpperCase() + ' for ' + (data.durationDays || (billingPeriod === 'yearly' ? 365 : 30)) + ' days.';
       lastAttempt = null;
       form.reset();
     } catch {
@@ -521,6 +545,9 @@
       button.disabled = false;
     }
   });
+  document.querySelectorAll('input[name="durationMode"]').forEach(input => input.addEventListener('change', event => {
+    document.getElementById('customDurationWrap').hidden = event.target.value !== 'custom';
+  }));
   loadUsers().catch(() => showApp(false));
 </script>
 </body>

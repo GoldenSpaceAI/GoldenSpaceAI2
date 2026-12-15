@@ -4632,7 +4632,7 @@ textarea.writing-body { resize:none; border:0; background:transparent; color:inh
 #chatCommandMenu button{display:flex;align-items:center;gap:12px;width:100%;min-height:44px;padding:8px 12px;border:0;border-radius:10px;background:none;color:var(--text);font:inherit;text-align:start;cursor:pointer}
 #chatCommandMenu button[aria-current=true],#chatCommandMenu button:hover{background:var(--surface-2)}
 #chatCommandMenu small{color:var(--text-muted)}
-</style><link rel="stylesheet" href="/writing-drafts.css?v=2"><script defer src="/writing-drafts.js?v=2"></script><link rel="stylesheet" href="/lesson-tools.css?v=2"><script defer src="/lesson-tools.js?v=2"></script>
+</style><link rel="stylesheet" href="/writing-drafts.css?v=2"><script defer src="/writing-drafts.js?v=2"></script><link rel="stylesheet" href="/lesson-tools.css?v=3"><script defer src="/study-sheet.js?v=1"></script><script defer src="/lesson-tools.js?v=3"></script>
 <script defer src="/account-restriction.js" data-composer="messageInput"></script>
 <style>
 body:has(#plusMenu.show) #jumpLatestBtn {display:none!important}
@@ -5161,7 +5161,7 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
                         <span class="pull-new-chat-ring"><svg viewBox="0 0 54 54" aria-hidden="true"><circle class="pull-ring-track" cx="27" cy="27" r="24"/><circle class="pull-ring-progress" cx="27" cy="27" r="24" pathLength="100"/></svg><span>+</span></span>
                     </div>
                     <button type="button" class="jump-latest" id="jumpLatestBtn" onclick="jumpToLatest()" aria-label="Jump to latest">↓</button>
-<nav class="study-tool-dock" data-study-only hidden aria-label="Study tools"><span>STUDY WORKSPACE</span><button type="button" onclick="studyTool('flashcards')">Flashcards</button><button type="button" onclick="studyTool('notes')">Notes</button><button type="button" onclick="studyTool('graph')">Graph</button><button type="button" onclick="studyTool('exam')">Practice exam</button></nav>
+<nav class="study-tool-dock" data-study-only hidden aria-label="Study tools"><span>STUDY WORKSPACE</span><button type="button" onclick="studyTool('sheet')">Guided study sheet</button><button type="button" onclick="studyTool('flashcards')">Flashcards</button><button type="button" onclick="studyTool('notes')">Notes</button><button type="button" onclick="studyTool('graph')">Graph</button><button type="button" onclick="studyTool('exam')">Practice exam</button></nav>
                     <div class="writing-entry" id="writingEntry">
                         <button class="writing-launch" type="button" id="writingExpand" aria-haspopup="dialog" aria-controls="chatWriting">
                             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6m0-6-7 7M10 20H4v-6m0 6 7-7"/></svg>
@@ -5223,6 +5223,7 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
                                     <div id="workMenuItems"></div>
                                 </section>
                                 <div class="study-menu-divider">Study tools</div>
+                                <button type="button" class="plus-menu-item" data-tool="sheet" aria-pressed="false" onclick="studyTool('sheet')"><span class="attach-menu-icon">▤</span><span><strong>Guided study sheet</strong><small>Learn, check, and practise weak spots</small></span></button>
                                 <button type="button" class="plus-menu-item" data-tool="flashcards" aria-pressed="false" onclick="studyTool('flashcards')"><span class="attach-menu-icon">✦</span><span><strong>Flashcards</strong><small>Review key ideas</small></span></button>
                                 <button type="button" class="plus-menu-item" data-tool="notes" aria-pressed="false" onclick="studyTool('notes')"><span class="attach-menu-icon">▣</span><span><strong>Sticky notes</strong><small>Pin important facts</small></span></button>
                                 <button type="button" class="plus-menu-item" data-tool="graph" aria-pressed="false" onclick="studyTool('graph')"><span class="attach-menu-icon">⌁</span><span><strong>Graph</strong><small>Explore a visual model</small></span></button>
@@ -7335,7 +7336,7 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
         function syncStudyUi(){const study=!!(currentChatId&&chats[currentChatId]&&chats[currentChatId].mode==='study');document.body.classList.toggle('study-active',study);document.querySelectorAll('[data-study-only]').forEach(function(el){el.hidden=!study;});const sub=document.getElementById('topBarSub');if(sub){const cfg=MODELS[currentModel]||MODELS.normal;sub.textContent=cfg.label+(cfg.desc&&cfg.desc!==cfg.label?' · '+cfg.desc.replace(/^Expert - /,''):'');}}
         function studyTool(tool){
             if(isSending)return;
-            const tools={flashcards:['Flashcards','Create flashcards for: '],notes:['Sticky notes','Pin the most important facts as sticky notes for: '],graph:['Graph','Build an interactive graph for: '],exam:['Interactive exam','Create a timed interactive exam with mixed questions on: ']};
+            const tools={sheet:['Guided study sheet','Create a guided study sheet for: '],flashcards:['Flashcards','Create flashcards for: '],notes:['Sticky notes','Pin the most important facts as sticky notes for: '],graph:['Graph','Build an interactive graph for: '],exam:['Interactive exam','Create a timed interactive exam with mixed questions on: ']};
             if(!Object.prototype.hasOwnProperty.call(tools,tool))return;
             clearComposerTool(true);
             const [label,prefix]=tools[tool];
@@ -7663,6 +7664,11 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
             if (!command && /^(?:please\s+)?(?:build|make|create|generate)\s+(?:the|this|that|my)\s+ga(?:m|n)e[.!]?$/i.test(prompt))return 'game';
             if (!command) return wantsRunnableChatPreview(prompt) ? 'website' : null;
             return /^(?:mini[ -]?)?games?$/i.test(command[2]) ? 'game' : 'website';
+        }
+
+        function requestsStudySheet(prompt) {
+            return /^\s*(?:please\s+)?(?:(?:make|create|build|prepare|generate|give)\s+(?:me\s+)?(?:an?\s+)?)?(?:guided\s+study\s+sheets?|(?:interactive|study)\s+(?:sheets?|worksheets?))\b/i.test(prompt) ||
+                /\bteach me\b.{0,200}\b(?:then|and)\s+(?:quiz|test) me\b/i.test(prompt);
         }
 
         function requestedStudyArtifact(messages) {
@@ -8320,6 +8326,7 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
                 chatId: c.incognito ? undefined : currentChatId,
                 incognito: c.incognito === true ? true : undefined,
                 chatMode: extra?.studyTurn ? 'study' : 'normal',
+                guidedStudy: extra?.guidedStudy || undefined,
                 surface: extra?.workKind ? 'studio' : undefined,
                 feature: extra?.workKind === 'game' ? 'game' : extra?.workKind ? 'code' : undefined,
                 studioOutput: extra?.workKind ? 'html' : undefined,
@@ -8332,6 +8339,7 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
                     const messages = (extra && extra.messages) ? extra.messages : c.messages;
                     const latestUser = messages.slice().reverse().find(function(m) { return m && m.role === 'user'; });
                     if (!latestUser || extra?.workKind) return '';
+                    if (extra?.guidedStudy) return '\n\n' + interactiveVisualizationInstruction();
                     const command = chatCommand(latestUser.content);
                     if (command) return '\n\n' + chatCommands[command][1] + (!liveModeActive && !['stickynotes','flashcards'].includes(command) ? '\n' + interactiveVisualizationInstruction() : '');
                     if (!liveModeActive && extra?.studyTurn) {
@@ -8700,8 +8708,12 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
                 workKind = build ? 'game' : null;
                 gameDiscussion = !build;
             }
-            const expectedStudy = !liveModeActive && !workKind ? requestedStudyArtifact(chats[currentChatId].messages) : '';
-            const studyTurn = !liveModeActive && !workKind && !!(expectedStudy || selectedTool==='study');
+            const sheetRequested = requestsStudySheet(prompt);
+            const expectedStudy = !liveModeActive && !workKind && !sheetRequested ? requestedStudyArtifact(chats[currentChatId].messages) : '';
+            const studyTurn = !liveModeActive && !workKind && !!(expectedStudy || sheetRequested || selectedTool === 'study' ||
+                (chats[currentChatId].mode === 'study' && !requestedDocumentFormats(prompt)));
+            const guidedStudy = studyTurn && !expectedStudy && !gameDiscussion && !chatCommand(prompt) &&
+                !wantsRunnableChatPreview(prompt) && !requestedDocumentFormats(prompt);
             if (!liveModeActive) toolControl.value = 'auto';
             const isQuizReply = !studyTurn && !workKind && !!(lastUserForQuiz && isQuizGenerationRequest(lastUserForQuiz.content));
             const quizQuestionCount = isQuizReply ? requestedQuizQuestionCount(lastUserForQuiz.content) : 0;
@@ -8884,7 +8896,7 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
                     method: 'POST',
                     headers: clientHeaders(),
                     signal: streamAbort.signal,
-                    body: JSON.stringify(chatRequestPayload({ image: imgToSend || undefined, studyTurn, workKind, workEditVersion, gameDiscussion }))
+                    body: JSON.stringify(chatRequestPayload({ image: imgToSend || undefined, studyTurn, guidedStudy, workKind, workEditVersion, gameDiscussion }))
                 });
 
                 if (!res.ok || !res.body) {
@@ -9035,7 +9047,7 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
                     }
                 }
                 const command = chatCommand(lastUserForQuiz?.content);
-                if ((studyTurn || ['stickynotes','flashcards'].includes(command)) && String(finalText).trim()) {
+                if (((studyTurn && !guidedStudy) || ['stickynotes','flashcards'].includes(command)) && String(finalText).trim()) {
                     try {
                         const pending = studyArtifactPayload(finalText);
                         if (pending?.data.type === 'exam' && !examRequested) {
@@ -9993,7 +10005,10 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
             const cards = visuals.map(function(sim, index) {
                 if (window.LessonTools?.supports(sim?.type)) {
                     try {
-                        const card = window.LessonTools.render(sim);
+                        const card = window.LessonTools.render(sim, {
+                            messageIndex, visualIndex: startIndex + index,
+                            renderVisual: visual => renderInteractiveVisualizationHtml([visual], -1)
+                        });
                         if (card) return card;
                     } catch (_) {
                         console.warn('Lesson visual renderer failed');
@@ -10036,6 +10051,16 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
             }).join('');
             return '<div class="interactive-visuals">' + cards + '</div>';
         }
+        document.addEventListener('study-sheet-progress', event => {
+            const sheet = event.target.closest('.study-sheet');
+            if (!sheet) return;
+            const message = chats[currentChatId]?.messages[Number(sheet.dataset.sheetMessage)];
+            const visual = message?.visualizations?.[Number(sheet.dataset.sheetIndex)];
+            if (visual?.type !== 'study_sheet') return;
+            visual.progress = event.detail;
+            saveChats();
+        });
+
         let activeGraphDrag = null;
         function graphCoordsFromPointer(event,svg,sim) {
             const rect=svg.getBoundingClientRect(),xv=(event.clientX-rect.left)/rect.width*760,yv=(event.clientY-rect.top)/rect.height*300,b=graphBounds(sim);

@@ -1,4 +1,5 @@
 const lessonVisuals = require('./public/lesson-tools');
+const studySheet = require('./public/study-sheet');
 const express = require('express');
 const cors = require('cors');
 const OpenAI = require('openai');
@@ -1808,7 +1809,8 @@ async function resolveContextPack(req) {
         summaryMessageCount = updated.summarizedCount;
     }
 
-    const quizIntent = isQuizGenerationPrompt(body);
+    const guidedStudy = body.guidedStudy === true && body.chatMode === 'study';
+    const quizIntent = !guidedStudy && isQuizGenerationPrompt(body);
     const documentIntent = isOfficeDocumentPrompt(body);
     let effectiveInstructions = String(body.customInstructions || '');
     if (quizIntent) {
@@ -1904,7 +1906,12 @@ async function resolveContextPack(req) {
     }
 
     const studyMode = body.chatMode === 'study' || (body.chatMode !== 'normal' && storedChat?.mode === 'study');
-    if (studyMode) packed.messages.unshift({ role: 'system', content: 'The current message is using Study tools. Teach clearly and interactively: explain concepts in small steps, check understanding with one useful question, and use study tools when they genuinely help. Never create a Word document, PDF, or presentation unless the user explicitly asks for that file. When the student asks for an interactive exam, flashcards, sticky notes, or a graph, append the requested tool. Also choose one tool proactively when it makes the current lesson more useful, even if the student never names a tool. Pin a short sticky note for a durable correction, formula, deadline, or essay outline; use flashcards for a useful set of recall items; use a graph when adjusting a mathematical relationship would clarify it. Use the recent conversation to avoid repeating an existing artifact. Keep simple acknowledgements and routine answers as prose. Create a timed exam only when the student asks for an exam or agrees to take one. When using any tool, append a fenced block labelled study-json after a short visible explanation. It must be one valid JSON object only: flashcards uses {type:"flashcards",cards:[{front,back}]}; notes uses {type:"notes",notes:[{text,color}]}; graph uses {type:"graph",title,expression}; exam uses {type:"exam",title,durationMinutes,questions:[{id,type,prompt,options,answer,points}]}. Supported exam types are true_false, multiple_choice, open_answer, paragraph_answer, long_answer. Choose durationMinutes from 5 to 180 based on exam length, difficulty, reading time, and time needed for written answers. Honor a specific time requested by the student within that range. Design varied tasks suited to the topic: fill in a blank with open_answer, interpret a short source excerpt or data values included in the prompt, compare viewpoints in a paragraph, or explain a multi-step solution. Include clear instructions and a specific grading rubric in answer for written responses. For true_false/multiple_choice include the exact answer. Do not expose the JSON in prose or claim the tool is already created; the site turns it into the interactive tool.' });
+    if (guidedStudy) packed.messages.unshift({
+        role: 'system',
+        content: 'Use the guided worksheet protocol for this teaching turn. Return a short standalone summary followed by one fenced interactive-json block containing the interactive_visualization envelope with the study_sheet. ' +
+            studySheet.instruction
+    });
+    else if (studyMode) packed.messages.unshift({ role: 'system', content: 'The current message is using Study tools. Teach clearly and interactively: explain concepts in small steps, check understanding with one useful question, and use study tools when they genuinely help. Never create a Word document, PDF, or presentation unless the user explicitly asks for that file. When the student asks for an interactive exam, flashcards, sticky notes, or a graph, append the requested tool. Also choose one tool proactively when it makes the current lesson more useful, even if the student never names a tool. Pin a short sticky note for a durable correction, formula, deadline, or essay outline; use flashcards for a useful set of recall items; use a graph when adjusting a mathematical relationship would clarify it. Use the recent conversation to avoid repeating an existing artifact. Keep simple acknowledgements and routine answers as prose. Create a timed exam only when the student asks for an exam or agrees to take one. When using any tool, append a fenced block labelled study-json after a short visible explanation. It must be one valid JSON object only: flashcards uses {type:"flashcards",cards:[{front,back}]}; notes uses {type:"notes",notes:[{text,color}]}; graph uses {type:"graph",title,expression}; exam uses {type:"exam",title,durationMinutes,questions:[{id,type,prompt,options,answer,points}]}. Supported exam types are true_false, multiple_choice, open_answer, paragraph_answer, long_answer. Choose durationMinutes from 5 to 180 based on exam length, difficulty, reading time, and time needed for written answers. Honor a specific time requested by the student within that range. Design varied tasks suited to the topic: fill in a blank with open_answer, interpret a short source excerpt or data values included in the prompt, compare viewpoints in a paragraph, or explain a multi-step solution. Include clear instructions and a specific grading rubric in answer for written responses. For true_false/multiple_choice include the exact answer. Do not expose the JSON in prose or claim the tool is already created; the site turns it into the interactive tool.' });
     const gradedExam = incognito ? null : studyStore.latestResult(ownerKey, chatId);
     if (gradedExam) {
         const { title, score, maxScore, questions, userAnswers, perQuestionFeedback } = gradedExam;
@@ -2552,8 +2559,9 @@ app.post('/api/chat', async (req, res) => {
 app.post('/api/chat/stream', async (req, res) => {
     const studioHtml = isStudioHtmlRequest(req.body);
     const gameGeneration = isStudioGameGeneration(req.body);
-    const lessonTurn = !studioHtml && typeof req.body?.customInstructions === 'string' &&
-        req.body.customInstructions.includes('one fenced interactive-json block');
+    const guidedStudy = !studioHtml && req.body?.guidedStudy === true && req.body.chatMode === 'study';
+    const lessonTurn = guidedStudy || (!studioHtml && typeof req.body?.customInstructions === 'string' &&
+        req.body.customInstructions.includes('one fenced interactive-json block'));
     const finalizeLesson = reply => lessonTurn
         ? lessonVisuals.finalize(reply, latestUserPromptText(req.body), reason => {
             console.warn('Lesson visual:', reason);
@@ -2607,6 +2615,7 @@ app.post('/api/chat/stream', async (req, res) => {
 
         let { safeMode, config, client, provider, allowGrokFallback } = target;
         config = applyQuizOutputBudget(req.body, applyLiveFastConfig(req.body, config));
+        if (guidedStudy && !isLiveFastRequest(req.body)) config = { ...config, maxTokens: Math.max(config.maxTokens, 4600) };
         const useWebSearch = webSearch === true;
         const streamT0 = Date.now();
         const streamMark = (label) => {
@@ -2800,7 +2809,7 @@ app.post('/api/chat/stream', async (req, res) => {
             }
         }
 
-        const structuredRequest = studioHtml ? 'code' : isQuizGenerationPrompt(req.body) ? 'quiz' : (isOfficeDocumentPrompt(req.body) ? 'document' : (isRunnableCodePrompt(req.body) ? 'code' : null));
+        const structuredRequest = studioHtml ? 'code' : guidedStudy ? null : isQuizGenerationPrompt(req.body) ? 'quiz' : (isOfficeDocumentPrompt(req.body) ? 'document' : (isRunnableCodePrompt(req.body) ? 'code' : null));
         const abortCtrl = new AbortController();
         const streamTimeout = gameGeneration ? GAME_STREAM_TIMEOUT_MS : isThinking ? THINKING_TIMEOUT_MS :
             (studioHtml ? Math.max(UPSTREAM_TIMEOUT_MS, 120000) : UPSTREAM_TIMEOUT_MS);

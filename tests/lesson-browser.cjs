@@ -4,6 +4,7 @@ const { chromium } = require('playwright');
 const http = require('node:http');
 const root = process.cwd() + '/public/';
 const lesson = require(root + 'lesson-tools');
+const worksheet = require('./study-sheet-fixture.cjs');
 const index = fs.readFileSync(root + 'index.html', 'utf8');
 const css = [...index.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].map(m => m[1]).join('\n');
 const renderer = index.slice(index.indexOf('        function waveSpeedUnit('), index.indexOf('        let activeGraphDrag'));
@@ -16,7 +17,7 @@ const fixtures = [
 ].map(([id, prompt]) => [id, lesson.finalize('Explanation', prompt)]);
 const layout = (wide) => `<!doctype html><html class="${wide ? 'dark' : 'light'}"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}
 html,body{margin:0;width:100%;height:auto;overflow:auto}main{width:calc(100% - 24px);margin:12px auto} 
-</style><link rel="stylesheet" href="/lesson-tools.css"><link rel="stylesheet" href="/product.css"><script src="/lesson-tools.js"></script><body class="gsa-polished"><main></main><script>
+</style><link rel="stylesheet" href="/lesson-tools.css"><link rel="stylesheet" href="/product.css"><script src="/study-sheet.js"></script><script src="/lesson-tools.js"></script><body class="gsa-polished"><main></main><script>
 function escapeHtmlRaw(value) {return String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 const escapeAttr = escapeHtmlRaw;
 ${renderer}
@@ -60,6 +61,27 @@ async function run() {
     check($('#water [role=status]').textContent.includes('clouds') && $('#water ol').dataset.loop==='true','Water cycle reveals condensation and loops');
     check(getComputedStyle(document.querySelector('.lesson-tool')).backgroundColor ===
         (innerWidth < 600 ? 'rgb(255, 255, 255)' : 'rgb(29, 29, 25)'), 'Theme colors applied');
+    const worksheet = ${JSON.stringify(worksheet)};
+    main.insertAdjacentHTML('beforeend', renderInteractiveVisualizationHtml([worksheet], 2));
+    const sheet = $('.study-sheet');
+    check(sheet.querySelector('svg text').textContent==='Rise' &&
+        sheet.querySelector('svg polyline') && sheet.querySelector('.lesson-timeline'), 'Sheet draws vectors and embeds a visual in order');
+    check(getComputedStyle(sheet.querySelector('.sheet-page')).gridTemplateColumns.split(' ').length ===
+        (innerWidth < 600 ? 1 : 2), 'Sheet layout adapts to viewport');
+    let saved;
+    sheet.addEventListener('study-sheet-progress', event => { saved = event.detail; });
+    click('[data-sheet-action=check]');
+    check(sheet.querySelector('[role=status]').textContent.includes('every question'), 'Incomplete quiz asks for missing answers');
+    click('[data-sheet-question="0"][data-sheet-choice="1"]');
+    click('[data-sheet-question="1"][data-sheet-choice="0"]');
+    click('[data-sheet-action=check]');
+    check(sheet.textContent.includes('1/2 correct') && sheet.textContent.includes('You swapped the coordinates'), 'Wrong choice triggers its specific correction');
+    check(sheet.querySelectorAll('fieldset').length===1 && sheet.querySelector('legend').textContent.includes('3x'), 'Targeted practice contains only the missed skill');
+    click('[data-sheet-choice="1"]');
+    click('[data-sheet-action=retest]');
+    check(sheet.textContent.includes('1/1 correct on targeted practice'), 'Targeted practice is graded');
+    sheet.outerHTML = renderInteractiveVisualizationHtml([{...worksheet,progress:saved}], 2);
+    check($('.study-sheet').textContent.includes('1/1 correct on targeted practice'), 'Rerender restores graded progress');
     window.results = checks;
 }
 run().catch(error=>{ window.results = [{name:error.message,pass:false}]; });
@@ -67,7 +89,7 @@ run().catch(error=>{ window.results = [{name:error.message,pass:false}]; });
 
 async function verify() {
     const server = http.createServer((req, res) => {
-        if (['/lesson-tools.js', '/lesson-tools.css', '/product.css'].includes(req.url)) {
+        if (['/lesson-tools.js', '/study-sheet.js', '/lesson-tools.css', '/product.css'].includes(req.url)) {
             res.setHeader('Content-Type', req.url.endsWith('.js') ? 'text/javascript' : 'text/css');
             return res.end(fs.readFileSync(root + req.url.slice(1)));
         }

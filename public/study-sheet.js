@@ -7,15 +7,51 @@
     const inks = { ink: 'var(--product-ink)', gold: 'var(--product-accent)', blue: '#4584e3', red: '#e34f59', green: '#32986c' };
     const templates = new WeakMap();
 
+    function shouldGuide(input) {
+        const prompt = text(input, 4000);
+        if (!prompt || /\b(?:text[ -]only|plain text|no (?:visuals?|diagrams?|worksheets?|(?:study )?(?:guides?|sheets?))|without (?:a |an |any )?(?:visuals?|diagrams?|worksheets?|(?:study )?(?:guides?|sheets?)))\b/i.test(prompt)) return false;
+        if (/\b(?:explain|teach|walk me through|help me understand|break down)\b/i.test(prompt)) return true;
+        return /^(?:please\s+)?(?:how (?:does|do|did)\b|why\b|what (?:is|are)\b|(?:can you )?show me how\b)/i.test(prompt) &&
+            !/^(?:please\s+)?(?:how (?:do|can) (?:i|we)\b|what (?:is|are) (?:my|your|the current|the latest|the price|the weather)\b)/i.test(prompt);
+    }
+
     const instruction = [
         'Guided Study Sheet: For a substantive study request generate one visualization of type study_sheet using this schema.',
-        'Use title and optional description, ordered blocks, and checks. Teach the whole requested concept inside the sheet: explain key ideas, show how they connect, and work through a concrete example before asking questions. Keep a short standalone summary outside the JSON. Use the learner’s language and level.',
-        'Choose blocks freely and place them in reading order exactly where they support the explanation. Each block may have width:"half" to sit next to the next half-width block on desktop; default is full width. Use {kind:"text",title,text}, {kind:"example",title,text}, {kind:"note",title,text}, {kind:"visual",visual:{type,...}}, or {kind:"drawing",title,caption,height,marks:[...]}. Use 3–9 blocks. Plain text with line breaks in text fields.',
+        'Use title and optional description, ordered blocks, and checks. Teach the whole requested concept inside the sheet: explain key ideas, show how they connect, and work through a concrete example before asking questions. Always give a short, useful text explanation in the top-level text field as well as the interactive guide, even when the learner did not request interactivity. Lead with the answer and write a few sentences or bullets that make sense without the sheet. Use the learner’s language and level.',
+        'Choose blocks freely and place them in reading order exactly where they support the explanation. Each block may have width:"half" to sit next to the next half-width block on desktop; default is full width. Use {kind:"text",title,text}, {kind:"example",title,text}, {kind:"note",title,text}, {kind:"visual",visual:{type,...}}, or {kind:"drawing",title,caption,height,marks:[...]}. Aim for 3–6 compact blocks. Prefer one useful drawing or interactive visual over multiple decorative pieces. Plain text with line breaks in text fields.',
         'Draw directly on the sheet when a custom visual makes the idea clearer. Drawing coordinates use x=0–600 and y=0–height, with height 140–400. Allowed marks: {kind:"text",x,y,label,ink}, {kind:"circle",x,y,r,ink}, {kind:"rect",x,y,w,h,ink}, or {kind:"line"|"arrow",points:[[x,y],...],ink}. Ink: ink, gold, blue, red, green. Use short labels and a meaningful caption so learners can read the drawing. Use shapes for geometry, sentence mapping, particles, labeled diagrams, or freehand outlines.',
         'For embedded visuals, use existing lesson components such as diagram, flowchart, animated_process, simulation, timeline, chart, or a function graph. Avoid another quiz inside a block; checks power the guided practice.',
-        'Add 2–4 checks. Each check is {skill,question,options,correctIndex,explanation,reviewByOption,followUp:{question,options,correctIndex,explanation}}. Each options array has 2–4 distinct choices and correctIndex is zero-based. reviewByOption is an array aligned with every initial choice. For each wrong option explain exactly why that choice is tempting or wrong and give a short worked correction. Use an empty string for the correct option. The follow-up must test the same skill with a different problem or example. The UI grades, teaches missed skills, and retests only those skills. Do not reveal answers before the learner submits.',
-        'Make the sheet useful on its own. Preserve dedicated flashcards, timed exams, requested runnable code, and other explicit output formats. For greetings, clarification, or requests for plain text, respond normally.'
+        'Use two focused checks for a simple explanation and up to four for a broader lesson. Each check is {skill,question,options,correctIndex,explanation,reviewByOption,followUp:{question,options,correctIndex,explanation}}. Each options array has 2–4 distinct choices and correctIndex is zero-based. reviewByOption is an array aligned with every initial choice. For each wrong option explain exactly why that choice is tempting or wrong and give a short worked correction. Use an empty string for the correct option. The follow-up must test the same skill with a different problem or example. The UI grades, teaches missed skills, and retests only those skills. Do not reveal answers before the learner submits.',
+        'Make the sheet useful on its own. Preserve dedicated flashcards, timed exams, requested runnable code, and other explicit output formats. For greetings, clarification, or requests for plain text, use the requested text or clarification with an empty visualizations array.'
     ].join(' ');
+
+    function fallback(prompt) {
+        if (!/\b(?:chemical bonds?|chemical bonding|types of (?:chemical )?bond(?:s|ing))\b/i.test(prompt)) return null;
+        const bonds = [
+            { label: 'Ionic', detail: 'Electrons transfer. The positive and negative ions attract, as in sodium chloride.' },
+            { label: 'Covalent', detail: 'Atoms share a pair of electrons. The pair is attracted to both nuclei, as in hydrogen gas.' },
+            { label: 'Metallic', detail: 'Outer electrons move throughout the metal and hold its positive ions together.' }
+        ];
+        return {
+            type: 'study_sheet', title: 'Chemical bonding', description: 'Compare what electrons do in each kind of bond.',
+            blocks: [
+                { kind: 'text', title: 'Why atoms bond', text: 'A bond holds atoms or ions together. A bond can form when the resulting arrangement has lower energy than the separated particles.' },
+                { kind: 'visual', visual: { type: 'diagram', title: 'Explore the three bond types', rows: [[{ label: 'What happens to the outer electrons?' }], bonds] } },
+                { kind: 'example', title: 'Table salt', text: 'Sodium transfers an electron to chlorine. The resulting Na⁺ and Cl⁻ ions attract. Many of these ions form a crystal.' }
+            ],
+            checks: [
+                { skill: 'Electron transfer', question: 'What happens to an electron when sodium and chlorine form sodium chloride?', options: ['It is shared equally', 'It moves from sodium to chlorine'], correctIndex: 1,
+                    explanation: 'Sodium loses the electron and chlorine gains it, forming oppositely charged ions.',
+                    reviewByOption: ['Sharing a pair is covalent bonding. Here, sodium loses an electron and chlorine gains it.', ''],
+                    followUp: { question: 'Magnesium loses electrons and oxygen gains them. What kind of attraction bonds the resulting ions?',
+                        options: ['Covalent', 'Ionic'], correctIndex: 1, explanation: 'The positive magnesium ion attracts the negative oxide ion.' } },
+                { skill: 'Shared and mobile electrons', question: 'Why can electrons carry current through a piece of copper?', options: ['Some electrons can move through the metal', 'All electrons are fixed in pairs between two atoms'], correctIndex: 0,
+                    explanation: 'Metals have mobile outer electrons that can carry charge.', reviewByOption: ['', 'A shared pair between two atoms models a covalent bond. In copper, outer electrons can move through the structure.'],
+                    followUp: { question: 'Two hydrogen atoms share a pair held near both nuclei. Which kind of bond is this?',
+                        options: ['Metallic', 'Covalent'], correctIndex: 1, explanation: 'The shared pair attracted to both nuclei forms a covalent bond.' } }
+            ]
+        };
+    }
 
     function cleanQuestion(input) {
         const question = text(input?.question, 350);
@@ -147,10 +183,10 @@
     }
 
     function questionsHtml(questions, selected) {
-        return questions.map((q, i) => '<fieldset><legend>' + (i + 1) + '. ' + escape(q.question) + '</legend>' +
+        return questions.map((q, i) => '<fieldset><legend><span class="sheet-question-number">' + (i + 1) + '</span> ' + escape(q.question) + '</legend>' +
             '<div class="sheet-options">' + q.options.map((option, j) =>
                 '<button type="button" data-sheet-choice="' + j + '" data-sheet-question="' + i + '" aria-pressed="' +
-                (selected[i] === j) + '">' + escape(option) + '</button>').join('') + '</div></fieldset>').join('');
+                (selected[i] === j) + '"><span class="sheet-choice-letter" aria-hidden="true">' + String.fromCharCode(65 + j) + '</span><span>' + escape(option) + '</span></button>').join('') + '</div></fieldset>').join('');
     }
 
     function practiceHtml(checks, state) {
@@ -190,11 +226,18 @@
         return '<section class="lesson-tool study-sheet" data-sheet-message="' + Number(messageIndex) +
             '" data-sheet-index="' + Number(visualIndex) + '"><header><span>Guided study</span><h3>' +
             escape(sheet.title) + '</h3>' + (sheet.description ? '<p>' + escape(sheet.description) + '</p>' : '') +
+            (checks.length ? '<div class="sheet-jump"><button type="button" data-sheet-jump>Go to practice <span aria-hidden="true">↓</span></button></div>' : '') +
             '</header><div class="sheet-page">' + sheet.blocks.map(block => renderBlock(block, renderVisual)).join('') +
             '</div>' + practice + issue + '</section>';
     }
 
     function act(button) {
+        if (button.hasAttribute('data-sheet-jump')) {
+            const heading = button.closest('.study-sheet')?.querySelector('.sheet-practice h4');
+            heading?.focus();
+            heading?.scrollIntoView({ block: 'start' });
+            return;
+        }
         const panel = button.closest('[data-sheet-practice]');
         if (!panel) return;
         let checks = templates.get(panel);
@@ -236,7 +279,7 @@
         panel.dispatchEvent(new CustomEvent('study-sheet-progress', { bubbles: true, detail: next.progress }));
     }
 
-    const api = { clean, evaluate, render, act, instruction };
+    const api = { clean, evaluate, render, act, instruction, shouldGuide, fallback };
     if (typeof module === 'object' && module.exports) module.exports = api;
     if (typeof window !== 'undefined') window.StudySheet = api;
 })();

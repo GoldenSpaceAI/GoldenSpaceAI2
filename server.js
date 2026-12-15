@@ -5228,6 +5228,23 @@ app.get('/api/admin/users/:userId/usage', (req, res) => {
     }
 });
 
+app.post('/api/admin/users/:userId/revoke-plan', async (req, res) => {
+    if (!requireAdmin(req, res)) return;
+    const userId = String(req.params.userId || '');
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(userId)) {
+        return res.status(400).json({ ok: false, error: 'Invalid account id.' });
+    }
+    try {
+        const result = plansStore.revokeAccountPlan(userId, { by: req.adminEmail || 'admin' });
+        if (!result.ok) return res.status(400).json(result);
+        await plansStore.flushAsync();
+        return res.json(result);
+    } catch (error) {
+        console.error('admin plan revocation:', error.code || error.name);
+        return res.status(500).json({ ok: false, error: 'Could not revoke this account plan.' });
+    }
+});
+
 app.get('/api/admin/guests', async (req, res) => {
     res.set('Cache-Control', 'no-store');
     if (!requireAdmin(req, res)) return;

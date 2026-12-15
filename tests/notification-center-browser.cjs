@@ -56,7 +56,7 @@ async function check(browser, url, { name, width, height, light }) {
         assert.ok(name === 'mobile' ? rect.width >= width - 24 : rect.width >= 520 && rect.width <= 560);
         assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).overflow), 'hidden');
         const color = await dialog.evaluate(el => getComputedStyle(el).backgroundColor);
-        assert.equal(color, light ? 'rgb(255, 255, 255)' : 'rgb(29, 29, 25)');
+        assert.equal(color, light ? 'rgb(255, 255, 255)' : 'rgb(27, 29, 33)');
         const close = dialog.getByRole('button', { name: 'Close notifications' });
         assert.ok(await close.evaluate(el => document.activeElement === el));
         await page.keyboard.press('Shift+Tab');

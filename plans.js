@@ -3475,6 +3475,52 @@ function createPlansStore(dataDir, options = {}) {
         return { ok: true, payment };
     }
 
+    function revokeAccountPlan(userId, options = {}) {
+        const uid = String(userId || '');
+        const ownerKey = accountOwnerKey(uid);
+        if (!ownerKey) return { ok: false, error: 'Invalid account.' };
+        expireIfNeeded(ownerKey);
+        const store = read();
+        const current = store.subscriptions[ownerKey] || {};
+        const queued = Array.isArray(current.queuedSubscriptions) ? current.queuedSubscriptions : [];
+        const hadPaidPlan = !!(current.plan && current.plan !== 'free');
+        if (!hadPaidPlan && queued.length === 0) return { ok: true, alreadyFree: true, plan: 'free' };
+
+        const revokedAt = new Date().toISOString();
+        const revokedBy = String(options.by || 'admin').slice(0, 254);
+        const revokedPaymentIds = new Set([
+            current.paymentRequestId,
+            ...queued.map(item => item && item.paymentRequestId)
+        ].filter(Boolean).map(String));
+        for (const item of [current, ...queued]) {
+            const phone = normalizePhone(item && item.phone);
+            if (phone && store.phoneIndex[phone] === ownerKey) delete store.phoneIndex[phone];
+        }
+        for (const payment of store.payments) {
+            if (paymentOwnerKey(payment) === ownerKey && revokedPaymentIds.has(String(payment.id))) {
+                payment.planRevokedAt = revokedAt;
+                payment.planRevokedBy = revokedBy;
+            }
+        }
+        store.subscriptions[ownerKey] = {
+            plan: 'free',
+            phone: null,
+            startsAt: null,
+            endsAt: null,
+            paymentRequestId: null,
+            caps: null,
+            stackMode: null,
+            queuedSubscriptions: [],
+            revokedAt,
+            revokedBy,
+            revokedFromPlan: hadPaidPlan ? String(current.plan) : null,
+            revokedPaymentRequestId: current.paymentRequestId || null
+        };
+        save();
+        flushSync();
+        return { ok: true, plan: 'free', alreadyFree: false, revokedAt };
+    }
+
     function getPauseState() {
         const store = read();
         const settings = normalizeSettings(store.settings);
@@ -3753,6 +3799,7 @@ function createPlansStore(dataDir, options = {}) {
         approvePayment,
         activateWhatsAppPlan,
         declinePayment,
+        revokeAccountPlan,
         getPauseState,
         isPaused,
         setPaused,

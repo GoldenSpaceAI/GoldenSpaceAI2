@@ -1794,7 +1794,11 @@
             box-shadow: 0 20px 50px rgba(0,0,0,0.45);
         }
         html.light .install-help-card { background: #fffdf8; color: #1a160f; }
+        .install-help-card { box-sizing:border-box; max-height:calc(100dvh - 32px); overflow:auto; }
         .install-help-card h2 { margin: 0 0 8px; font-size: 18px; }
+        .install-help-steps { padding-inline-start:1.4rem; margin:0 0 14px; }
+        .install-help-steps li { padding-inline-start:.2rem; margin-bottom:.55rem; font-size:.9rem; line-height:1.45; }
+        .install-help-steps li::marker { color:var(--gold); font-weight:700; }
         .install-help-card p { margin: 0 0 14px; font-size: 14px; line-height: 1.45; color: var(--text-muted); }
         .install-help-card button {
             width: 100%;
@@ -5428,7 +5432,13 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
         <div class="install-help-card">
             <h2 id="installHelpTitle">Install the app</h2>
             <p id="installHelpBody"></p>
-            <button type="button" id="installHelpClose">Close</button>
+            <ol class="install-help-steps" id="iosInstallSteps" hidden>
+                <li>Open the browser’s <strong>Share</strong> menu. In Safari, you may need to tap the page menu first.</li>
+                <li>Choose <strong>Add to Home Screen</strong>. If it’s missing in Safari, scroll down and tap <strong>Edit Actions</strong> to add it.</li>
+                <li>Turn on <strong>Open as Web App</strong> if shown, then tap <strong>Add</strong>.</li>
+            </ol>
+            <p id="iosInstallHint" hidden>Opened from another app? Open goldenoai.com directly in Safari and follow these steps.</p>
+            <button type="button" id="installHelpClose">Done</button>
         </div>
     </div>
 
@@ -12619,6 +12629,9 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
         const installBtn = document.getElementById('installAppBtn');
         const installHelpOverlay = document.getElementById('installHelpOverlay');
         const installHelpBody = document.getElementById('installHelpBody');
+        const iosInstallSteps = document.getElementById('iosInstallSteps');
+        const iosInstallHint = document.getElementById('iosInstallHint');
+        const installHelpTitle = document.getElementById('installHelpTitle');
 
         function isStandaloneApp() {
             return window.matchMedia('(display-mode: standalone)').matches
@@ -12642,25 +12655,28 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
             }
             installBtn.hidden = false;
             installBtn.classList.remove('installed');
-            installBtn.setAttribute('aria-label', 'Install app');
-            installBtn.textContent = 'Install App';
+            const label = isIosInstallDevice() ? 'Add to Home Screen' : 'Install App';
+            installBtn.setAttribute('aria-label', label);
+            installBtn.textContent = label;
         }
 
         function openInstallHelp() {
             if (!installHelpOverlay || !installHelpBody) return;
-            if (isIosInstallDevice()) {
-                var isChromeIos = /CriOS/i.test(navigator.userAgent || '');
-                installHelpBody.textContent = isChromeIos
-                    ? 'In Chrome on iPhone or iPad, tap the Share button beside the address bar, choose “Add to Home Screen” (scroll the options if needed), then tap “Add”. iOS adds it from the Home Screen; it is not an APK download.'
-                    : 'On iPhone or iPad, tap Share, choose “Add to Home Screen”, turn on “Open as Web App” if shown, then tap “Add”.';
-            } else {
-                installHelpBody.textContent = 'Open the browser menu, then choose Add to Home Screen or Install app.';
-            }
+            const ios = isIosInstallDevice();
+            installHelpTitle.textContent = ios ? 'Add GoldenoAI to your Home Screen' : 'Install the app';
+            installHelpBody.textContent = ios
+                ? 'Use Safari on your iPhone or iPad to install the GoldenoAI web app.'
+                : 'Open the browser menu, then choose Add to Home Screen or Install app.';
+            iosInstallSteps.hidden = !ios;
+            iosInstallHint.hidden = !ios;
             installHelpOverlay.hidden = false;
+            document.getElementById('installHelpClose').focus();
         }
 
         function closeInstallHelp() {
-            if (installHelpOverlay) installHelpOverlay.hidden = true;
+            if (!installHelpOverlay || installHelpOverlay.hidden) return;
+            installHelpOverlay.hidden = true;
+            if (!installBtn?.hidden) installBtn?.focus();
         }
 
         // Capture early so a later click can call prompt() without navigating away.
@@ -12681,7 +12697,7 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
                 refreshInstallButton();
                 return;
             }
-            if (!deferredInstallPrompt) {
+            if (isIosInstallDevice() || !deferredInstallPrompt) {
                 openInstallHelp();
                 return;
             }

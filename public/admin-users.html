@@ -372,6 +372,11 @@
 .announcement-heading h2{margin:0;font-size:18px}.announcement-heading p{margin:5px 0 16px;color:var(--muted);font-size:13px}
 .announcement-panel>label{display:grid;gap:7px;margin:12px 0;font-size:12px;font-weight:700;color:var(--muted)}
 .announcement-panel input,.announcement-panel textarea{width:100%;border:1px solid var(--border);border-radius:10px;background:var(--panel-elev);color:var(--text);padding:11px 12px;font:inherit;font-weight:450;resize:vertical}
+.announcement-panel select{width:100%;min-height:44px;border:1px solid var(--border);border-radius:10px;background:var(--panel-elev);color:var(--text);padding:10px 12px;font:inherit;font-weight:450}
+.announcement-panel select[multiple]{min-height:150px;padding:7px}
+.announcement-panel .recipient-mode{display:flex;align-items:center;gap:9px;margin:14px 0;color:var(--text);font-size:13px;font-weight:600}
+.announcement-panel .recipient-mode input{width:18px;height:18px;accent-color:var(--gold);margin:0}
+.announcement-panel .recipient-hint{margin:-4px 0 12px;color:var(--muted);font-size:12px}
 .announcement-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}.announcement-actions .btn{min-height:42px}
 #broadcastFeedback:empty{display:none}
 @media(max-width:600px){.announcement-panel{padding:15px}.announcement-actions{display:grid}.announcement-actions .btn{width:100%}}
@@ -454,12 +459,18 @@
     </div>
 
     <section class="announcement-panel" aria-label="Send announcement">
-      <div class="announcement-heading"><div><h2>Send an announcement</h2><p>In-app notices go to all accounts. Email goes only to people who opted in.</p></div></div>
+      <div class="announcement-heading"><div><h2>Send an announcement</h2><p>In-app notices go to all accounts. Announcement email respects each account’s email preference.</p></div></div>
       <label>Title or email subject<input id="broadcastTitle" maxlength="120" placeholder="A short, clear title"></label>
       <label>Message<textarea id="broadcastMessage" maxlength="4000" rows="4" placeholder="Write your message to users…"></textarea></label>
+      <label class="recipient-mode"><input id="emailAllRecipients" type="checkbox" checked> Send to all opted-in email accounts</label>
+      <label for="emailRecipients">Or select specific opted-in accounts</label>
+      <select id="emailRecipients" multiple size="6" aria-label="Select opted-in email recipients" disabled></select>
+      <p class="recipient-hint" id="emailRecipientHint">Loading email accounts… Opted-out accounts are excluded from announcement mail.</p>
+      <label>Optional button label<input id="broadcastLinkLabel" maxlength="80" placeholder="For example, Open the update"></label>
+      <label>Optional button destination<input id="broadcastLinkUrl" type="url" inputmode="url" placeholder="https://www.goldenoai.com/…"></label>
       <div class="announcement-actions">
         <button class="btn" type="button" id="sendBroadcastNotice">Send in-app notification to all accounts</button>
-        <button class="btn ghost" type="button" id="sendBroadcastEmail">Email opted-in accounts</button>
+        <button class="btn ghost" type="button" id="sendBroadcastEmail">Send announcement email</button>
       </div>
       <p id="broadcastFeedback" class="note" role="status" aria-live="polite"></p>
     </section>
@@ -991,6 +1002,7 @@
     document.getElementById('adminEmail').value = '';
     showApp(true);
     await loadUsers();
+    await loadEmailRecipients();
   });
 
   logoutBtn.addEventListener('click', async () => {
@@ -1029,6 +1041,24 @@
     });
   });
 
+  async function loadEmailRecipients() {
+    const select = document.getElementById('emailRecipients');
+    const hint = document.getElementById('emailRecipientHint');
+    try {
+      const { res, data } = await api('/api/admin/email/recipients');
+      if (!res.ok) throw new Error(data.error || 'Could not load email accounts.');
+      const users = data.users || [];
+      select.innerHTML = users.map(user => {
+        const display = (user.name ? user.name + ' · ' : '') + user.email + (user.optedIn ? '' : ' · opted out');
+        return '<option value="' + escapeHtml(user.id) + '"' + (user.optedIn ? '' : ' disabled') + '>' + escapeHtml(display) + '</option>';
+      }).join('');
+      hint.textContent = users.filter(user => user.optedIn).length + ' opted-in account(s) available. Opted-out accounts are excluded from announcement mail.';
+    } catch (error) { hint.textContent = error.message || 'Could not load email accounts.'; }
+  }
+  document.getElementById('emailAllRecipients').addEventListener('change', event => {
+    document.getElementById('emailRecipients').disabled = event.target.checked;
+  });
+
   async function sendBroadcast(channel) {
     const title = document.getElementById('broadcastTitle').value.trim();
     const message = document.getElementById('broadcastMessage').value.trim();
@@ -1036,16 +1066,27 @@
     const noticeBtn = document.getElementById('sendBroadcastNotice');
     const emailBtn = document.getElementById('sendBroadcastEmail');
     if (!title || !message) { feedback.textContent = 'Add a title and message first.'; return; }
-    if (channel === 'email' && !confirm('Send this email to every account that opted in to announcement emails?')) return;
+    const sendAllEmail = document.getElementById('emailAllRecipients').checked;
+    const selectedEmailIds = Array.from(document.getElementById('emailRecipients').selectedOptions).map(option => option.value);
+    const linkLabel = document.getElementById('broadcastLinkLabel').value.trim();
+    const linkUrl = document.getElementById('broadcastLinkUrl').value.trim();
+    if (channel === 'email' && !sendAllEmail && !selectedEmailIds.length) { feedback.textContent = 'Select at least one opted-in account, or choose all opted-in accounts.'; return; }
+    if (channel === 'email' && (!!linkLabel !== !!linkUrl)) { feedback.textContent = 'Add both the button label and its HTTPS destination.'; return; }
+    if (channel === 'email' && !confirm(sendAllEmail
+      ? 'Send this email to all accounts that opted in to announcement emails? Accounts that opted out will not receive it.'
+      : 'Send this email to the selected opted-in accounts? Accounts that opted out will not receive it.')) return;
     noticeBtn.disabled = true; emailBtn.disabled = true; feedback.textContent = 'Sending…';
     try {
       const path = channel === 'email' ? '/api/admin/email/broadcast' : '/api/admin/notifications/broadcast';
-      const { res, data } = await api(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title, message }) });
+      const payload = channel === 'email'
+        ? { title, message, userIds: sendAllEmail ? null : selectedEmailIds, linkLabel, linkUrl }
+        : { title, message };
+      const { res, data } = await api(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
       if (!res.ok) throw new Error(data.error || 'Could not send message.');
       if (channel === 'email') {
         feedback.textContent = data.recipients === 0
-          ? 'No accounts have opted in to announcement emails yet.'
-          : 'Email sent to ' + (data.sent || 0) + ' opted-in account(s)' + (data.failed ? ' · ' + data.failed + ' failed.' : '.');
+          ? 'No selected accounts are opted in to announcement emails.'
+          : 'Email sent to ' + (data.sent || 0) + ' opted-in account(s)' + (data.failed ? ' · ' + data.failed + ' failed.' : '.') + (data.optedOutExcluded ? ' ' + data.optedOutExcluded + ' opted-out or unavailable account(s) were excluded.' : '');
       } else {
         feedback.textContent = 'In-app notification sent to ' + (data.sent || 0) + ' account(s).';
       }
@@ -1055,7 +1096,7 @@
   document.getElementById('sendBroadcastNotice').addEventListener('click', () => sendBroadcast('notice'));
   document.getElementById('sendBroadcastEmail').addEventListener('click', () => sendBroadcast('email'));
 
-  checkSession();
+  checkSession().then(isAdmin => { if (isAdmin) loadEmailRecipients(); });
 })();
 </script>
 </body>

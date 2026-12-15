@@ -4535,11 +4535,43 @@ app.post('/api/admin/email/broadcast', async (req, res) => {
     if (!requireAdmin(req, res)) return;
     const title = String(req.body && req.body.title || '').trim();
     const message = String(req.body && req.body.message || '').trim();
+    const userIds = req.body && req.body.userIds;
+    const linkUrl = String(req.body && req.body.linkUrl || '').trim();
+    const linkLabel = String(req.body && req.body.linkLabel || '').trim();
     if (!title || title.length > 120 || !message || message.length > 4000) return res.status(400).json({ ok: false, error: 'Add a subject (up to 120 characters) and message (up to 4,000 characters).' });
+    if (userIds !== undefined && userIds !== null && (!Array.isArray(userIds) || !userIds.length || userIds.length > 500 || userIds.some(id => typeof id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)))) {
+        return res.status(400).json({ ok: false, error: 'Choose all opted-in accounts or select 1 to 500 valid accounts.' });
+    }
+    if ((linkUrl && !linkLabel) || (!linkUrl && linkLabel) || linkLabel.length > 80) {
+        return res.status(400).json({ ok: false, error: 'Provide both a link button label and destination, with a label up to 80 characters.' });
+    }
+    if (linkUrl) {
+        try {
+            const parsed = new URL(linkUrl);
+            if (parsed.protocol !== 'https:' || parsed.username || parsed.password) throw new Error('invalid destination');
+        } catch (_) {
+            return res.status(400).json({ ok: false, error: 'The button destination must be a valid HTTPS link.' });
+        }
+    }
     try {
-        const result = await auth.sendAnnouncementEmails(title, message, 'https://www.goldenoai.com');
+        const result = await auth.sendAnnouncementEmails(title, message, 'https://www.goldenoai.com', { userIds: userIds || null, linkUrl, linkLabel });
         return res.status(result.ok ? 200 : (result.error ? 503 : 207)).json(result);
     } catch (error) { console.error('admin email broadcast:', error.message); return res.status(500).json({ ok: false, error: 'Could not send announcement emails.' }); }
+});
+
+app.get('/api/admin/email/recipients', async (req, res) => {
+    if (!requireAdmin(req, res)) return;
+    try {
+        const listed = await auth.listUsersForAdmin();
+        if (!listed || !listed.ok) return res.status(503).json({ ok: false, error: 'Email recipients are unavailable.' });
+        const users = (listed.users || []).filter(user => user.email).map(user => ({
+            id: user.id, email: user.email, name: user.name || null, optedIn: !!user.emailAnnouncements
+        }));
+        return res.json({ ok: true, users });
+    } catch (error) {
+        console.error('admin email recipients:', error.message);
+        return res.status(503).json({ ok: false, error: 'Could not load email recipients.' });
+    }
 });
 
 app.get('/api/plan-status', (req, res) => {

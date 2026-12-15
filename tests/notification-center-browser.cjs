@@ -1,0 +1,142 @@
+const assert = require('node:assert/strict');
+const { chromium } = require('playwright');
+const express = require('express');
+const path = require('node:path');
+
+const app = express();
+app.use(express.static(path.join(__dirname, '../public')));
+app.get('*', (_req, res) => res.status(404).end());
+
+const long = ('This announcement includes a long message to test the readable layout. '.repeat(6)) + 'End of the announcement.';
+const notices = [
+    { id: 'limit', title: 'Plan usage limit reached', message: 'Review your plan.', category: 'usage_limit', createdAt: '2026-12-15T11:00:00Z' },
+    { id: 'release', title: 'A new study tool', message: long, category: 'admin_announcement', createdAt: '2026-12-14T10:00:00Z' },
+    { id: 'security', title: 'Account sign-in', message: 'A new device signed in.', category: 'security', createdAt: '2026-12-13T10:00:00Z', readAt: '2026-12-13T11:00:00Z' },
+    { id: 'general', title: 'Account update', message: '<b>Literal text</b>', category: 'other', createdAt: '2026-12-12T10:00:00Z', readAt: '2026-12-12T11:00:00Z' }
+];
+
+async function check(browser, url, { name, width, height, light }) {
+    const page = await browser.newPage({ viewport: { width, height }, serviceWorkers: 'block', reducedMotion: name === 'mobile' ? 'reduce' : 'no-preference' });
+    try {
+        let rows = structuredClone(notices);
+        let rejectRead = false;
+        const updates = [];
+        await page.route('**/*', async route => {
+            const request = route.request();
+            const target = new URL(request.url());
+            if (target.origin !== url) return route.abort();
+            if (target.pathname === '/api/notifications') {
+                return route.fulfill({ json: { ok: true, notifications: rows, unread: rows.filter(row => !row.readAt).length } });
+            }
+            if (target.pathname === '/api/notifications/read') {
+                const { ids } = request.postDataJSON();
+                updates.push(ids);
+                if (rejectRead) return route.fulfill({ status: 500, json: { ok: false } });
+                rows = rows.map(row => ids.length && !ids.includes(row.id) ? row : { ...row, readAt: row.readAt || new Date().toISOString() });
+                return route.fulfill({ json: { ok: true } });
+            }
+            if (target.pathname === '/api/auth/status') return route.fulfill({ json: { ready: true, guest: true } });
+            if (target.pathname.startsWith('/api/')) return route.fulfill({ json: {} });
+            return route.continue();
+        });
+        await page.goto(url);
+        await page.evaluate(isLight => document.documentElement.classList.toggle('light', isLight), light);
+        const bell = page.locator('#accountGuestRow .notification-trigger');
+        if (name === 'mobile' && !await page.evaluate(() => document.body.classList.contains('chats-open'))) await page.getByRole('button', { name: 'Chat history' }).click();
+        await page.waitForFunction(() => document.querySelector('#accountGuestRow .notification-badge').textContent === '2');
+        await bell.click();
+        const dialog = page.getByRole('dialog', { name: 'Notifications' });
+        await dialog.waitFor();
+        assert.equal(await dialog.locator('#pushToggleBtn').count(), 1);
+        await dialog.evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished.catch(() => {}))));
+        const rect = await dialog.boundingBox();
+        assert.ok(Math.abs(rect.x + rect.width / 2 - width / 2) < 1);
+        assert.ok(Math.abs(rect.y + rect.height / 2 - height / 2) < 1);
+        assert.ok(rect.height <= height * .8 + 1);
+        assert.ok(name === 'mobile' ? rect.width >= width - 24 : rect.width >= 520 && rect.width <= 560);
+        assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).overflow), 'hidden');
+        const color = await dialog.evaluate(el => getComputedStyle(el).backgroundColor);
+        assert.equal(color, light ? 'rgb(255, 255, 255)' : 'rgb(29, 29, 25)');
+        const close = dialog.getByRole('button', { name: 'Close notifications' });
+        assert.ok(await close.evaluate(el => document.activeElement === el));
+        await page.keyboard.press('Shift+Tab');
+        assert.ok(await page.evaluate(() => document.getElementById('notificationPanel').contains(document.activeElement)));
+        await page.keyboard.press('Escape');
+        await dialog.waitFor({state:'hidden'});
+        assert.ok(await bell.evaluate(el => document.activeElement === el));
+        await bell.click();
+        await dialog.waitFor();
+        await page.mouse.click(2, 2);
+        await dialog.waitFor({state:'hidden'});
+        assert.ok(await bell.evaluate(el => document.activeElement === el));
+
+        await bell.click();
+        await dialog.waitFor();
+        await dialog.getByRole('tab', { name: 'All', exact: true }).focus();
+        await page.keyboard.press('ArrowRight');
+        assert.equal(await dialog.getByRole('tab', { name: 'Unread' }).getAttribute('aria-selected'), 'true');
+        await page.keyboard.press('ArrowRight');
+        assert.equal(await dialog.getByRole('tab', { name: 'Announcements' }).getAttribute('aria-selected'), 'true');
+        assert.equal(await dialog.getByRole('article').count(), 1);
+        assert.equal(await dialog.getByText('End of the announcement.', { exact: false }).count(), 0);
+        await dialog.getByRole('button', { name: 'View details' }).click();
+        assert.ok(await dialog.getByText('End of the announcement.', { exact: false }).isVisible());
+        await dialog.getByRole('button', { name: 'Show less' }).click();
+        await dialog.getByRole('tab', { name: 'All', exact: true }).click();
+        assert.equal(await dialog.getByRole('article').count(), 4);
+        assert.equal(await dialog.locator('time').count(), 4);
+        assert.equal(await dialog.getByRole('link', { name: 'View plan' }).getAttribute('href'), '/my-plan');
+        assert.ok(await dialog.getByText('<b>Literal text</b>', { exact: true }).isVisible());
+        const limit = dialog.locator('[data-notice-id=limit]');
+        rejectRead = true;
+        await limit.getByRole('button', { name: 'Mark as read' }).click();
+        await dialog.getByText('Couldn’t mark notifications as read. Try again.').waitFor();
+        assert.equal(await dialog.locator('#notificationCount').textContent(), '2');
+        rejectRead = false;
+        await limit.getByRole('button', { name: 'Mark as read' }).click();
+        await dialog.getByText('Notification marked as read.', {exact:true}).waitFor();
+        assert.equal(await dialog.locator('#notificationCount').textContent(), '1');
+        await dialog.getByRole('button', { name: 'Mark all as read' }).click();
+        await dialog.getByText('All notifications marked as read.').waitFor();
+        assert.deepEqual(updates, [['limit'], ['limit'], []]);
+        assert.equal(await dialog.locator('#notificationCount').textContent(), '0');
+        assert.ok(await bell.locator('.notification-badge').evaluate(el => el.hidden));
+        await dialog.getByRole('tab', { name: 'Unread' }).click();
+        assert.ok(await dialog.getByText('No unread notifications.').isVisible());
+        rows = [];
+        await close.click();
+        await dialog.waitFor({state:'hidden'});
+        await bell.click();
+        await dialog.getByText('You’re all caught up!').waitFor();
+        await dialog.getByRole('tab', { name: 'Announcements' }).click();
+        assert.ok(await dialog.getByText('No announcements yet.').isVisible());
+        await close.click();
+        await dialog.waitFor({state:'hidden'});
+        console.log(name + ' notification modal checks passed');
+    } catch (error) {
+        console.error(name + ' notification state', await page.locator('#notificationPanel').evaluate(el => ({
+            open: el.open, focus: document.activeElement?.getAttribute('aria-label'), rect: el.getBoundingClientRect().toJSON(),
+            color: getComputedStyle(el).backgroundColor, text: el.textContent.trim().slice(0, 300)
+        })).catch(() => null));
+        throw error;
+    } finally {
+        await page.close();
+    }
+}
+
+async function run() {
+    const server = app.listen(0, '127.0.0.1');
+    let browser;
+    try {
+        await new Promise((resolve, reject) => server.once('listening', resolve).once('error', reject));
+        const url = 'http://127.0.0.1:' + server.address().port;
+        browser = await chromium.launch({ channel: 'chrome' });
+        await check(browser, url, { name: 'desktop', width:1100, height:800, light:false });
+        await check(browser, url, { name: 'mobile', width:375, height:740, light:true });
+    } finally {
+        await browser?.close();
+        server.close();
+    }
+}
+
+run().catch(error => { console.error(error); process.exitCode = 1; });

@@ -1,0 +1,28 @@
+name: Lesson visuals
+on:
+  push:
+    branches:
+      - codex/interactive-teaching
+  pull_request:
+    paths:
+      - server.js
+      - public/index.html
+      - public/lesson-tools.*
+      - tests/lesson*
+      - .github/workflows/lesson-visuals.yml
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test tests/lesson-tools.test.js
+      - run: npm install --prefix "$RUNNER_TEMP/lesson-browser" --no-audit --no-fund playwright@1.56.1
+      - run: NODE_PATH="$RUNNER_TEMP/lesson-browser/node_modules" node tests/lesson-browser.cjs

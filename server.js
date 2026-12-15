@@ -1,3 +1,4 @@
+const lessonVisuals = require('./public/lesson-tools');
 const express = require('express');
 const cors = require('cors');
 const OpenAI = require('openai');
@@ -2551,8 +2552,15 @@ app.post('/api/chat', async (req, res) => {
 app.post('/api/chat/stream', async (req, res) => {
     const studioHtml = isStudioHtmlRequest(req.body);
     const gameGeneration = isStudioGameGeneration(req.body);
+    const lessonTurn = !studioHtml && typeof req.body?.customInstructions === 'string' &&
+        req.body.customInstructions.includes('one fenced interactive-json block');
+    const finalizeLesson = reply => lessonTurn
+        ? lessonVisuals.finalize(reply, latestUserPromptText(req.body), reason => {
+            console.warn('Lesson visual:', reason);
+        })
+        : reply;
     const workAcknowledgement = studioHtml && req.body.workAcknowledgement === true;
-    const preserveStructuredText = studioHtml || isRunnableCodePrompt(req.body) ||
+    const preserveStructuredText = lessonTurn || studioHtml || isRunnableCodePrompt(req.body) ||
         isQuizGenerationPrompt(req.body) || isOfficeDocumentPrompt(req.body) || req.body?.chatMode === 'study';
     const cleanStreamText = text => preserveStructuredText ? text : softCleanLatex(text);
     const disconnect = new AbortController();
@@ -2771,7 +2779,7 @@ app.post('/api/chat/stream', async (req, res) => {
                     model: safeMode,
                     actualModel: config.model,
                     provider,
-                    full: reply,
+                    full: finalizeLesson(reply),
                     sites: collectedSites.slice(),
                     reasoning: reasoningAcc ? reasoningAcc.slice(0, 8000) : undefined,
                     contextPack: {
@@ -3095,7 +3103,7 @@ app.post('/api/chat/stream', async (req, res) => {
                     keepUsage = true;
                 }
                 // Always send soft-cleaned full so clients prefer it over raw stream text.
-                sendSse({ done: true, model: safeMode, actualModel: config.model, provider, full: cleaned, contextPack: contextPackPayload() });
+                sendSse({ done: true, model: safeMode, actualModel: config.model, provider, full: finalizeLesson(cleaned), contextPack: contextPackPayload() });
                 console.log(`Stream done: ${cleaned.length} chars | provider=${provider} | pack=${pack.meta.packSize} | total=${Date.now() - streamT0}ms`);
             }
             return res.end();
@@ -3132,7 +3140,7 @@ app.post('/api/chat/stream', async (req, res) => {
                             commitStreamSpend(config.model, rescued.usage, cleanedRescue);
                             keepUsage = true;
                         }
-                        sendSse({ done: true, model: safeMode, actualModel: config.model, provider, full: cleanedRescue, contextPack: contextPackPayload() });
+                        sendSse({ done: true, model: safeMode, actualModel: config.model, provider, full: finalizeLesson(cleanedRescue), contextPack: contextPackPayload() });
                         return res.end();
                     }
                 } catch (rescueErr) {

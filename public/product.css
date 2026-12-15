@@ -878,3 +878,47 @@ body.gsa-polished .activity-sites li{background:var(--product-raised);border-rad
 @media(hover:hover) and (prefers-reduced-motion:no-preference){
 .gsa-polished :is(.chat-feature-card,.studio-project-card,.plan-card,.workspace-action,.empty-chip):hover{transform:translateY(-2px);transition:transform .16s;box-shadow:var(--depth);border-color:var(--product-accent)!important}
 }
+
+/* Task launcher */
+#messagesContainer .workspace-welcome{container-type:inline-size}
+#messagesContainer .welcome-intro{background:transparent!important;border:0!important;padding:0!important;box-shadow:none!important}
+#messagesContainer #workspace-title{font-size:clamp(28px,5cqi,44px);letter-spacing:-.045em;line-height:1.15}
+#messagesContainer .workspace-welcome .native-work-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+#messagesContainer .workspace-welcome .native-work-cards button{
+ --tone:#c08b23;display:flex;position:relative;flex-direction:column;align-items:flex-start;justify-content:space-between;
+ padding:clamp(13px,2cqi,20px);min-height:145px;gap:17px;border-radius:19px;
+ background:radial-gradient(ellipse at 0 0,color-mix(in srgb,var(--tone) 10%,transparent),transparent 75%),var(--product-surface);
+ box-shadow:0 2px 4px #17120905,0 8px 20px #17120906;border:1px solid var(--product-line);overflow-wrap:anywhere
+}
+#messagesContainer .workspace-welcome .native-work-cards button:is([data-tool=exam],[data-tool=image]){--tone:#299779}
+#messagesContainer .workspace-welcome .native-work-cards button:is([data-tool=presentation],[data-tool=video]){--tone:#9773d9}
+#messagesContainer .workspace-welcome .native-work-cards button:is([data-tool=document],[data-tool=search]){--tone:#5489d0}
+#messagesContainer .native-work-cards button:after{content:"↗";position:absolute;inset:16px 16px auto auto;color:var(--product-muted);font-size:16px}
+#messagesContainer .native-work-cards button .tool-mark{width:40px;height:40px;border-radius:13px;color:color-mix(in srgb,var(--tone) 70%,var(--product-ink));background:color-mix(in srgb,var(--tone) 14%,transparent)}
+#messagesContainer .native-work-cards .tool-copy{gap:6px}
+#messagesContainer .native-work-cards .tool-copy strong{font-size:1rem;letter-spacing:-.02em}
+#messagesContainer .native-work-cards .tool-copy small{display:block;font-size:.82rem;line-height:1.45}
+#messagesContainer .workspace-welcome .native-work-cards button:is(:hover,:focus-visible,[aria-pressed=true]){border-color:var(--tone);box-shadow:0 4px 18px color-mix(in srgb,var(--tone) 13%,transparent)}
+@container(max-width:720px){
+ #messagesContainer .workspace-welcome .native-work-cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+ #messagesContainer .workspace-welcome .native-work-cards button{min-height:112px;gap:10px;padding:12px}
+ #messagesContainer .native-work-cards button .tool-mark{width:32px;height:32px}
+ #messagesContainer .native-work-cards .tool-copy strong{font-size:.9rem}
+ #messagesContainer .native-work-cards .tool-copy small{font-size:.76rem}
+}
+body.gsa-chat .chats-panel .chat-item{padding-block:11px;border-radius:12px}
+body.gsa-chat .chats-panel .chat-item-name{font-size:.9rem;font-weight:500}
+body.gsa-chat .top-bar{border-bottom:1px solid var(--product-line);backdrop-filter:blur(18px)}
+body.gsa-chat .activity-panel>summary .activity-summary-text{display:flex;align-items:center;gap:10px}
+body.gsa-chat .activity-panel>summary .activity-summary-text:before{content:"";flex:none;width:8px;height:8px;border-radius:50%;background:#36a77b;box-shadow:0 0 0 4px #36a77b20}
+body.gsa-chat .activity-panel.live>summary .activity-summary-text:before{background:var(--product-accent);box-shadow:0 0 0 4px var(--product-accent-wash)}
+body.gsa-site-page :is(.hero h1,.plan-name,.legal h1),body.gsa-studio .studio-home-intro h1{font-size:clamp(1.9rem,4vw,3.1rem);letter-spacing:-.045em;line-height:1.12}
+body.gsa-upgrade .plans{gap:clamp(14px,2vw,24px)}
+body.gsa-upgrade .plans .plan-card{border-radius:22px;padding:24px 20px;text-align:start}
+body.gsa-upgrade .plans .plan-card.selected{background:linear-gradient(150deg,var(--product-accent-wash),var(--product-surface) 65%)!important;box-shadow:0 0 0 2px var(--product-accent),var(--depth)}
+body.gsa-my-plan .plan-hero,body.gsa-studio .studio-home-intro,body.gsa-site-page .profile-hero{background:radial-gradient(ellipse at right top,var(--product-accent-wash),transparent 68%),var(--product-surface);padding:clamp(18px,3vw,34px);border:1px solid var(--product-line);border-radius:22px;box-sizing:border-box}
+body.gsa-my-plan .meta-grid,body.gsa-studio .studio-project-grid{gap:16px}
+body.gsa-my-plan .quota-row{padding-block:14px;border-bottom:1px solid var(--product-line)}
+body.gsa-login .login-card{border:1px solid var(--product-line);border-top:3px solid var(--product-accent);padding:clamp(20px,4vw,38px);box-sizing:border-box}
+body.gsa-login .login-card :is(input[type=email],.btn){min-height:48px;border-radius:13px}
+body.gsa-legal .legal{max-width:74ch;margin-inline:auto;font-size:1.02rem;line-height:1.8}

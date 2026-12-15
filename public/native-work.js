@@ -9,9 +9,10 @@ const workCards=[
     ['video','▷','AI video','Generate a short clip','Describe your video'],
     ['search','⌕','Find media','Find photos and clips','Describe what you want to find']
 ];
+const launcherPaths = ["M6 3h14v15H6z M3 7v14h13 M10 8h6 M10 12h4","M5 4h14v17H5z M9 3h6v3H9z M8 13l3 3 5-6","M3 4h18v13H3z M12 17v4 M8 21h8 M7 13l4-4 3 2 3-4","M5 3h9l5 5v13H5z M14 3v6h5 M9 13h6 M9 17h4","M7 7l-5 5 5 5 M17 7l5 5-5 5 M14 4l-4 16","M3 4h18v16H3z M3 17l6-6 5 5 3-3 4 4 M15 8h1v1h-1z","M3 6h12v12H3z M15 10l6-3v10l-6-3","M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0 M15 15l6 6"];
 function nativeWorkCards(){
-    return '<div class="native-work-cards">'+workCards.map(([id,icon,title,description])=>
-        '<button type="button" onclick="chooseWorkTool(this.dataset.tool)" data-tool="'+id+'" aria-pressed="false"><span class="tool-mark" aria-hidden="true">'+icon+'</span><span class="tool-copy"><strong>'+title+'</strong><small>'+description+'</small></span></button>').join('')+'</div>';
+    return '<div class="native-work-cards">'+workCards.map(([id,icon,title,description],index)=>
+        '<button type="button" onclick="chooseWorkTool(this.dataset.tool)" data-tool="'+id+'" aria-pressed="false"><span class="tool-mark" aria-hidden="true"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="'+launcherPaths[index]+'"/></svg></span><span class="tool-copy"><strong>'+title+'</strong><small>'+description+'</small></span></button>').join('')+'</div>';
 }
 function chooseWorkTool(tool){
     const card=workCards.find(item=>item[0]===tool);

@@ -3175,12 +3175,16 @@ function createPlansStore(dataDir, options = {}) {
         return read().payments.find(p => p.id === id) || null;
     }
 
-    function activateWhatsAppPlan({ userId, email, plan, billingPeriod, requestId }) {
+    function activateWhatsAppPlan({ userId, email, plan, billingPeriod, requestId, customDurationDays }) {
         const id = 'wa_' + requestId;
+        const duration = customDurationDays == null ? null : Number(customDurationDays);
+        if (duration !== null && (!Number.isSafeInteger(duration) || duration < 1 || duration > 365)) {
+            return { ok: false, error: 'Custom plan duration must be between 1 and 365 days.' };
+        }
         const store = read();
         const existing = store.payments.find(payment => payment.id === id);
         if (existing) {
-            if (String(existing.userId) !== String(userId) || existing.plan !== plan || existing.billingPeriod !== billingPeriod) {
+            if (String(existing.userId) !== String(userId) || existing.plan !== plan || existing.billingPeriod !== billingPeriod || Number(existing.customDurationDays || 0) !== Number(duration || 0)) {
                 return { ok: false, error: 'This request was already used for another purchase.' };
             }
             return approvePayment(id);
@@ -3193,6 +3197,7 @@ function createPlansStore(dataDir, options = {}) {
         }
         const payment = {
             id, userId: String(userId), email, plan, billingPeriod, currentPlan,
+            customDurationDays: duration,
             phone: null, paymentMethod: 'whatsapp',
             amount: billingPeriod === 'yearly' ? YEARLY_PRICES[plan] : PLAN_DEFS[plan].priceUsd,
             status: 'waiting', createdAt: new Date().toISOString()
@@ -3358,7 +3363,10 @@ function createPlansStore(dataDir, options = {}) {
 
         const isSameActivePlan = stack.mode === 'same_stack' && currentSub &&
             currentSub.plan === planId && Date.parse(currentSub.endsAt || 0) > Date.now();
-        const periodMs = payment.billingPeriod === 'yearly' ? YEARLY_PERIOD_MS : PAID_PERIOD_MS;
+        const customDurationDays = Number(payment.customDurationDays);
+        const periodMs = Number.isSafeInteger(customDurationDays) && customDurationDays >= 1 && customDurationDays <= 365
+            ? customDurationDays * 24 * 60 * 60 * 1000
+            : (payment.billingPeriod === 'yearly' ? YEARLY_PERIOD_MS : PAID_PERIOD_MS);
         let startsAt;
         let endsAt;
         let effectiveStackMode = stack.mode;
@@ -3374,7 +3382,8 @@ function createPlansStore(dataDir, options = {}) {
             queue.push({
                 plan: planId, phone, startsAt: startsAt.toISOString(), endsAt: endsAt.toISOString(),
                 paymentRequestId: payment.id, caps: capsFromPlanId(planId),
-                stackMode: 'grant_full', billingPeriod: payment.billingPeriod === 'yearly' ? 'yearly' : 'monthly'
+                stackMode: 'grant_full', billingPeriod: payment.billingPeriod === 'yearly' ? 'yearly' : 'monthly',
+                customDurationDays: Number.isSafeInteger(customDurationDays) ? customDurationDays : null
             });
             store.subscriptions[ownerKey] = Object.assign({}, currentSub, {
                 caps: activeCaps,
@@ -3414,6 +3423,7 @@ function createPlansStore(dataDir, options = {}) {
         payment.decidedAt = new Date().toISOString();
         payment.startsAt = startsAt.toISOString();
         payment.endsAt = endsAt.toISOString();
+        payment.durationDays = Math.round(periodMs / (24 * 60 * 60 * 1000));
         payment.stackMode = effectiveStackMode;
         payment.stackedFrom = stack.fromPlan;
         payment.stackedTo = stack.toPlan;

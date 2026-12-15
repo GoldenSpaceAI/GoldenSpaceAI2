@@ -1359,14 +1359,7 @@ function createAuth(options = {}) {
                 const url = base + '/api/email/unsubscribe?uid=' + encodeURIComponent(uid) + '&token=' + encodeURIComponent(token);
                 return {
                     from, to: [user.email], subject: safeTitle,
-                    html: renderBrandedEmail({
-                        preheader: safeTitle,
-                        title: safeTitle,
-                        paragraphs: [safeMessage],
-                        action: linkUrl && linkLabel ? { label: linkLabel, url: linkUrl } : null,
-                        footer: 'You are receiving this account announcement because email announcements are enabled in your preferences.',
-                        footerLink: { label: 'Unsubscribe from announcement emails', url: url }
-                    }),
+                    html: require('./mail').announcementEmail(safeTitle, safeMessage, linkLabel, linkUrl, url),
                     text: safeTitle + '\n\n' + safeMessage + (linkUrl && linkLabel ? '\n\n' + linkLabel + ': ' + linkUrl : '') + '\n\nUnsubscribe: ' + url,
                     headers: { 'List-Unsubscribe': '<' + url + '>', 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' }
                 };

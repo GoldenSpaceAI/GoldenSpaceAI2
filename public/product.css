@@ -842,3 +842,39 @@ html:not(.light) :is(.gsa-chat,.gsa-studio){--experience-shadow:0 22px 62px rgba
 @media(hover:hover) and (prefers-reduced-motion:no-preference){.gsa-polished :where(.workspace-action,.hub-modes button,.profile-tabs button){transition:background-color .15s,border-color .15s}.gsa-polished :where(.workspace-action,.hub-modes button):active{transform:translateY(1px)}}
 
 .wrap > .card{min-width:0;box-sizing:border-box;overflow-wrap:anywhere}
+
+/* Warm paper, charcoal and gold */
+body.gsa-polished:not(.gsa-admin){
+ --product-canvas:#101113;--product-rail:#151619;--product-surface:#1b1d21;--product-raised:#23262b;
+ --product-line:#363941;--product-ink:#f8f7f3;--product-muted:#b6bac3;--product-accent:#edc666;--product-accent-wash:#352e20;
+ --depth:0 2px 4px #0001,0 12px 32px #0002;
+ -webkit-font-smoothing:antialiased
+}
+html.light body.gsa-polished:not(.gsa-admin){
+ --product-canvas:#faf9f6;--product-rail:#f3f2ed;--product-surface:#fff;--product-raised:#f5f5f3;
+ --product-line:#e2e1db;--product-ink:#202226;--product-muted:#60636b;--product-accent:#835906;--product-accent-wash:#fbf1d9;
+ --depth:0 1px 3px #33270908,0 10px 30px #3327090a
+}
+body.gsa-polished:not(.gsa-admin) :is(h1,h2,h3){text-wrap:balance;letter-spacing:-.025em}
+body.gsa-polished:not(.gsa-admin) :is(.login-card,.plan-card:not(.selected),.studio-project-card,.chat-work-card,.chat-feature-card,.profile-hero,.card,.visualization-card){
+ border-radius:20px;box-shadow:var(--depth);background-image:linear-gradient(145deg,#dab15009,transparent 42%)
+}
+.gsa-polished .topnav{backdrop-filter:blur(16px);box-shadow:0 1px 0 #8881}
+body.gsa-chat .chat-item.active,body.gsa-polished .sidebar .active{box-shadow:inset 3px 0 var(--product-accent);background:var(--product-accent-wash)!important;border-radius:12px}
+body.gsa-chat .message.user .message-bubble{border-radius:20px 20px 6px 20px!important;background:var(--product-raised)!important;color:var(--product-ink)!important}
+body.gsa-chat .composer-shell,body.gsa-chat .input-wrapper{box-shadow:var(--depth);border-radius:22px}
+body.gsa-chat .composer-shell:focus-within{outline:2px solid color-mix(in srgb,var(--product-accent) 40%,transparent)}
+.gsa-legal .legal h2{margin-block-start:2em;padding-block-start:1em;border-top:1px solid var(--product-line)}
+body.gsa-polished .thinking-indicator,body.gsa-polished .activity-panel{
+ box-sizing:border-box;max-width:100%;min-width:0;padding:12px 15px;border:1px solid var(--product-line);border-radius:16px;
+ background:linear-gradient(110deg,var(--product-accent-wash),transparent 72%),var(--product-surface);color:var(--product-ink)
+}
+body.gsa-polished .thinking-indicator .activity-panel{padding:0;border:0;background:none}
+body.gsa-polished .thinking-status{font-weight:650;color:var(--product-ink)}
+body.gsa-polished .activity-panel>summary{min-height:38px;cursor:pointer;color:var(--product-ink);font-weight:600;overflow-wrap:anywhere}
+body.gsa-polished .activity-body{margin:8px 0 3px 4px;padding-inline-start:16px;border-inline-start:2px solid var(--product-accent);line-height:1.65;overflow-wrap:anywhere}
+body.gsa-polished .activity-thinking{font:inherit;color:var(--product-muted);white-space:pre-wrap}
+body.gsa-polished .activity-sites li{background:var(--product-raised);border-radius:10px;padding:8px;margin-block:5px}
+@media(hover:hover) and (prefers-reduced-motion:no-preference){
+.gsa-polished :is(.chat-feature-card,.studio-project-card,.plan-card,.workspace-action,.empty-chip):hover{transform:translateY(-2px);transition:transform .16s;box-shadow:var(--depth);border-color:var(--product-accent)!important}
+}

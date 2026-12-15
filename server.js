@@ -4531,7 +4531,7 @@ app.post('/api/admin/notifications/broadcast', async (req, res) => {
     } catch (error) { console.error('admin notification broadcast:', error.message); return res.status(500).json({ ok: false, error: 'Could not send the in-app notification.' }); }
 });
 
-app.post('/api/admin/email/broadcast', async (req, res) => {
+app.post(['/api/admin/email/broadcast', '/api/admin/email/preview'], async (req, res) => {
     if (!requireAdmin(req, res)) return;
     const title = String(req.body && req.body.title || '').trim();
     const message = String(req.body && req.body.message || '').trim();
@@ -4554,6 +4554,9 @@ app.post('/api/admin/email/broadcast', async (req, res) => {
         }
     }
     try {
+        if (/\/preview\/?$/i.test(req.path)) {
+            return res.json({ html: require('./mail').announcementEmail(title, message, linkLabel, linkUrl, '#') });
+        }
         const result = await auth.sendAnnouncementEmails(title, message, 'https://www.goldenoai.com', { userIds: userIds || null, linkUrl, linkLabel });
         return res.status(result.ok ? 200 : (result.error ? 503 : 207)).json(result);
     } catch (error) { console.error('admin email broadcast:', error.message); return res.status(500).json({ ok: false, error: 'Could not send announcement emails.' }); }
@@ -5128,12 +5131,12 @@ app.post('/api/admin/whatsapp-payments', async (req, res) => {
     if (!requireAdmin(req, res)) return;
     const { email, plan, billingPeriod, requestId, customDurationDays } = req.body || {};
     const address = typeof email === 'string' ? email.trim().toLowerCase() : '';
-    const customDays = customDurationDays == null || customDurationDays === '' ? null : Number(customDurationDays);
+    const customDays = customDurationDays == null ? null : customDurationDays;
     if (address.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address) ||
         !['plus', 'pro', 'max'].includes(plan) || !['monthly', 'yearly'].includes(billingPeriod) ||
-        (customDays !== null && (!Number.isSafeInteger(customDays) || customDays < 1 || customDays > 365)) ||
+        (customDays !== null && (!Number.isSafeInteger(customDays) || customDays < 1 || !Number.isFinite(new Date(Date.now() + customDays * 86400000).getTime()))) ||
         typeof requestId !== 'string' || !/^[a-f0-9-]{36}$/.test(requestId)) {
-        return res.status(400).json({ error: 'Enter an account, paid plan, regular billing period, or a custom duration from 1 to 365 days.' });
+        return res.status(400).json({ error: 'Enter an account, paid plan, regular billing period, or a custom duration in whole days within the calendar range.' });
     }
     try {
         const { rows } = await auth.getPool().query('SELECT id::text AS id, email FROM users WHERE lower(email) = $1 LIMIT 2', [address]);
@@ -5144,7 +5147,7 @@ app.post('/api/admin/whatsapp-payments', async (req, res) => {
         if (!result.ok) return res.status(409).json({ error: result.error });
         reviewPaymentActivity(result);
         await plansStore.flushAsync();
-        res.json({ ok: true, email: user.email, plan: result.payment.effectivePlan, durationDays: result.payment.durationDays, endsAt: result.payment.endsAt, already: !!result.already });
+        res.json({ ok: true, email: user.email, plan: result.payment.effectivePlan, queued: result.payment.stackMode === 'same_stack_queued', startsAt: result.payment.startsAt, durationDays: result.payment.durationDays, endsAt: result.payment.endsAt, already: !!result.already });
     } catch (error) {
         console.error('WhatsApp plan activation:', error.code || error.name);
         res.status(503).json({ error: 'Could not confirm activation. Retry this same request.' });

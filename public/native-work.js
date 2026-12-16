@@ -31,6 +31,7 @@ function workToolFor(text){
     return /^(?:please )?(?:generate|create|make|draw)\s+(?:me\s+)?(?:an?\s+)?(?:AI\s+)?(image|video)\b/i.exec(text)?.[1]?.toLowerCase();
 }
 function safeMediaUrl(value,kind){
+    if (typeof value !== 'string' || !value.trim()) return '';
     try{
         const url=new URL(value,location.origin);
         if(url.origin===location.origin&&kind==='video'&&/^\/api\/studio\/videos\/[\w-]+$/.test(url.pathname))return url.href;

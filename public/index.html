@@ -5522,9 +5522,6 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
         const LIVE_SILENCE_MS = 650;
         const TTS_PLAYBACK_SPEED = 1.25;
         const LIVE_FLUSH_MS = 140;
-        const LIVE_ENTER_MS = 80;
-        const LIVE_RELISTEN_MS = 80;
-        const LIVE_PAGE_ENTER_MS = 100;
         let recognition = null;
         let speaking = false;
         let ttsAudio = null;
@@ -5546,7 +5543,6 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
         let stickToBottom = true;
         let streamPaintRaf = null;
         let streamTargetText = '';
-        let micPermissionGranted = false;
         let webSearchEnabled = false;
         let globalInstructions = '';
         let responseStyle = 'goldeno';
@@ -6223,19 +6219,20 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
             }
         }
         const productTourSlides = [
-            { icon:'✦', title:'Start with a clear request', copy:'Use the chat like a helpful study partner. Write what you need in your own words, add the subject or level, and ask follow-up questions whenever you want more detail.', example:'Try: “Explain photosynthesis for a 9th-grade student, then give me a short summary.”' },
-            { icon:'▧', title:'Add images and files', copy:'Use the photo button to attach an image, or the file button for supported documents. Then ask the AI to describe a picture, explain a diagram, summarize a PDF, or help with your notes. Video files are not accepted in chat; use Imagine to find videos.', example:'Try: “Explain the labels in this image and tell me what each part does.”' },
-            { icon:'▤', title:'Make presentations, Word files, and quizzes', copy:'Ask in chat for a downloadable PowerPoint or Word document and describe the topic, audience, length, and style you want. To study interactively, ask for a quiz; answer each question and the AI will correct you.', example:'Try: “Create a 6-slide PowerPoint about Malala Yousafzai with a clean, colorful design.”  ·  “Quiz me on cell biology with 5 questions, one at a time.”' },
-            { icon:'◉', title:'Find images and videos in Imagine', copy:'Open Imagine from the chat bar, describe the subject and style, and choose Images or Videos. Open a result to view it, or download the items you want.', example:'Try: “Find cinematic videos of Beirut at sunset” or “Find watercolor illustrations of the solar system.”' , link:'/imagine', linkText:'Open Imagine' },
-            { icon:'▣', title:'Keep work together in Projects', copy:'Open Projects in the chat sidebar and create a project. Give it a name, choose a color, and add instructions such as your class, preferred language, or writing style. Chats in that project can use those instructions as ongoing context.', example:'Example instructions: “I’m studying Grade 10 biology. Explain new terms simply and include a short recap.”' },
-            { icon:'◷', title:'Check usage and request a plan', copy:'Open the Settings gear to see your plan and remaining usage. Use Upgrade / renew to choose a plan and submit a plan request; follow its status under Plan requests or Full plan & request status. Plan access is applied after review.', example:'Your usage page shows your chat, Imagine, talk, and document limits for your account.', link:'/upgrade', linkText:'View plans' }
+            { icon:'✦', title:'Start from chat', copy:'Ask a question or pick a tool above the composer. Add your grade, topic, or goal so GoldenoAI can tailor the answer.', example:'“Explain chemical bonding simply and show how the electrons move.”' },
+            { icon:'▧', title:'Study by doing', copy:'Explanations can include interactive diagrams and study sheets. Use flashcards to review, or open a practice exam and review the questions you missed.', example:'“Teach me linear equations, quiz me, then help me with what I get wrong.”' },
+            { icon:'▤', title:'Create from the same composer', copy:'Choose a document, presentation, or game tool. Describe what you want, then use the preview to review the result.', example:'“Make a five-slide presentation on the water cycle for my class.”' },
+            { icon:'▶', title:'Generate images and videos', copy:'Choose AI image or AI video. Video lets you pick Lite or Heavy, quality, format, and a duration up to 60 seconds. Review the Media credit quote before you confirm.', example:'“Create a short landscape video of clouds forming over a mountain.”' },
+            { icon:'◉', title:'Use your microphone when you need it', copy:'Press Dictate to fill the composer or Live for a voice conversation. Finish dictation or leave Live when you’re done.', example:'Use Start listening to take another turn in Live.' },
+            { icon:'▣', title:'Organize work and check credits', copy:'Group conversations in Projects. Open My Plan to check your balance and usage, or replay this tour from Settings.', example:'Create one project for each class or recurring task.', link:'/my-plan', linkText:'Open My Plan' }
         ];
+        const productTourSeenAccounts = new Set();
         let productTourIndex = 0;
-        let productTourSessionSeen = false;
+        let productTourAccountKey = null;
         function productTourKey() {
             const user = authState && authState.user;
             const identity = user && (user.id || user.email);
-            return identity ? 'gsa_tutorial_v1_' + String(identity).toLowerCase().replace(/[^a-z0-9_-]/g, '_') : null;
+            return identity ? 'gsa_tutorial_v2_' + String(identity).toLowerCase().replace(/[^a-z0-9_-]/g, '_') : null;
         }
         function renderProductTutorial() {
             const s = productTourSlides[productTourIndex];
@@ -6254,33 +6251,47 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
             const overlay = document.getElementById('productTourOverlay');
             if (!overlay) return;
             const key = productTourKey();
-            if (!key || (!force && productTourSessionSeen)) return;
+            if (!key || (!force && productTourSeenAccounts.has(key))) return;
             if (!force) {
                 try { if (localStorage.getItem(key)) return; } catch (e) {}
             }
             productTourIndex = 0;
-            productTourSessionSeen = true;
+            productTourAccountKey = key;
+            productTourSeenAccounts.add(key);
             renderProductTutorial();
             overlay.classList.add('open');
             document.body.style.overflow = 'hidden';
+            if (!force) apiFetch('/api/product-tour', { method:'POST', keepalive:true }).catch(() => {});
             document.getElementById('productTourNext').focus();
         }
         function finishProductTutorial() {
-            const key = productTourKey();
-            if (key) { try { localStorage.setItem(key, '1'); } catch (e) {} }
-            productTourSessionSeen = true;
+            const key = productTourAccountKey;
+            productTourAccountKey = null;
+            if (key && key === productTourKey()) {
+                try { localStorage.setItem(key, '1'); } catch (e) {}
+                apiFetch('/api/product-tour', { method:'POST', keepalive:true }).catch(() => {});
+            }
             const overlay = document.getElementById('productTourOverlay');
             if (overlay) overlay.classList.remove('open');
             document.body.style.overflow = '';
         }
         function stepProductTutorial(direction) {
+            if (direction > 0 && productTourIndex === productTourSlides.length - 1) { finishProductTutorial(); return; }
             productTourIndex = Math.max(0, Math.min(productTourSlides.length - 1, productTourIndex + Number(direction || 0)));
             renderProductTutorial();
             if (productTourIndex === productTourSlides.length - 1) document.getElementById('productTourNext').focus();
         }
-        function maybeOpenProductTutorial() {
-            if (!authState || !authState.user) return;
-            openProductTutorial(false);
+        async function maybeOpenProductTutorial() {
+            const key = productTourKey();
+            if (!key || productTourSeenAccounts.has(key) || liveModeActive || location.pathname === '/live') return;
+            try {
+                const response = await apiFetch('/api/product-tour', { cache:'no-store' });
+                if (!response.ok || key !== productTourKey()) return;
+                const { seen } = await response.json();
+                if (key !== productTourKey() || liveModeActive) return;
+                if (seen) productTourSeenAccounts.add(key);
+                else openProductTutorial(false);
+            } catch (_) {}
         }
         document.addEventListener('keydown', function(event) {
             const overlay = document.getElementById('productTourOverlay');
@@ -6462,10 +6473,16 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
                 });
             }
             initSpeechRecognition();
+            document.querySelector('.composer-live-link')?.addEventListener('click', function(event) {
+                if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+                event.preventDefault();
+                enterLiveMode();
+                if (liveModeActive) startLiveMic();
+            });
             initTtsSettings();
             syncSendLiveButton();
             if (location.pathname === '/live' || location.pathname === '/live.html') {
-                setTimeout(function() { try { enterLiveMode(); } catch (e) {} }, LIVE_PAGE_ENTER_MS);
+                enterLiveMode();
             }
             updateModelUI();
             bindTitleEdit();
@@ -6477,11 +6494,13 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
             document.addEventListener('visibilitychange', function() {
                 if (document.visibilityState === 'visible') loadPlanStatus();
             });
-            document.body.addEventListener('click', requestMicPermission, { once: true });
             const messageInput = document.getElementById('messageInput');
             if (messageInput) messageInput.addEventListener('paste', handleComposerPaste);
             document.addEventListener('keydown', function(e) {
-                if (e.key === 'Escape' && isRecording) {
+                if (e.key === 'Escape' && liveModeActive) {
+                    e.preventDefault();
+                    exitLiveMode();
+                } else if (e.key === 'Escape' && (isRecording || voiceSessionActive)) {
                     e.preventDefault();
                     cancelVoiceInput();
                 } else if (e.key === 'Escape') {
@@ -6508,13 +6527,20 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
             });
         }
 
-        function requestMicPermission() {
-            if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-                navigator.mediaDevices.getUserMedia({ audio: true })
-                    .then(function() { micPermissionGranted = true; })
-                    .catch(function() { micPermissionGranted = false; });
+        window.addEventListener('pagehide', function() {
+            voiceCancelled = true;
+            voiceSessionActive = false;
+            liveMicOpen = false;
+            isRecording = false;
+            if (recognition) recognition.abort();
+            setMicDictateState(false);
+            showListeningOverlay(false);
+            if (liveModeActive) {
+                clearLiveSilenceTimer();
+                setLivePhase('ready');
+                updateLiveMicButton();
             }
-        }
+        });
 
         function toggleWebSearch() {
             webSearchEnabled = !webSearchEnabled;
@@ -8254,6 +8280,7 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
             if (liveModeActive) { exitLiveMode(); return; }
             if (!composerHasContent() && recognition) {
                 enterLiveMode();
+                if (liveModeActive) startLiveMic();
                 return;
             }
             sendMessage();
@@ -11033,15 +11060,6 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
             } else if (location.pathname === '/live') {
                 livePushedUrl = true;
             }
-            if (!micPermissionGranted) {
-                try { requestMicPermission(); } catch (e) {}
-            }
-            // Auto-start listening (Grok-like)
-            setTimeout(function() {
-                if (liveModeActive && !liveMuted && !liveMicOpen && !liveSending && !isSending) {
-                    startLiveMic();
-                }
-            }, LIVE_ENTER_MS);
         }
 
         function exitLiveMode() {
@@ -11140,22 +11158,6 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
             updateLiveInterimDisplay('');
             setLivePhase('listening');
             updateLiveMicButton();
-            if (!micPermissionGranted) {
-                requestMicPermission();
-                setTimeout(function() {
-                    if (!liveModeActive) return;
-                    if (micPermissionGranted) {
-                        try { recognition.start(); } catch (e) { liveMicOpen = false; setLivePhase('ready'); updateLiveMicButton(); }
-                    } else {
-                        showToast('Please allow microphone access first.', 'err', 4500);
-                        liveMicOpen = false;
-                        voiceSessionActive = false;
-                        setLivePhase('ready');
-                        updateLiveMicButton();
-                    }
-                }, 200);
-                return;
-            }
             try { recognition.start(); } catch (e) {
                 liveMicOpen = false;
                 voiceSessionActive = false;
@@ -11214,14 +11216,6 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
                 if (liveModeActive && !speaking) {
                     setLivePhase('ready');
                     updateLiveMicButton();
-                    // Auto-listen for next turn unless muted
-                    if (!liveMuted && !liveMicOpen && !isSending) {
-                        setTimeout(function() {
-                            if (liveModeActive && !liveMuted && !liveMicOpen && !liveSending && !isSending && !speaking) {
-                                startLiveMic();
-                            }
-                        }, LIVE_RELISTEN_MS);
-                    }
                 }
             }
         }
@@ -11524,7 +11518,11 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
             recognition.interimResults = true;
             recognition.lang = 'en-US';
             
-            recognition.onstart = function() { 
+            recognition.onstart = function() {
+                if (!voiceSessionActive || voiceCancelled) {
+                    recognition.abort();
+                    return;
+                }
                 isRecording = true;
                 voiceSessionActive = true;
                 if (liveModeActive) {
@@ -11567,7 +11565,6 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
                 console.error('Speech error:', event.error);
                 if (event.error === 'not-allowed') {
                     showToast('Microphone access denied. Please allow it in browser settings.', 'err', 4500);
-                    micPermissionGranted = false;
                     voiceCancelled = true;
                     voiceSessionActive = false;
                     liveMicOpen = false;
@@ -11592,14 +11589,8 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
             recognition.onend = function() {
                 if (liveModeActive) {
                     isRecording = false;
-                    // Keep listening while mic is open; silence timer handles auto-send
-                    if (voiceSessionActive && !voiceCancelled && liveMicOpen && !liveSending) {
-                        try { recognition.start(); return; } catch (e) {}
-                    }
+                    if (liveMicOpen && voiceSessionActive && !voiceCancelled) finishLiveListen(true);
                     return;
-                }
-                if (voiceSessionActive && !voiceCancelled) {
-                    try { recognition.start(); return; } catch (e) {}
                 }
                 finishVoiceSession();
             };
@@ -11614,14 +11605,6 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
             if (isRecording || voiceSessionActive) {
                 stopRecording();
             } else {
-                if (!micPermissionGranted) {
-                    requestMicPermission();
-                    setTimeout(function() {
-                        if (micPermissionGranted) startRecording();
-                        else showToast('Please allow microphone access first.', 'err', 4500);
-                    }, 500);
-                    return;
-                }
                 startRecording();
             }
         }

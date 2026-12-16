@@ -9,7 +9,7 @@ const { promisify } = require('node:util');
 const { setTimeout: delay } = require('node:timers/promises');
 
 const runFile = promisify(execFile);
-const DURATIONS = [5, 8, 15, 30];
+const DURATIONS = [5, 8, 15, 30, 60];
 // Provider output rates per second, in the wallet's charge units.
 const VIDEO_MODELS = {
     lite: { apiModel: 'grok-imagine-video-1.5-lite', rates: { '480p': 2, '720p': 3, '1080p': 14 } },

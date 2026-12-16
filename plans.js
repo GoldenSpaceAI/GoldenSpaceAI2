@@ -597,6 +597,7 @@ function emptyStore() {
         siteVisitors: {},
         guestMessagesSent: 0,
         payments: [],
+        creditGrants: {},
         accountRestrictions: {},
         credits: {},
         feedback: [],
@@ -703,6 +704,7 @@ function createPlansStore(dataDir, options = {}) {
             siteVisitors: src.siteVisitors && typeof src.siteVisitors === 'object' ? src.siteVisitors : {},
             guestMessagesSent: Number.isSafeInteger(src.guestMessagesSent) && src.guestMessagesSent >= 0 ? src.guestMessagesSent : 0,
             payments: Array.isArray(src.payments) ? src.payments : [],
+            creditGrants: src.creditGrants && typeof src.creditGrants === "object" && !Array.isArray(src.creditGrants) ? src.creditGrants : {},
             accountRestrictions: src.accountRestrictions && typeof src.accountRestrictions === 'object' ? src.accountRestrictions : {},
             credits: src.credits && typeof src.credits === 'object' ? src.credits : {},
             feedback: Array.isArray(src.feedback) ? src.feedback : [],
@@ -721,6 +723,7 @@ function createPlansStore(dataDir, options = {}) {
             store.guestMessagesSent > 0 ||
             Object.keys(store.phoneIndex || {}).length > 0 ||
             (Array.isArray(store.payments) && store.payments.length > 0) ||
+            Object.keys(store.creditGrants || {}).length > 0 ||
             (Array.isArray(store.feedback) && store.feedback.length > 0) ||
             !!settings.paused ||
             !!settings.pausedAt;
@@ -859,7 +862,7 @@ function createPlansStore(dataDir, options = {}) {
             pgPersistTimer = null;
         }
         writeFileSync();
-        await saveToPostgres();
+        return await saveToPostgres();
     }
 
     /**
@@ -3208,13 +3211,53 @@ function createPlansStore(dataDir, options = {}) {
         return result;
     }
 
+    function grantAdminCredits({ userId, email, aiCredits, mediaCredits, durationDays, requestId, adminEmail }) {
+        const ai = Number(aiCredits), media = Number(mediaCredits), days = Number(durationDays);
+        if (!/^[0-9a-f-]{36}$/i.test(String(requestId || '')) ||
+            !Number.isSafeInteger(ai) || !Number.isSafeInteger(media) ||
+            ai < 0 || media < 0 || ai > 1000000 || media > 1000000 ||
+            ai + media === 0 || !Number.isSafeInteger(days) || days < 1 ||
+            !Number.isFinite(new Date(Date.now() + days * 86400000).getTime())) {
+            return { ok: false, error: 'Choose whole credit amounts and a valid expiry in days.' };
+        }
+        const store = read();
+        const id = 'admin_credit_' + requestId;
+        const existing = store.creditGrants[id];
+        if (existing) {
+            if (existing.userId !== String(userId) || existing.aiCredits !== ai ||
+                existing.mediaCredits !== media || existing.durationDays !== days) {
+                return { ok: false, error: 'This request was already used for a different credit grant.' };
+            }
+            return { ok: true, grant: existing, already: true, credits: getCredits(accountOwnerKey(userId)) };
+        }
+        const restriction = accountRestriction(userId);
+        if (restriction.flagged || restriction.spam || restriction.banned) {
+            return { ok: false, error: 'This account is restricted.' };
+        }
+        const ownerKey = accountOwnerKey(userId);
+        if (!ownerKey) return { ok: false, error: 'Choose an account.' };
+        ensureStudioWallet(ownerKey);
+        const now = new Date();
+        grantStudioCreditLots(store, ownerKey, id, ai / 100, media / 100, days, now);
+        const grant = {
+            id, userId: String(userId), email: String(email || ''), aiCredits: ai,
+            mediaCredits: media, durationDays: days, createdAt: now.toISOString(),
+            expiresAt: new Date(now.getTime() + days * 86400000).toISOString(),
+            adminEmail: String(adminEmail || '')
+        };
+        store.creditGrants[id] = grant;
+        save(); flushSync();
+        return { ok: true, grant, credits: getCredits(ownerKey) };
+    }
+
     function grantStudioCreditLots(store, ownerKey, paymentId, studioUsd, mediaUsd, expiry, startsAt, allocation) {
         const creditStore = store.credits[ownerKey] || {};
         if (!Array.isArray(creditStore.studioCustomLots)) creditStore.studioCustomLots = [];
         if (!Array.isArray(creditStore.mediaCustomLots)) creditStore.mediaCustomLots = [];
-        const creditExpiry = expiry === '30d'
-            ? new Date(startsAt.getTime() + 30 * 24 * 60 * 60 * 1000).toISOString()
-            : (expiry === '1y' ? new Date(startsAt.getTime() + 365 * 24 * 60 * 60 * 1000).toISOString() : null);
+        const expiryDays = Number.isSafeInteger(expiry) && expiry > 0
+            ? expiry : expiry === '30d' ? 30 : expiry === '1y' ? 365 : null;
+        const creditExpiry = expiryDays == null
+            ? null : new Date(startsAt.getTime() + expiryDays * 86400000).toISOString();
         const addCreditLot = (list, amountUsd, suffix) => {
             if (!(Number(amountUsd) > 0)) return;
             const lot = { id: paymentId + '_' + suffix, amountUsd: roundUsd(amountUsd), expiresAt: creditExpiry };
@@ -3809,6 +3852,7 @@ function createPlansStore(dataDir, options = {}) {
         createCreditRequest,
         approvePayment,
         activateWhatsAppPlan,
+        grantAdminCredits,
         declinePayment,
         revokeAccountPlan,
         getPauseState,

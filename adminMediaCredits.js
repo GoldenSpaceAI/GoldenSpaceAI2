@@ -1,6 +1,42 @@
 'use strict';
 
 function mount(app, { auth, plansStore, requireAdmin, getStudioVideoPool }) {
+    app.get('/api/admin/notifications/sent', async (req, res) => {
+        res.set('Cache-Control', 'private, no-store');
+        if (!requireAdmin(req, res)) return;
+        try {
+            const { rows } = await auth.getPool().query(`
+                SELECT dedupe_key AS id, title, message, min(created_at) AS "createdAt", count(*)::int AS recipients
+                FROM user_notifications
+                WHERE category = 'admin_announcement' AND dedupe_key LIKE 'broadcast:%'
+                GROUP BY dedupe_key, title, message
+                ORDER BY min(created_at) DESC, dedupe_key DESC LIMIT 50
+            `);
+            return res.json({ notifications: rows });
+        } catch (error) {
+            console.error('Admin announcement history:', error.code || error.name);
+            return res.status(503).json({ error: 'Could not load sent notifications.' });
+        }
+    });
+
+    app.delete('/api/admin/notifications/sent/:id', async (req, res) => {
+        if (!requireAdmin(req, res)) return;
+        const id = req.params.id;
+        if (!/^broadcast:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)) {
+            return res.status(400).json({ error: 'Invalid announcement ID.' });
+        }
+        try {
+            const result = await auth.getPool().query(`
+                UPDATE user_notifications SET category = 'admin_announcement_withdrawn'
+                WHERE category = 'admin_announcement' AND dedupe_key = $1
+            `, [id]);
+            return res.json({ removed: result.rowCount });
+        } catch (error) {
+            console.error('Admin announcement withdrawal:', error.code || error.name);
+            return res.status(503).json({ error: 'Could not delete the notification.' });
+        }
+    });
+
     app.post('/api/admin/whatsapp-credits', async (req, res) => {
         if (!requireAdmin(req, res)) return;
         const { userId, aiCredits, mediaCredits, durationDays, requestId } = req.body || {};

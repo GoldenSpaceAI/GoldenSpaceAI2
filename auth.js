@@ -1204,7 +1204,7 @@ function createAuth(options = {}) {
         const n = Math.max(1, Math.min(50, Number(limit) || 30));
         const result = await p.query(
             `SELECT id, title, message, category, created_at, read_at
-             FROM user_notifications WHERE user_id = $1
+             FROM user_notifications WHERE user_id = $1 AND category IS DISTINCT FROM 'admin_announcement_withdrawn'
              ORDER BY created_at DESC LIMIT $2`,
             [String(userId), n]
         );

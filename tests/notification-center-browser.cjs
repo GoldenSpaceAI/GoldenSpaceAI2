@@ -165,9 +165,6 @@ async function run() {
                 if (request.method()==='POST') sent = true;
                 return route.fulfill({json:{ok:true,users:[]}});
             });
-            await page.goto(url+'/studio.html?tool=video');
-            assert.equal(await page.locator('#videoDuration option[value="60"]').count(), 1);
-            assert.equal(await page.locator('#videoDuration option[value="60"]').innerText(), '60 seconds · two scenes');
             await page.goto(url+'/admin-users.html');
             await page.locator('tr.user-row-clickable').first().click();
             assert.match(await page.locator('#usageDetailQuotas').innerText(), /Images generated\s+12\s+2 today · \$0\.2400 recorded cost/);

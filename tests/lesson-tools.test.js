@@ -72,3 +72,13 @@ test('escapes labels and descriptions before they enter markup', () => {
     assert.match(html, /&lt;img/);
     assert.doesNotMatch(html, /<img|<script/);
 });
+
+test('recovers readable text from a legacy lesson response with no usable visual', () => {
+    const reply = '{"type":"json_object","text":"SVA means subject–verb agreement.","visualizations":[]}';
+    const truncated = reply.slice(0, -2);
+    for (const input of [reply, truncated, '```json\n' + reply + '\n```']) {
+        assert.equal(lessons.parse(input).text, 'SVA means subject–verb agreement.');
+        assert.deepEqual(lessons.parse(input).visualizations, []);
+    }
+    assert.equal(lessons.parse('{"name":"example"}'), null);
+});

@@ -151,6 +151,17 @@ async function run() {
                 }
                 if (request.url().endsWith('/api/admin/users')) return route.fulfill({json:{ok:true,users:[{id:'11111111-1111-4111-8111-111111111111',email:'test@example.org',plan:'free'}],meta:{}}});
                 if (request.url().includes('/api/admin/users/11111111-1111-4111-8111-111111111111/usage')) return route.fulfill({json:{plan:'free',label:'Free',quotas:[],featureUsage:{},credits:{available:{}},feedback:{},mediaCounts:{images:{total:12,today:2,costUsd:0.24},videos:{total:3,costUsd:1.35,unpriced:1}}}});
+                if (request.url().includes('/api/admin/users/11111111-1111-4111-8111-111111111111/media')) {
+                    const kind = new URL(request.url()).searchParams.get('kind');
+                    return route.fulfill({json:{items:kind==='image'?[{kind:'image',url:'https://example.org/generated.png'}]:[{kind:'video',url:'/api/admin/users/11111111-1111-4111-8111-111111111111/videos/vid_22222222-2222-4222-8222-222222222222'}],more:false}});
+                }
+                if (request.url().endsWith('/api/admin/whatsapp-credits')) {
+                    const body = request.postDataJSON();
+                    assert.equal(body.aiCredits, 50);
+                    assert.equal(body.mediaCredits, 25);
+                    assert.equal(body.durationDays, 480);
+                    return route.fulfill({json:{ok:true,email:'test@example.org',expiresAt:new Date(Date.now()+480*86400000).toISOString(),available:{studioAi:50,media:25}}});
+                }
                 if (request.method()==='POST') sent = true;
                 return route.fulfill({json:{ok:true,users:[]}});
             });
@@ -158,6 +169,9 @@ async function run() {
             await page.locator('tr.user-row-clickable').first().click();
             assert.match(await page.locator('#usageDetailQuotas').innerText(), /Images created\s+12\s+\$0\.2400 generation cost/);
             assert.match(await page.locator('#usageDetailQuotas').innerText(), /Videos created\s+3\s+\$1\.35 recorded generation cost/);
+            await page.locator('#accountMediaList img').first().waitFor();
+            await page.getByRole('button',{name:'Videos',exact:true}).click();
+            await page.locator('#accountMediaList video[controls]').first().waitFor();
             await page.locator('.usage-detail-close').click();
             await page.fill('#broadcastTitle','A new guide');
             await page.fill('#broadcastMessage','Welcome');
@@ -174,6 +188,14 @@ async function run() {
             assert.ok(await days.evaluate(el=>el.checkValidity()));
             await page.check('input[value="regular"]');
             assert.ok(await days.isDisabled() && await days.isHidden());
+            await page.locator('#creditUser').selectOption('11111111-1111-4111-8111-111111111111');
+            await page.fill('#creditAi','50');
+            await page.fill('#creditMedia','25');
+            await page.selectOption('#creditExpiry','custom');
+            await page.fill('#creditCustomDays','480');
+            page.once('dialog',dialog=>dialog.accept());
+            await page.click('#creditForm button[type="submit"]');
+            await page.getByText('Granted. test@example.org',{exact:false}).waitFor();
             assert.equal(sent,false);
             await page.close();
             console.log('Admin preview and duration controls passed',width);

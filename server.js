@@ -5215,7 +5215,7 @@ app.get('/api/admin/users', async (req, res) => {
     });
 });
 
-app.get('/api/admin/users/:userId/usage', (req, res) => {
+app.get('/api/admin/users/:userId/usage', async (req, res) => {
     if (!requireAdmin(req, res)) return;
     const userId = String(req.params.userId || '');
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(userId)) {
@@ -5223,8 +5223,31 @@ app.get('/api/admin/users/:userId/usage', (req, res) => {
     }
     try {
         const ownerKey = plansStore.accountOwnerKey(userId);
-        // Same usage snapshot shown to the account owner plus read-only Studio activity.
+        // Counts include previously saved creations, including image edits.
+        // A failed storage query stays unavailable instead of appearing as zero.
+        const mediaCounts = { images: null, videos: null };
+        const pool = auth && typeof auth.getPool === 'function' ? auth.getPool() : null;
+        if (pool) {
+            const [images, videos] = await Promise.allSettled([
+                pool.query('SELECT COALESCE(SUM(images_used), 0) AS total, COALESCE(SUM(images_used) FILTER (WHERE day_key = CURRENT_DATE), 0) AS today FROM studio_image_usage WHERE owner_key = $1', [ownerKey]),
+                pool.query('SELECT COUNT(*) AS total FROM studio_videos WHERE owner_key = $1', [ownerKey])
+            ]);
+            if (images.status === 'fulfilled') {
+                mediaCounts.images = {
+                    total: Number(images.value.rows[0].total) || 0,
+                    today: Number(images.value.rows[0].today) || 0
+                };
+            } else if (images.reason?.code !== '42P01') {
+                console.error('Admin image count unavailable:', images.reason?.code || images.reason?.name);
+            }
+            if (videos.status === 'fulfilled') {
+                mediaCounts.videos = { total: Number(videos.value.rows[0].total) || 0 };
+            } else if (videos.reason?.code !== '42P01') {
+                console.error('Admin video count unavailable:', videos.reason?.code || videos.reason?.name);
+            }
+        }
         return res.json({
+            mediaCounts,
             ...plansStore.getPlanStatusUi(ownerKey),
             featureUsage: plansStore.getFeatureUsage(ownerKey),
             credits: plansStore.getCredits(ownerKey),

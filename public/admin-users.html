@@ -465,7 +465,7 @@
     </div>
 
     <section class="announcement-panel" aria-label="Send announcement">
-      <div class="announcement-heading"><div><h2>Send an announcement</h2><p>In-app notices go to all accounts. Announcement email respects each account’s email preference.</p></div></div>
+      <div class="announcement-heading"><div><h2>Send an announcement</h2><p>In-app notices go to all accounts. Bulk email uses announcement preferences. You can also select individual accounts.</p></div></div>
       <label>Title or email subject<input id="broadcastTitle" maxlength="120" placeholder="A short, clear title"></label>
       <label>Message<textarea id="broadcastMessage" maxlength="4000" rows="4" placeholder="Write your message to users…"></textarea></label>
       <fieldset class="recipient-picker">
@@ -475,8 +475,8 @@
         <div id="emailRecipientPicker" hidden>
           <label for="emailRecipientSearch">Find an account</label>
           <input id="emailRecipientSearch" type="search" placeholder="Search by name or email…" autocomplete="off">
-          <p class="recipient-hint" id="emailRecipientHint">Loading opted-in accounts…</p>
-          <div id="emailRecipientList" class="recipient-list" role="group" aria-label="Opted-in email accounts"></div>
+          <p class="recipient-hint" id="emailRecipientHint">Loading accounts…</p>
+          <div id="emailRecipientList" class="recipient-list" role="group" aria-label="Selectable email accounts"></div>
           <p class="recipient-hint" id="emailRecipientCount">No accounts selected.</p>
         </div>
       </fieldset>
@@ -1182,11 +1182,11 @@
   const selectedRecipientIds = new Set();
   function renderEmailRecipients() {
     const query = document.getElementById('emailRecipientSearch').value.trim().toLowerCase();
-    const eligible = emailRecipients.filter(user => user.optedIn);
+    const eligible = emailRecipients;
     const shown = eligible.filter(user => ((user.name || '') + ' ' + user.email).toLowerCase().includes(query));
     const list = document.getElementById('emailRecipientList');
     list.innerHTML = shown.map(user => '<label class="recipient-account"><input type="checkbox" value="' + escapeHtml(user.id) + '"' + (selectedRecipientIds.has(String(user.id)) ? ' checked' : '') + '><span>' + escapeHtml((user.name ? user.name + ' · ' : '') + user.email) + '</span></label>').join('');
-    document.getElementById('emailRecipientHint').textContent = eligible.length + ' opted-in account(s) available. Search, then check each account you want.';
+    document.getElementById('emailRecipientHint').textContent = eligible.length + ' account(s) available. Search, then check each account you want.';
     updateRecipientCount();
   }
   function updateRecipientCount(event) {
@@ -1249,11 +1249,11 @@
       } catch (error) { feedback.textContent = error.message; }
       return;
     }
-    if (channel === 'email' && !sendAllEmail && !selectedEmailIds.length) { feedback.textContent = 'Select at least one opted-in account, or choose all opted-in accounts.'; return; }
+    if (channel === 'email' && !sendAllEmail && !selectedEmailIds.length) { feedback.textContent = 'Select at least one account, or choose all opted-in accounts.'; return; }
     if (channel === 'email' && (!!linkLabel !== !!linkUrl)) { feedback.textContent = 'Add both the button label and its HTTPS destination.'; return; }
     if (channel === 'email' && !confirm(sendAllEmail
       ? 'Send this email to all accounts that opted in to announcement emails? Accounts that opted out will not receive it.'
-      : 'Send this email to the selected opted-in accounts? Accounts that opted out will not receive it.')) return;
+      : 'Send this email to the selected accounts, regardless of their announcement preference?')) return;
     noticeBtn.disabled = true; emailBtn.disabled = true; feedback.textContent = 'Sending…';
     try {
       const path = channel === 'email' ? '/api/admin/email/broadcast' : '/api/admin/notifications/broadcast';
@@ -1264,8 +1264,8 @@
       if (!res.ok) throw new Error(data.error || 'Could not send message.');
       if (channel === 'email') {
         feedback.textContent = data.recipients === 0
-          ? 'No selected accounts are opted in to announcement emails.'
-          : 'Email sent to ' + (data.sent || 0) + ' opted-in account(s)' + (data.failed ? ' · ' + data.failed + ' failed.' : '.') + (data.optedOutExcluded ? ' ' + data.optedOutExcluded + ' opted-out or unavailable account(s) were excluded.' : '');
+          ? 'No selected accounts have an available email address.'
+          : 'Email sent to ' + (data.sent || 0) + ' account(s)' + (data.failed ? ' · ' + data.failed + ' failed.' : '.') + (data.unavailableExcluded ? ' ' + data.unavailableExcluded + ' unavailable account(s) were excluded.' : '');
       } else {
         feedback.textContent = 'In-app notification sent to ' + (data.sent || 0) + ' account(s).';
       }

@@ -194,37 +194,46 @@
     const jsonFence = /^ {0,3}`{3,}json[ \t]*\r?\n([\s\S]*?)^ {0,3}`{3,}[ \t]*(?=\r?$)/gim;
     const lessonType = /"type"\s*:\s*"interactive_visualization"/;
 
+    const isLessonEnvelope = raw => lessonType.test(raw) ||
+        /^\{\s*"type"\s*:\s*"json_object"\s*,\s*"text"\s*:/.test(raw);
+
     function findBlock(source) {
-        return fence.exec(source) || Array.from(source.matchAll(jsonFence)).find(match => lessonType.test(match[1]));
+        return fence.exec(source) || Array.from(source.matchAll(jsonFence)).find(match => isLessonEnvelope(match[1].trim()));
     }
 
     function hasPayload(source) {
-        return Boolean(findBlock(String(source || '')));
+        const input = String(source || '').trim();
+        return Boolean(findBlock(input)) || (input.startsWith('{') && isLessonEnvelope(input));
     }
 
     function read(source) {
         const block = findBlock(source);
         const prose = block ? source.replace(block[0], '').trim() : source.trim();
         const raw = (block ? block[1] : source).trim().replace(/^`{3}(?:json)?\s*/i, '').replace(/\s*`{3}$/i, '');
-        if (!block && (!raw.startsWith('{') || !lessonType.test(raw))) return null;
+        if (!block && (!raw.startsWith('{') || !isLessonEnvelope(raw))) return null;
         try {
             if (raw.length > 128000) return { prose, data: null, reason: 'oversized_payload' };
             const data = JSON.parse(raw);
-            if (!data || data.type !== 'interactive_visualization' || !Array.isArray(data.visualizations)) {
+            if (!data || !['interactive_visualization', 'json_object'].includes(data.type)) {
                 return { prose, data: null, reason: 'invalid_envelope' };
             }
             return { prose: block ? prose : '', data };
         } catch (_) {
-            return { prose: block ? prose : '', data: null, reason: 'invalid_json' };
+            const field = /"text"\s*:\s*("(?:[^"\\]|\\[\s\S])*")/.exec(raw);
+            let recovered = '';
+            if (field) {
+                try { recovered = text(JSON.parse(field[1]), 10000); } catch (_) {}
+            }
+            return { prose: (block ? prose : '') || recovered, data: null, reason: 'invalid_json' };
         }
     }
 
     function parse(input) {
         const result = read(String(input || ''));
-        if (!result?.data) return null;
-        const candidates = validate(result.data.visualizations);
+        if (!result) return null;
+        const candidates = validate(Array.isArray(result.data?.visualizations) ? result.data.visualizations : []);
         const visualizations = candidates.filter(Boolean);
-        if (!visualizations.length) return null;
+        if (!visualizations.length) return { text: (result.prose || text(result.data?.text, 10000)).replace(markers, '').trim() || 'This response could not be displayed. Use Retry to generate it again.', visualizations: [] };
         const sheetSummary = visualizations.find(visual => visual.type === 'study_sheet')?.blocks
             .find(block => block.kind === 'text')?.text;
         const prose = result.prose || text(result.data.text, 10000) || sheetSummary || 'Explore the visual below.';
@@ -288,7 +297,7 @@
         if (!source.trim()) return source;
         const reply = read(source);
         const route = teachingRoute(String(prompt || ''));
-        const candidates = validate(reply?.data?.visualizations || []);
+        const candidates = validate(Array.isArray(reply?.data?.visualizations) ? reply.data.visualizations : []);
         const showcase = guided && studySheet?.wantsShowcase(prompt);
         if (showcase) {
             for (const visual of candidates) {

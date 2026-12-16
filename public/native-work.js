@@ -31,6 +31,7 @@ function workToolFor(text){
     return /^(?:please )?(?:generate|create|make|draw)\s+(?:me\s+)?(?:an?\s+)?(?:AI\s+)?(image|video)\b/i.exec(text)?.[1]?.toLowerCase();
 }
 function safeMediaUrl(value,kind){
+    if (typeof value !== 'string' || !value.trim()) return '';
     try{
         const url=new URL(value,location.origin);
         if(url.origin===location.origin&&kind==='video'&&/^\/api\/studio\/videos\/[\w-]+$/.test(url.pathname))return url.href;
@@ -79,16 +80,28 @@ function restoreGeneratedVideoPlay(video){
 function renderWorkMedia(media){
     const generated=generatedWorkMedia(media);
     if(generated)return renderGeneratedWorkMedia(media,generated);
-    const items=Array.isArray(media.items)?media.items:[];
-    return '<div class="native-media">'+items.map(item=>{
-        if(!item?.url)return '';
-        const url=safeMediaUrl(item.url,item.kind);
-        if(!url)return '';
-        const src=escapeAttr(url);
-        return item.kind==='video'
-            ? '<div><video controls playsinline preload="metadata" src="'+src+'"></video><div class="native-preview-actions"><button type="button" data-url="'+src+'" data-kind="video" onclick="previewWorkMedia(this)">Preview</button><a href="'+src+'" download>Download video</a></div></div>'
-            : '<button type="button" class="native-preview-image" data-url="'+src+'" data-kind="image" onclick="previewWorkMedia(this)" aria-label="View image"><img loading="lazy" decoding="async" referrerpolicy="no-referrer" src="'+src+'" alt=""><span class="native-image-caption">View image <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6m0-6-7 7M10 20H4v-6m0 6 7-7"/></svg></span></button>';
-    }).join('')+'</div>';
+    const items = (Array.isArray(media.items) ? media.items : []).filter(item => item && safeMediaUrl(item.url,item.kind));
+    if (!items.length) return '';
+    const cards = items.map(item => {
+        const src = escapeAttr(safeMediaUrl(item.url,item.kind));
+        const video = item.kind === 'video';
+        const poster = video ? safeMediaUrl(item.poster,'image') : safeMediaUrl(item.poster || item.url,'image');
+        const author = escapeAttr(String(item.photographer || 'Pexels contributor'));
+        const duration = Number(item.duration);
+        const durationLabel = video && Number.isFinite(duration) && duration > 0 ? Math.round(duration) + ' sec' : '';
+        const image = poster ? '<img loading="lazy" decoding="async" referrerpolicy="no-referrer" alt="" src="'+escapeAttr(poster)+'">' : '';
+        const badge = video ? '<span class="find-media-play" aria-hidden="true">▶</span>' : '';
+        const source = safeMediaUrl(item.source,'image');
+        const attribution = source && new URL(source).hostname === 'www.pexels.com'
+            ? '<a href="'+escapeAttr(source)+'" target="_blank" rel="noopener noreferrer">'+author+' ↗</a>' : '<span>'+author+'</span>';
+        return '<article class="find-media-card"><button type="button" class="find-media-preview" data-url="'+src+
+            '" data-kind="'+(video?'video':'image')+'" onclick="previewWorkMedia(this)" aria-label="Preview '+(video?'video':'image')+' by '+author+'">'+
+            image+badge+(durationLabel?'<span class="find-media-duration">'+durationLabel+'</span>':'')+
+            '</button><div class="find-media-credit">'+attribution+'</div></article>';
+    });
+    return '<section class="find-media-results" aria-label="Find Media results"><header><strong>'+
+        (items[0].kind==='video'?'Video clips':'Photos')+'</strong><span>'+items.length+' from Pexels</span></header>'+
+        '<div class="find-media-grid">'+cards.join('')+'</div></section>';
 }
 async function workRequest(path,signal,body){
     const response=await apiFetch(path,body?{method:'POST',body:JSON.stringify(body),signal}:{cache:'no-store',signal});
@@ -189,9 +202,17 @@ async function sendWorkMedia(tool,text){
         }else{
             const clips=/\b(?:video|clips?)\b/i.test(text);
             const result=await workRequest('/api/imagine/search?type='+(clips?'video':'photo')+'&query='+encodeURIComponent(text.replace(/^(?:find|search for)\s+/i,'')),controller.signal);
-            media={items:(result.results||[]).slice(0,8).map(item=>({kind:clips?'video':'image',url:item.image||item.preview}))};
+            const results = Array.isArray(result.results) ? result.results : [];
+            media = { items: results.filter(Boolean).map(item => ({
+                kind: clips ? 'video' : 'image',
+                url: clips ? item.preview : item.image || item.preview,
+                poster: clips ? item.poster : item.preview,
+                photographer: item.photographer,
+                source: item.pexelsUrl,
+                duration: item.duration
+            })).filter(item => safeMediaUrl(item.url,item.kind)).slice(0,8) };
         }
-        append('ai',tool==='search'?(media.items.length?'Media from Pexels':'No media found. Try a more specific search.'):(media.kind==='video'?'Generated video':media.edited?'Edited image':'Generated image'),media);
+        append('ai',tool==='search'?(media.items.length?'I found '+(media.items[0].kind==='video'?'these clips.':'these photos.'):'No media found. Try a different keyword or specify photos or video clips.'):(media.kind==='video'?'Generated video':media.edited?'Edited image':'Generated image'),media);
         void loadPlanStatus();
     }catch(error){
         if(controller.signal.aborted){if(started)append('ai','Video generation may continue. Check Profile for the finished clip.');}

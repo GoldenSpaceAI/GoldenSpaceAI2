@@ -159,3 +159,18 @@ body.gsa-chat .composer-tool-chip {
 }
 body.gsa-chat #plusBtn.has-tool{color:var(--product-accent)}
 body.gsa-chat #plusMenu [aria-pressed=true]{background:var(--product-accent-wash);box-shadow:inset 0 0 0 1px var(--product-accent)}
+
+.find-media-results { max-width: 760px; margin-block: 12px; }
+.find-media-results header { display:flex; justify-content:space-between; align-items:baseline; gap:12px; margin-bottom:10px; }
+.find-media-results header span, .find-media-credit { font-size:.8rem; }
+.find-media-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+.find-media-card { overflow:hidden; border:1px solid var(--border, #8885); border-radius:14px; }
+.find-media-preview { position:relative; display:block; width:100%; aspect-ratio:16/10; border:0; padding:0; cursor:pointer; background:#24211b; }
+.find-media-preview img { display:block; width:100%; height:100%; object-fit:cover; }
+.find-media-preview:focus-visible { outline:3px solid #b88e33; outline-offset:-4px; }
+.find-media-play, .find-media-duration { position:absolute; color:white; background:#14120ee8; border-radius:999px; }
+.find-media-play { inset:50% auto auto 50%; transform:translate(-50%,-50%); padding:10px 14px; }
+.find-media-duration { right:8px; bottom:8px; padding:4px 8px; font-size:.75rem; }
+.find-media-credit { padding:8px 10px; overflow-wrap:anywhere; }
+.find-media-credit a { color:inherit; text-decoration:underline; text-underline-offset:3px; }
+@media(max-width:480px) { .find-media-grid { gap:8px; } .find-media-credit { padding:6px 8px; } }

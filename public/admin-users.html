@@ -987,10 +987,10 @@
       const studioSummary = '<div class="usage-media-grid" aria-label="Created media">' +
         '<article class="usage-media-card"><span class="usage-media-icon" aria-hidden="true">▧</span>' +
           '<span class="usage-media-title">Images created</span><strong>' + escapeHtml(countLabel(imageTotal)) + '</strong>' +
-          '<small>' + escapeHtml(media.images ? media.images.today + ' today · includes edits' : 'Count temporarily unavailable') + '</small></article>' +
+          '<small>' + escapeHtml(media.images ? fmtUsd(media.images.costUsd) + ' generation cost · ' + media.images.today + ' today · includes edits' : 'Count temporarily unavailable') + '</small></article>' +
         '<article class="usage-media-card"><span class="usage-media-icon" aria-hidden="true">▶</span>' +
           '<span class="usage-media-title">Videos created</span><strong>' + escapeHtml(countLabel(videoTotal)) + '</strong>' +
-          '<small>' + escapeHtml(media.videos ? 'Completed videos saved to this account' : 'Count temporarily unavailable') + '</small></article>' +
+          '<small>' + escapeHtml(media.videos ? fmtUsd(media.videos.costUsd) + ' recorded generation cost' + (media.videos.unpriced ? ' · ' + media.videos.unpriced + ' older without cost data' : '') : 'Count temporarily unavailable') + '</small></article>' +
         '</div><article class="usage-detail-quota">' +
         '<div class="usage-detail-quota-head"><strong>Studio activity & credits</strong><span>live account data</span></div>' +
         '<div class="usage-detail-meta">' +

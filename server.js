@@ -170,8 +170,8 @@ input{width:100%;border:1px solid GrayText}
 button{border:0;background:#d4af37;color:#201a08;font-weight:650;cursor:pointer}
 :focus-visible{outline:2px solid Highlight;outline-offset:2px}
 </style>
-<main><h1>Unlock access</h1>${message ? '<p role="alert">' + message + '</p>' : ''}<form method="post" action="/unlock">
-<label for="code">Access code</label><input id="code" name="code" type="password" autocomplete="current-password" maxlength="256" required>
+<main><h1>Unlock access</h1>${message ? '<p role="alert">' + message + '</p>' : ''}<p id="hint">Step 1 of 2 · Paste the access code from Render (ADMIN_UNLOCK_CODE). Your admin passkey and PIN come next.</p><form method="post" action="/unlock" autocomplete="off">
+<label for="code">Access code</label><input id="code" name="code" type="password" aria-describedby="hint" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" data-1p-ignore data-lpignore="true" maxlength="512" required>
 <button type="submit">Continue</button></form></main></html>`);
 }
 
@@ -191,9 +191,12 @@ app.post('/unlock', requireAdminUnlockPage, express.urlencoded({ extended: false
         res.set('Retry-After', '900');
         return renderAdminUnlockForm(res, 429, 'Too many attempts. Wait 15 minutes before trying again.');
     }
-    const code = req.body?.code;
-    if (typeof code !== 'string' || !adminSecretMatches(code.trim(), ADMIN_UNLOCK_CODE)) {
-        return renderAdminUnlockForm(res, 401, 'The access code didn’t match. Check it and try again.');
+    const code = typeof req.body?.code === 'string' ? req.body.code.trim() : '';
+    if (code.length < 32 || code.length > 256) {
+        return renderAdminUnlockForm(res, 400, 'Paste the full access code (32–256 characters). Check for an autofilled password.');
+    }
+    if (!adminSecretMatches(code, ADMIN_UNLOCK_CODE)) {
+        return renderAdminUnlockForm(res, 401, 'The access code didn’t match. Check the current code on the live Render service.');
     }
 
     const payload = Date.now() + ADMIN_UNLOCK_MS + '.' + crypto.randomBytes(16).toString('hex');

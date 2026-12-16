@@ -1,6 +1,37 @@
 'use strict';
 
 function mount(app, { auth, plansStore, requireAdmin, getStudioVideoPool }) {
+    let tourSchema;
+    async function accountTour(req, res) {
+        res.set('Cache-Control', 'private, no-store');
+        const user = auth.readUserFromReq(req);
+        if (!user?.id) return res.sendStatus(401);
+        try {
+            const pool = auth.getPool();
+            if (!tourSchema) {
+                tourSchema = pool.query(`
+                    CREATE TABLE IF NOT EXISTS account_product_tours (
+                        user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                        version INTEGER NOT NULL,
+                        PRIMARY KEY (user_id, version)
+                    )
+                `).catch(error => { tourSchema = null; throw error; });
+            }
+            await tourSchema;
+            if (req.method === 'POST') {
+                await pool.query('INSERT INTO account_product_tours (user_id, version) VALUES ($1, 2) ON CONFLICT DO NOTHING', [user.id]);
+                return res.json({ seen: true });
+            }
+            const result = await pool.query('SELECT 1 FROM account_product_tours WHERE user_id = $1 AND version = 2', [user.id]);
+            return res.json({ seen: result.rowCount > 0 });
+        } catch (error) {
+            console.error('Product tour status:', error.code || error.name);
+            return res.sendStatus(503);
+        }
+    }
+    app.get('/api/product-tour', accountTour);
+    app.post('/api/product-tour', accountTour);
+
     app.get('/api/admin/notifications/sent', async (req, res) => {
         res.set('Cache-Control', 'private, no-store');
         if (!requireAdmin(req, res)) return;

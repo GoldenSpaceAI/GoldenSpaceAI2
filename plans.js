@@ -2484,7 +2484,7 @@ function createPlansStore(dataDir, options = {}) {
     }
 
     function recordFeatureUsage(ownerKey, feature) {
-        if (!ownerKey || !['images', 'documents', 'code', 'studioGames', 'studioFiles'].includes(feature)) return;
+        if (!ownerKey || !['images', 'videos', 'documents', 'code', 'studioGames', 'studioFiles'].includes(feature)) return;
         const u = ensureUsage(ownerKey);
         const day = utcDayKey();
         if (!u.featureUsage || u.featureUsage.day !== day) u.featureUsage = { day, images: 0, videos: 0, documents: 0, code: 0, studioGames: 0, studioFiles: 0 };

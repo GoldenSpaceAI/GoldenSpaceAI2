@@ -5215,7 +5215,7 @@ app.get('/api/admin/users', async (req, res) => {
     });
 });
 
-app.get('/api/admin/users/:userId/usage', (req, res) => {
+app.get('/api/admin/users/:userId/usage', async (req, res) => {
     if (!requireAdmin(req, res)) return;
     const userId = String(req.params.userId || '');
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(userId)) {
@@ -5223,8 +5223,36 @@ app.get('/api/admin/users/:userId/usage', (req, res) => {
     }
     try {
         const ownerKey = plansStore.accountOwnerKey(userId);
-        // Same usage snapshot shown to the account owner plus read-only Studio activity.
+        // Counts include previously saved creations, including image edits.
+        // A failed storage query stays unavailable instead of appearing as zero.
+        const mediaCounts = { images: null, videos: null };
+        const pool = auth && typeof auth.getPool === 'function' ? auth.getPool() : null;
+        if (pool) {
+            const [images, videos] = await Promise.allSettled([
+                ensureStudioUsageTable().then(imagePool => imagePool.query('SELECT COALESCE(SUM(images_used), 0) AS total, COALESCE(SUM(images_used) FILTER (WHERE day_key = CURRENT_DATE), 0) AS today, COALESCE(SUM(cost_usd), 0) AS cost_usd FROM studio_image_usage WHERE owner_key = $1', [ownerKey])),
+                getStudioVideoPool().then(videoPool => videoPool.query('SELECT COUNT(*) AS total, COALESCE(SUM(cost_usd), 0) AS cost_usd, COUNT(*) FILTER (WHERE cost_usd IS NULL) AS unpriced FROM studio_videos WHERE owner_key = $1', [ownerKey]))
+            ]);
+            if (images.status === 'fulfilled') {
+                mediaCounts.images = {
+                    total: Number(images.value.rows[0].total) || 0,
+                    today: Number(images.value.rows[0].today) || 0,
+                    costUsd: Number(images.value.rows[0].cost_usd) || 0
+                };
+            } else if (images.reason?.code !== '42P01') {
+                console.error('Admin image count unavailable:', images.reason?.code || images.reason?.name);
+            }
+            if (videos.status === 'fulfilled') {
+                mediaCounts.videos = {
+                    total: Number(videos.value.rows[0].total) || 0,
+                    costUsd: Number(videos.value.rows[0].cost_usd) || 0,
+                    unpriced: Number(videos.value.rows[0].unpriced) || 0
+                };
+            } else if (videos.reason?.code !== '42P01') {
+                console.error('Admin video count unavailable:', videos.reason?.code || videos.reason?.name);
+            }
+        }
         return res.json({
+            mediaCounts,
             ...plansStore.getPlanStatusUi(ownerKey),
             featureUsage: plansStore.getFeatureUsage(ownerKey),
             credits: plansStore.getCredits(ownerKey),
@@ -5615,15 +5643,15 @@ async function getStudioVideoPool() {
                 owner_key TEXT NOT NULL,
                 content BYTEA NOT NULL
             )
-        `).catch(error => { studioVideoTable = null; throw error; });
+        `).then(() => pool.query('ALTER TABLE studio_videos ADD COLUMN IF NOT EXISTS cost_usd NUMERIC(12,6)')).catch(error => { studioVideoTable = null; throw error; });
     }
     await studioVideoTable;
     return pool;
 }
 
-async function saveStudioVideo(id, ownerKey, content) {
+async function saveStudioVideo(id, ownerKey, content, costUsd) {
     const pool = await getStudioVideoPool();
-    await pool.query('INSERT INTO studio_videos (id, owner_key, content) VALUES ($1, $2, $3)', [id, ownerKey, content]);
+    await pool.query('INSERT INTO studio_videos (id, owner_key, content, cost_usd) VALUES ($1, $2, $3, $4)', [id, ownerKey, content, costUsd]);
 }
 
 app.get('/api/studio/videos/:id', async (req, res) => {
@@ -5710,7 +5738,7 @@ app.post('/api/studio/generate-video', async (req, res) => {
             const content = await renderStudioVideo({ apiKey, prompt, quality, duration, format, model }, {
                 onAssembly() { job.status = 'assembling'; }
             });
-            await saveStudioVideo(id, account.ownerKey, content);
+            await saveStudioVideo(id, account.ownerKey, content, costUsd);
         } catch (error) {
             console.error('Studio video generation:', error.message);
             try {

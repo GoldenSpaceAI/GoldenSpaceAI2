@@ -149,10 +149,16 @@ async function run() {
                     const b = request.postDataJSON();
                     return route.fulfill({json:{html:require('../mail').announcementEmail(b.title,b.message,b.linkLabel,b.linkUrl,'#')}});
                 }
+                if (request.url().endsWith('/api/admin/users')) return route.fulfill({json:{ok:true,users:[{id:'11111111-1111-4111-8111-111111111111',email:'test@example.org',plan:'free'}],meta:{}}});
+                if (request.url().includes('/api/admin/users/11111111-1111-4111-8111-111111111111/usage')) return route.fulfill({json:{plan:'free',label:'Free',quotas:[],featureUsage:{},credits:{available:{}},feedback:{},mediaCounts:{images:{total:12,today:2,costUsd:0.24},videos:{total:3,costUsd:1.35,unpriced:1}}}});
                 if (request.method()==='POST') sent = true;
                 return route.fulfill({json:{ok:true,users:[]}});
             });
             await page.goto(url+'/admin-users.html');
+            await page.locator('tr.user-row-clickable').first().click();
+            assert.match(await page.locator('#usageDetailQuotas').innerText(), /Images created\s+12\s+\$0\.2400 generation cost/);
+            assert.match(await page.locator('#usageDetailQuotas').innerText(), /Videos created\s+3\s+\$1\.35 recorded generation cost/);
+            await page.locator('.usage-detail-close').click();
             await page.fill('#broadcastTitle','A new guide');
             await page.fill('#broadcastMessage','Welcome');
             await page.fill('#broadcastLinkLabel','Explore');

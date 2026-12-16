@@ -398,6 +398,7 @@
 .whatsapp-footer {display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding-top:14px;border-top:1px solid var(--border,#ccc)}
 #activationStatus {margin:0;overflow-wrap:anywhere}
 @media(max-width:560px){.whatsapp-fields{grid-template-columns:1fr}.whatsapp-footer .btn{width:100%}}
+.credit-workspace{max-width:840px;margin:14px auto}.credit-workspace .hero{margin-bottom:20px}.credit-workspace form{display:grid;gap:18px}.credit-note{color:var(--muted);font-size:13px;margin:6px 0 0}.credit-workspace input[type="number"],.credit-workspace input[type="search"]{width:100%;padding:11px 14px;border:1px solid var(--border);border-radius:10px;background:var(--bg);color:var(--text);font:inherit}
 </style>
 </head>
 <body class="gsa-polished gsa-site-page gsa-admin">
@@ -452,6 +453,25 @@
         <p id="activationStatus" role="status"></p></div>
       </form>
     </div>
+    <div class="card credit-workspace">
+      <div class="hero"><h2>Grant account credits</h2><p>Add AI and Media credits to a selected account with a separate expiry.</p></div>
+      <form id="creditForm">
+        <div><label for="creditSearch">Find an account</label>
+          <input id="creditSearch" type="search" placeholder="Search name or email" autocomplete="off">
+          <label for="creditUser">Account</label>
+          <select id="creditUser" required disabled><option value="">Loading accounts…</option></select>
+          <p id="creditAccountsStatus" class="credit-note" role="status"></p></div>
+        <div class="whatsapp-fields">
+          <div><label for="creditAi">AI credits</label><input id="creditAi" type="number" min="0" max="1000000" step="1" value="0" required inputmode="numeric"></div>
+          <div><label for="creditMedia">Media credits</label><input id="creditMedia" type="number" min="0" max="1000000" step="1" value="0" required inputmode="numeric"></div>
+        </div>
+        <div><label for="creditExpiry">Credit expiry</label>
+          <select id="creditExpiry"><option value="30">1 month · 30 days</option><option value="365">1 year · 365 days</option><option value="custom">Custom days</option></select>
+          <div id="creditCustomWrap" hidden><label for="creditCustomDays">Expires after</label><input id="creditCustomDays" type="number" min="1" step="1" inputmode="numeric" placeholder="Number of days" disabled required></div>
+        </div>
+        <div class="whatsapp-footer"><button class="btn primary" type="submit">Grant credits</button><p id="creditStatus" role="status" aria-live="polite"></p></div>
+      </form>
+    </div>
   </section>
 </main>
 <script>
@@ -474,6 +494,7 @@
   async function loadUsers() {
     const { res } = await api('/api/admin/whatsapp-payments');
     showApp(res.ok);
+    if (res.ok) await loadCreditAccounts();
   }
   document.getElementById('loginForm').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -552,6 +573,82 @@
   }
   form.addEventListener('change', syncDuration);
   syncDuration();
+  let creditAccounts = [];
+  let lastCreditAttempt;
+  const creditForm = document.getElementById('creditForm');
+  const creditStatus = document.getElementById('creditStatus');
+  const creditSelect = document.getElementById('creditUser');
+  function filterCreditAccounts() {
+    const query = document.getElementById('creditSearch').value.trim().toLowerCase();
+    const current = creditSelect.value;
+    const matches = creditAccounts.filter(u => (u.email + ' ' + (u.name || '')).toLowerCase().includes(query)).slice(0, 250);
+    creditSelect.replaceChildren(new Option(matches.length ? 'Select an account' : 'No matching accounts', ''));
+    matches.forEach(u => creditSelect.add(new Option(u.email + (u.name ? ' · ' + u.name : ''), u.id)));
+    if (matches.some(u => u.id === current)) creditSelect.value = current;
+    creditSelect.disabled = !matches.length;
+  }
+  async function loadCreditAccounts() {
+    const label = document.getElementById('creditAccountsStatus');
+    label.textContent = 'Loading accounts…';
+    try {
+      const {res, data} = await api('/api/admin/users');
+      if (!res.ok) throw new Error(data.error || 'Could not load accounts.');
+      creditAccounts = (Array.isArray(data.users) ? data.users : []).filter(u => u.id && u.email);
+      filterCreditAccounts();
+      label.textContent = creditAccounts.length + ' accounts available.';
+    } catch (error) {
+      creditSelect.disabled = true;
+      label.textContent = error.message || 'Could not load accounts. Refresh the page to retry.';
+    }
+  }
+  document.getElementById('creditSearch').addEventListener('input', filterCreditAccounts);
+  function syncCreditExpiry() {
+    const custom = document.getElementById('creditExpiry').value === 'custom';
+    document.getElementById('creditCustomWrap').hidden = !custom;
+    document.getElementById('creditCustomDays').disabled = !custom;
+  }
+  document.getElementById('creditExpiry').addEventListener('change', syncCreditExpiry);
+  syncCreditExpiry();
+  creditForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    const userId = creditSelect.value;
+    const account = creditAccounts.find(u => u.id === userId);
+    const aiCredits = Number(document.getElementById('creditAi').value);
+    const mediaCredits = Number(document.getElementById('creditMedia').value);
+    const expiry = document.getElementById('creditExpiry').value;
+    const durationDays = Number(expiry === 'custom' ? document.getElementById('creditCustomDays').value : expiry);
+    if (!account || !Number.isSafeInteger(aiCredits) || !Number.isSafeInteger(mediaCredits) ||
+        aiCredits < 0 || mediaCredits < 0 || aiCredits + mediaCredits < 1 ||
+        aiCredits > 1000000 || mediaCredits > 1000000 ||
+        !Number.isSafeInteger(durationDays) || durationDays < 1 ||
+        !Number.isFinite(new Date(Date.now() + durationDays * 86400000).getTime())) {
+      creditStatus.textContent = 'Choose an account, at least one credit, and a valid expiry in whole days.';
+      return;
+    }
+    if (!confirm('Grant ' + aiCredits + ' AI and ' + mediaCredits + ' Media credits to ' + account.email + ' for ' + durationDays + ' days?')) return;
+    const key = JSON.stringify([userId, aiCredits, mediaCredits, durationDays]);
+    if (!lastCreditAttempt || lastCreditAttempt.key !== key) lastCreditAttempt = {key, id: crypto.randomUUID()};
+    const button = creditForm.querySelector('button[type="submit"]');
+    button.disabled = true;
+    creditStatus.textContent = 'Granting credits…';
+    try {
+      const {res, data} = await api('/api/admin/whatsapp-credits', {
+        method: 'POST', headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({userId, aiCredits, mediaCredits, durationDays, requestId:lastCreditAttempt.id})
+      });
+      if (!res.ok) {
+        creditStatus.textContent = data.error || 'Credit grant could not be confirmed.';
+        if (res.status === 401) showApp(false);
+        return;
+      }
+      creditStatus.textContent = (data.already ? 'Already granted. ' : 'Granted. ') +
+        data.email + ' · Expires ' + new Date(data.expiresAt).toLocaleString() +
+        ' · Available ' + data.available.studioAi + ' AI / ' + data.available.media + ' Media credits.';
+      lastCreditAttempt = null;
+    } catch {
+      creditStatus.textContent = 'Connection lost. Retry with the same details to confirm the grant.';
+    } finally { button.disabled = false; }
+  });
   loadUsers().catch(() => showApp(false));
 </script>
 </body>

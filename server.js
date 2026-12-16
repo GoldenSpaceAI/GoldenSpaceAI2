@@ -5127,6 +5127,8 @@ app.post('/api/admin/pause', async (req, res) => {
     res.json({ ok: true, ...state });
 });
 
+require('./adminMediaCredits').mount(app, { auth, plansStore, requireAdmin, getStudioVideoPool });
+
 app.get('/api/admin/whatsapp-payments', (req, res) => {
     if (requireAdmin(req, res)) res.json({ ok: true });
 });

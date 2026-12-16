@@ -1337,9 +1337,9 @@ function createAuth(options = {}) {
         const selectedIds = Array.isArray(options.userIds) ? [...new Set(options.userIds.map(String))] : null;
         const users = await p.query(`
             SELECT u.id, u.email FROM users u
-            INNER JOIN user_notification_preferences pref ON pref.user_id = u.id AND pref.email_announcements = TRUE
+            LEFT JOIN user_notification_preferences pref ON pref.user_id = u.id
             WHERE u.email IS NOT NULL AND btrim(u.email) <> ''
-              AND ($1::uuid[] IS NULL OR u.id = ANY($1::uuid[]))
+              AND (($1::uuid[] IS NULL AND pref.email_announcements IS TRUE) OR u.id = ANY($1::uuid[]))
             ORDER BY u.created_at
         `, [selectedIds]);
         const recipients = users.rows;
@@ -1381,7 +1381,7 @@ function createAuth(options = {}) {
                 console.error('Resend broadcast batch error:', error.message);
             }
         }
-        return { ok: failed === 0, sent, failed, recipients: recipients.length, optedOutExcluded: selectedIds ? Math.max(0, selectedIds.length - recipients.length) : 0 };
+        return { ok: failed === 0, sent, failed, recipients: recipients.length, unavailableExcluded: selectedIds ? Math.max(0, selectedIds.length - recipients.length) : 0 };
     }
 
     async function listUsersForAdmin() {

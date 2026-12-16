@@ -5522,9 +5522,6 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
         const LIVE_SILENCE_MS = 650;
         const TTS_PLAYBACK_SPEED = 1.25;
         const LIVE_FLUSH_MS = 140;
-        const LIVE_ENTER_MS = 80;
-        const LIVE_RELISTEN_MS = 80;
-        const LIVE_PAGE_ENTER_MS = 100;
         let recognition = null;
         let speaking = false;
         let ttsAudio = null;
@@ -5546,7 +5543,6 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
         let stickToBottom = true;
         let streamPaintRaf = null;
         let streamTargetText = '';
-        let micPermissionGranted = false;
         let webSearchEnabled = false;
         let globalInstructions = '';
         let responseStyle = 'goldeno';
@@ -6462,10 +6458,16 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
                 });
             }
             initSpeechRecognition();
+            document.querySelector('.composer-live-link')?.addEventListener('click', function(event) {
+                if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+                event.preventDefault();
+                enterLiveMode();
+                if (liveModeActive) startLiveMic();
+            });
             initTtsSettings();
             syncSendLiveButton();
             if (location.pathname === '/live' || location.pathname === '/live.html') {
-                setTimeout(function() { try { enterLiveMode(); } catch (e) {} }, LIVE_PAGE_ENTER_MS);
+                enterLiveMode();
             }
             updateModelUI();
             bindTitleEdit();
@@ -6477,11 +6479,13 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
             document.addEventListener('visibilitychange', function() {
                 if (document.visibilityState === 'visible') loadPlanStatus();
             });
-            document.body.addEventListener('click', requestMicPermission, { once: true });
             const messageInput = document.getElementById('messageInput');
             if (messageInput) messageInput.addEventListener('paste', handleComposerPaste);
             document.addEventListener('keydown', function(e) {
-                if (e.key === 'Escape' && isRecording) {
+                if (e.key === 'Escape' && liveModeActive) {
+                    e.preventDefault();
+                    exitLiveMode();
+                } else if (e.key === 'Escape' && (isRecording || voiceSessionActive)) {
                     e.preventDefault();
                     cancelVoiceInput();
                 } else if (e.key === 'Escape') {
@@ -6508,13 +6512,20 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
             });
         }
 
-        function requestMicPermission() {
-            if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-                navigator.mediaDevices.getUserMedia({ audio: true })
-                    .then(function() { micPermissionGranted = true; })
-                    .catch(function() { micPermissionGranted = false; });
+        window.addEventListener('pagehide', function() {
+            voiceCancelled = true;
+            voiceSessionActive = false;
+            liveMicOpen = false;
+            isRecording = false;
+            if (recognition) recognition.abort();
+            setMicDictateState(false);
+            showListeningOverlay(false);
+            if (liveModeActive) {
+                clearLiveSilenceTimer();
+                setLivePhase('ready');
+                updateLiveMicButton();
             }
-        }
+        });
 
         function toggleWebSearch() {
             webSearchEnabled = !webSearchEnabled;
@@ -8254,6 +8265,7 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
             if (liveModeActive) { exitLiveMode(); return; }
             if (!composerHasContent() && recognition) {
                 enterLiveMode();
+                if (liveModeActive) startLiveMic();
                 return;
             }
             sendMessage();
@@ -11033,15 +11045,6 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
             } else if (location.pathname === '/live') {
                 livePushedUrl = true;
             }
-            if (!micPermissionGranted) {
-                try { requestMicPermission(); } catch (e) {}
-            }
-            // Auto-start listening (Grok-like)
-            setTimeout(function() {
-                if (liveModeActive && !liveMuted && !liveMicOpen && !liveSending && !isSending) {
-                    startLiveMic();
-                }
-            }, LIVE_ENTER_MS);
         }
 
         function exitLiveMode() {
@@ -11140,22 +11143,6 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
             updateLiveInterimDisplay('');
             setLivePhase('listening');
             updateLiveMicButton();
-            if (!micPermissionGranted) {
-                requestMicPermission();
-                setTimeout(function() {
-                    if (!liveModeActive) return;
-                    if (micPermissionGranted) {
-                        try { recognition.start(); } catch (e) { liveMicOpen = false; setLivePhase('ready'); updateLiveMicButton(); }
-                    } else {
-                        showToast('Please allow microphone access first.', 'err', 4500);
-                        liveMicOpen = false;
-                        voiceSessionActive = false;
-                        setLivePhase('ready');
-                        updateLiveMicButton();
-                    }
-                }, 200);
-                return;
-            }
             try { recognition.start(); } catch (e) {
                 liveMicOpen = false;
                 voiceSessionActive = false;
@@ -11214,14 +11201,6 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
                 if (liveModeActive && !speaking) {
                     setLivePhase('ready');
                     updateLiveMicButton();
-                    // Auto-listen for next turn unless muted
-                    if (!liveMuted && !liveMicOpen && !isSending) {
-                        setTimeout(function() {
-                            if (liveModeActive && !liveMuted && !liveMicOpen && !liveSending && !isSending && !speaking) {
-                                startLiveMic();
-                            }
-                        }, LIVE_RELISTEN_MS);
-                    }
                 }
             }
         }
@@ -11524,7 +11503,11 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
             recognition.interimResults = true;
             recognition.lang = 'en-US';
             
-            recognition.onstart = function() { 
+            recognition.onstart = function() {
+                if (!voiceSessionActive || voiceCancelled) {
+                    recognition.abort();
+                    return;
+                }
                 isRecording = true;
                 voiceSessionActive = true;
                 if (liveModeActive) {
@@ -11567,7 +11550,6 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
                 console.error('Speech error:', event.error);
                 if (event.error === 'not-allowed') {
                     showToast('Microphone access denied. Please allow it in browser settings.', 'err', 4500);
-                    micPermissionGranted = false;
                     voiceCancelled = true;
                     voiceSessionActive = false;
                     liveMicOpen = false;
@@ -11592,14 +11574,8 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
             recognition.onend = function() {
                 if (liveModeActive) {
                     isRecording = false;
-                    // Keep listening while mic is open; silence timer handles auto-send
-                    if (voiceSessionActive && !voiceCancelled && liveMicOpen && !liveSending) {
-                        try { recognition.start(); return; } catch (e) {}
-                    }
+                    if (liveMicOpen && voiceSessionActive && !voiceCancelled) finishLiveListen(true);
                     return;
-                }
-                if (voiceSessionActive && !voiceCancelled) {
-                    try { recognition.start(); return; } catch (e) {}
                 }
                 finishVoiceSession();
             };
@@ -11614,14 +11590,6 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
             if (isRecording || voiceSessionActive) {
                 stopRecording();
             } else {
-                if (!micPermissionGranted) {
-                    requestMicPermission();
-                    setTimeout(function() {
-                        if (micPermissionGranted) startRecording();
-                        else showToast('Please allow microphone access first.', 'err', 4500);
-                    }, 500);
-                    return;
-                }
                 startRecording();
             }
         }

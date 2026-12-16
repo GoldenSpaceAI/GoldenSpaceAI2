@@ -492,6 +492,10 @@
         <button class="btn ghost" type="button" id="sendBroadcastEmail">Send announcement email</button>
       </div>
       <p id="broadcastFeedback" class="note" role="status" aria-live="polite"></p>
+      <details id="sentNotices"><summary>Sent in-app notifications</summary>
+        <p class="note" id="sentNoticesStatus" role="status"></p>
+        <ul id="sentNoticesList"></ul>
+      </details>
     </section>
 
     <div class="panel">
@@ -1272,7 +1276,48 @@
     } catch (error) { feedback.textContent = error.message || 'Could not send message.'; }
     finally { noticeBtn.disabled = false; emailBtn.disabled = false; }
   }
-  document.getElementById('sendBroadcastNotice').addEventListener('click', () => sendBroadcast('notice'));
+  const sentNotices = document.getElementById('sentNotices');
+  const sentNoticesList = document.getElementById('sentNoticesList');
+  const sentNoticesStatus = document.getElementById('sentNoticesStatus');
+  async function loadSentNotices() {
+    sentNoticesStatus.textContent = 'Loading sent notifications…';
+    try {
+      const {res, data} = await api('/api/admin/notifications/sent');
+      if (!res.ok) throw new Error(data.error || 'Could not load sent notifications.');
+      sentNoticesList.replaceChildren();
+      for (const notice of data.notifications) {
+        const item = document.createElement('li');
+        const title = document.createElement('strong');
+        title.textContent = notice.title;
+        const description = document.createElement('p');
+        description.textContent = notice.message;
+        const date = document.createElement('p');
+        date.className = 'note';
+        date.textContent = new Date(notice.createdAt).toLocaleString() + ' · ' + notice.recipients + ' recipients';
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'btn ghost';
+        button.textContent = 'Delete notification';
+        button.addEventListener('click', async () => {
+          if (!confirm('Remove “' + notice.title + '” from all recipients’ Notification Centers?')) return;
+          button.disabled = true;
+          try {
+            const {res, data} = await api('/api/admin/notifications/sent/' + encodeURIComponent(notice.id), {method:'DELETE'});
+            if (!res.ok) throw new Error(data.error || 'Could not delete the notification.');
+            await loadSentNotices();
+            sentNoticesStatus.textContent = 'Notification removed from ' + data.removed + ' account(s).';
+          } catch (error) {
+            sentNoticesStatus.textContent = error.message;
+          } finally { button.disabled = false; }
+        });
+        item.append(title, description, date, button);
+        sentNoticesList.append(item);
+      }
+      sentNoticesStatus.textContent = data.notifications.length ? 'Showing up to 50 recent announcements.' : 'No sent notifications.';
+    } catch (error) { sentNoticesStatus.textContent = error.message; }
+  }
+  sentNotices.addEventListener('toggle', () => { if (sentNotices.open) loadSentNotices(); });
+  document.getElementById('sendBroadcastNotice').addEventListener('click', async () => { await sendBroadcast('notice'); if (sentNotices.open) loadSentNotices(); });
   document.getElementById('sendBroadcastEmail').addEventListener('click', () => sendBroadcast('email'));
 
   checkSession().then(isAdmin => { if (isAdmin) loadEmailRecipients(); });

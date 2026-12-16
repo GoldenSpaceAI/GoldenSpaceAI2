@@ -167,8 +167,10 @@ async function run() {
             });
             await page.goto(url+'/admin-users.html');
             await page.locator('tr.user-row-clickable').first().click();
-            assert.match(await page.locator('#usageDetailQuotas').innerText(), /Images created\s+12\s+\$0\.2400 generation cost/);
-            assert.match(await page.locator('#usageDetailQuotas').innerText(), /Videos created\s+3\s+\$1\.35 recorded generation cost/);
+            assert.match(await page.locator('#usageDetailQuotas').innerText(), /Images generated\s+12\s+2 today · \$0\.2400 recorded cost/);
+            assert.match(await page.locator('#usageDetailQuotas').innerText(), /Videos generated\s+3\s+\$1\.35 recorded cost/);
+            assert.equal(await page.locator('.media-summary h3').innerText(), 'Media');
+            assert.doesNotMatch(await page.locator('#usageDetailQuotas').innerText(), /Studio activity & credits/);
             await page.locator('#accountMediaList img').first().waitFor();
             await page.getByRole('button',{name:'Videos',exact:true}).click();
             await page.locator('#accountMediaList video[controls]').first().waitFor();

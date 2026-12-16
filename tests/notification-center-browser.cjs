@@ -156,7 +156,7 @@ async function run() {
             });
             await page.goto(url+'/admin-users.html');
             await page.locator('tr.user-row-clickable').first().click();
-            assert.match(await page.locator('#usageDetailQuotas').innerText(), /Images created\s+12\s+\$0\.24 generation cost/);
+            assert.match(await page.locator('#usageDetailQuotas').innerText(), /Images created\s+12\s+\$0\.2400 generation cost/);
             assert.match(await page.locator('#usageDetailQuotas').innerText(), /Videos created\s+3\s+\$1\.35 recorded generation cost/);
             await page.locator('.usage-detail-close').click();
             await page.fill('#broadcastTitle','A new guide');

@@ -5698,9 +5698,8 @@ app.get('/api/studio/credits', (req,res) => {
     const videoModels = studioVideoQuotes(quote);
     const video = videoModels.lite;
     const {rateUsd: internalRate, ...credits}=plansStore.getCredits(account.ownerKey);
-    const model3dTiers = Object.fromEntries(Object.entries(studioModel.TIERS).map(([tier, settings]) =>
-        [tier, process.env[settings.keyEnv]?.trim() ? quote(settings.costUsd) : null]));
-    return res.json({ ...credits, mediaQuotes: {video, videoModels, model3d: model3dTiers?.heavy ?? null, model3dTiers, image:quote(STUDIO_IMAGE_COST_USD), imageEdit:quote(STUDIO_IMAGE_EDIT_COST_USD)} });
+    const model3d = process.env.TO3D_API_KEY?.trim() ? quote(studioModel.COST_USD) : null;
+    return res.json({ ...credits, mediaQuotes: {video, videoModels, model3d, model3dTiers: { lite: model3d }, image:quote(STUDIO_IMAGE_COST_USD), imageEdit:quote(STUDIO_IMAGE_EDIT_COST_USD)} });
 });
 
 function debitStudioMedia(ownerKey, costUsd, quotedCredits) {

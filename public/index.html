@@ -12169,22 +12169,24 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
             btn.classList.toggle('show', !stickToBottom);
         }
 
+        let chatScrollFrame = 0;
+        let forceNextChatScroll = false;
         function scrollToBottom(force) {
-            const mc = document.getElementById('messagesContainer');
-            if (!mc) return;
             if (!force && !stickToBottom) {
                 updateJumpLatestBtn();
                 return;
             }
-            const go = function() {
-                mc.scrollTop = mc.scrollHeight;
+            forceNextChatScroll ||= !!force;
+            if (chatScrollFrame) return;
+            chatScrollFrame = requestAnimationFrame(function() {
+                chatScrollFrame = 0;
+                const shouldForce = forceNextChatScroll;
+                forceNextChatScroll = false;
+                const messages = document.getElementById('messagesContainer');
+                if (!messages || (!shouldForce && !stickToBottom)) return;
+                messages.scrollTop = Number.MAX_SAFE_INTEGER;
                 stickToBottom = true;
                 updateJumpLatestBtn();
-            };
-            requestAnimationFrame(function() {
-                go();
-                // Second frame helps mobile Safari after keyboard / content growth
-                requestAnimationFrame(go);
             });
         }
 

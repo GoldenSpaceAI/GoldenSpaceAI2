@@ -4,12 +4,12 @@ const { randomUUID } = require('node:crypto');
 const { setTimeout: delay } = require('node:timers/promises');
 
 const TIERS = Object.freeze({
-    lite: Object.freeze({ costUsd: 0.10, texture: false }),
-    heavy: Object.freeze({ costUsd: 0.20, texture: true })
+    lite: Object.freeze({ costUsd: 0.04, keyEnv: 'TO3D_API_KEY' }),
+    heavy: Object.freeze({ costUsd: 0.20, keyEnv: 'TRIPO_API_KEY' })
 });
 const BASE = 'https://openapi.tripo3d.ai/v3';
 const MAX_BYTES = 64 * 1024 * 1024;
-const ASSET_ORIGINS = new Set(['https://cdn.tripo3d.ai', 'https://tripo-data.rg1.data.tripo3d.com']);
+const ASSET_ORIGINS = new Set(['https://cdn.tripo3d.ai', 'https://tripo-data.rg1.data.tripo3d.com', 'https://storage.to3d.app']);
 
 class ModelError extends Error {
     constructor(reason, detail) {
@@ -44,6 +44,38 @@ async function generateModel(key, prompt, onProgress, fetchImpl = fetch, wait = 
         onProgress(Math.max(0, Math.min(100, Number(task.progress) || 0)));
         if (['failed', 'cancelled', 'expired', 'banned'].includes(task.status)) throw new ModelError('task_' + task.status, { code: Number.isSafeInteger(task.error_code) ? task.error_code : undefined });
         if (task.status === 'success') return downloadModel(task.output?.model_url, fetchImpl);
+    }
+    throw new ModelError('task_timeout');
+}
+
+async function generateTrellisModel(key, prompt, onProgress, fetchImpl = fetch, wait = delay) {
+    const base = 'https://api.to3d.app/api/trellis/tasks';
+    const headers = { 'x-api-key': key, 'Content-Type': 'application/json' };
+    async function request(url, options) {
+        const response = await fetchImpl(url, { ...options, headers, redirect: 'error', signal: AbortSignal.timeout(15000) });
+        const task = await response.json().catch(() => null);
+        if (!response.ok || !task) {
+            throw new ModelError(options?.method === 'POST' ? 'submit_rejected' : 'poll_rejected',
+                { status: response.status });
+        }
+        return task;
+    }
+    const task = await request(base, {
+        method: 'POST',
+        body: JSON.stringify({ task_type: 'text-to-3d', input: { prompt } })
+    });
+    if (typeof task.id !== 'string' || !/^[a-z0-9_-]{1,100}$/i.test(task.id)) throw new ModelError('missing_task_id');
+    const deadline = Date.now() + 240000;
+    while (Date.now() < deadline) {
+        await wait(5000);
+        const status = await request(base + '/' + encodeURIComponent(task.id));
+        if (status.status === 'succeeded') {
+            onProgress(100);
+            return downloadModel(status.output?.model_file, fetchImpl);
+        }
+        if (status.status === 'failed' || status.status === 'canceled') {
+            throw new ModelError('task_' + status.status);
+        }
     }
     throw new ModelError('task_timeout');
 }
@@ -110,8 +142,8 @@ function mount(app, { getPool, studioAccount, plansStore, debitStudioMedia, send
         if (typeof tier !== 'string' || !Object.hasOwn(TIERS, tier)) {
             return res.status(400).json({ error: 'Choose Lite or Heavy.' });
         }
-        const { costUsd, texture } = TIERS[tier];
-        const key = process.env.TO3D_API_KEY;
+        const { costUsd, keyEnv } = TIERS[tier];
+        const key = process.env[keyEnv]?.trim();
         const prompt = typeof req.body?.prompt === 'string' ? req.body.prompt.trim() : '';
         if (prompt.length < 3 || prompt.length > 1000 || isBlockedStudioMediaPrompt(prompt)) {
             return res.status(400).json({ error: 'Enter a supported model description between 3 and 1,000 characters.' });
@@ -143,7 +175,8 @@ function mount(app, { getPool, studioAccount, plansStore, debitStudioMedia, send
         res.status(202).json({ id });
         void (async () => {
             try {
-                const model = await generateModel(key, prompt, progress => { job.progress = progress; }, fetch, delay, texture);
+                const generate = tier === 'lite' ? generateTrellisModel : generateModel;
+                const model = await generate(key, prompt, progress => { job.progress = progress; });
                 await pool.query('INSERT INTO studio_models (id, owner_key, content) VALUES ($1, $2, $3)', [id, ownerKey, model]);
                 job.status = 'completed';
             } catch (error) {
@@ -197,4 +230,4 @@ function mount(app, { getPool, studioAccount, plansStore, debitStudioMedia, send
     });
 }
 
-module.exports = { TIERS, mount, generateModel };
+module.exports = { TIERS, mount, generateModel, generateTrellisModel };

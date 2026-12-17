@@ -174,3 +174,40 @@ body.gsa-chat #plusMenu [aria-pressed=true]{background:var(--product-accent-wash
 .find-media-credit { padding:8px 10px; overflow-wrap:anywhere; }
 .find-media-credit a { color:inherit; text-decoration:underline; text-underline-offset:3px; }
 @media(max-width:480px) { .find-media-grid { gap:8px; } .find-media-credit { padding:6px 8px; } }
+
+.gsa-chat .model-generation .thinking-indicator{
+    width:min(100%,420px);
+    gap:12px;
+    box-shadow:none;
+}
+.model-progress{
+    display:grid;
+    grid-template-columns:minmax(0,1fr) 3ch;
+    align-items:center;
+    gap:14px;
+}
+.model-progress-dots{
+    display:grid;
+    grid-template-columns:repeat(25,minmax(0,1fr));
+    gap:clamp(3px,1vw,6px) 0;
+    justify-items:center;
+}
+.model-progress-dots span{
+    width:clamp(3px,1vw,6px);
+    aspect-ratio:1;
+    border-radius:50%;
+    background:var(--product-ink);
+    opacity:.17;
+    transition:opacity .22s ease,background-color .22s ease;
+}
+.model-progress-dots .filled{
+    background:var(--product-accent);
+    opacity:1;
+}
+.model-progress-number{
+    color:var(--product-muted);
+    font-variant-numeric:tabular-nums;
+    font-size:.8rem;
+    text-align:end;
+}
+@media(prefers-reduced-motion:reduce){.model-progress-dots span{transition:none}}

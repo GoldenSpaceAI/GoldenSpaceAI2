@@ -1,5 +1,9 @@
 'use strict';
 
+const dns = require('node:dns');
+const https = require('node:https');
+const { BlockList, isIP } = require('node:net');
+const { Readable } = require('node:stream');
 const { randomUUID } = require('node:crypto');
 const { setTimeout: delay } = require('node:timers/promises');
 
@@ -9,7 +13,39 @@ const TIERS = Object.freeze({
 });
 const TRIPO_API = 'https://openapi.tripo3d.ai/v3';
 const MAX_BYTES = 64 * 1024 * 1024;
-const ASSET_ORIGINS = new Set(['https://cdn.tripo3d.ai', 'https://tripo-data.rg1.data.tripo3d.com']);
+// Signed URLs come from the authenticated task response. Pin each HTTPS
+// connection to a public address, including after a CDN redirect.
+const nonPublicAssets = new BlockList();
+for (const [network, bits] of [
+    ['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8],
+    ['169.254.0.0', 16], ['172.16.0.0', 12], ['192.0.0.0', 24], ['192.0.2.0', 24],
+    ['192.88.99.0', 24], ['192.168.0.0', 16], ['198.18.0.0', 15], ['198.51.100.0', 24],
+    ['203.0.113.0', 24], ['224.0.0.0', 3]
+]) nonPublicAssets.addSubnet(network, bits);
+
+function lookupPublicAsset(host, options, callback) {
+    dns.lookup(host, { family: 4, all: true }, (error, addresses) => {
+        if (error) return callback(error);
+        const publicAddresses = addresses.filter(({ address }) => !nonPublicAssets.check(address));
+        if (!publicAddresses.length) return callback(new ModelError('unexpected_asset_origin', { host }));
+        if (options.all) return callback(null, publicAddresses);
+        callback(null, publicAddresses[0].address, 4);
+    });
+}
+
+function fetchPublicAsset(value, { signal }) {
+    return new Promise((resolve, reject) => {
+        const request = https.get(value, {
+            lookup: lookupPublicAsset, family: 4, agent: false, signal
+        }, incoming => resolve({
+            status: incoming.statusCode,
+            ok: incoming.statusCode >= 200 && incoming.statusCode < 300,
+            headers: new Headers(incoming.headers),
+            body: Readable.toWeb(incoming)
+        }));
+        request.on('error', reject);
+    });
+}
 
 class ModelError extends Error {
     constructor(reason, detail) {
@@ -19,7 +55,7 @@ class ModelError extends Error {
     }
 }
 
-async function generateTripoModel(key, prompt, texture, onProgress, fetchImpl = fetch, wait = delay) {
+async function generateTripoModel(key, prompt, texture, onProgress, fetchImpl = fetch, wait = delay, assetFetch = fetchImpl === fetch ? fetchPublicAsset : fetchImpl) {
     const headers = { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' };
     async function request(path, options) {
         const response = await fetchImpl(TRIPO_API + path, { ...options, headers, redirect: 'error', signal: AbortSignal.timeout(15000) }).catch(error => {
@@ -46,7 +82,24 @@ async function generateTripoModel(key, prompt, texture, onProgress, fetchImpl = 
         await wait(2500);
         const status = await request('/tasks/' + encodeURIComponent(task.task_id));
         onProgress(Math.max(0, Math.min(100, Number(status.progress) || 0)));
-        if (status.status === 'success') return downloadModel(status.output?.model_url, fetchImpl);
+        if (status.status === 'success') {
+            onProgress(100);
+            let completed = status;
+            for (let attempt = 0; ; attempt++) {
+                try {
+                    return await downloadModel(completed.output?.model_url, assetFetch);
+                } catch (error) {
+                    if (attempt >= 2 || !['asset_connection', 'asset_http'].includes(error.reason)) {
+                        if (error instanceof ModelError) {
+                            error.detail = { ...error.detail, taskId: task.task_id };
+                        }
+                        throw error;
+                    }
+                    await wait(1000 * (attempt + 1));
+                    completed = await request('/tasks/' + encodeURIComponent(task.task_id));
+                }
+            }
+        }
         if (['failed', 'cancelled', 'expired', 'banned'].includes(status.status)) {
             throw new ModelError('task_' + status.status,
                 { code: Number.isInteger(status.error_code) ? status.error_code : undefined });
@@ -60,15 +113,25 @@ async function downloadModel(value, fetchImpl) {
     try { url = new URL(value); } catch (_) { throw new ModelError('missing_asset_url'); }
     let response;
     for (let hop = 0; hop <= 3; hop++) {
-        if (!ASSET_ORIGINS.has(url.origin) || url.username || url.password) {
-            throw new ModelError('unexpected_asset_origin');
+        if (url.protocol !== 'https:' || url.port || url.username || url.password ||
+            (!url.hostname.includes('.') || isIP(url.hostname))) {
+            // Never log the signed query string or use the provider API credentials here.
+            throw new ModelError('unexpected_asset_origin', { host: url.hostname.slice(0, 253), hop });
         }
-        response = await fetchImpl(url.href, { redirect: 'manual', signal: AbortSignal.timeout(30000) });
+        response = await fetchImpl(url.href, { redirect: 'manual', signal: AbortSignal.timeout(25000) })
+            .catch(error => {
+                if (error instanceof ModelError) throw error;
+                throw new ModelError('asset_connection', { code: error.cause?.code || error.code || error.name });
+            });
         if (![301, 302, 303, 307, 308].includes(response.status)) break;
         const next = response.headers.get('location');
         await response.body?.cancel();
         if (!next || hop === 3) throw new ModelError('asset_redirect');
         try { url = new URL(next, url); } catch (_) { throw new ModelError('asset_redirect'); }
+    }
+    if ([403, 408, 429, 500, 502, 503, 504].includes(response.status)) {
+        await response.body?.cancel();
+        throw new ModelError('asset_http', { status: response.status });
     }
     if (!response.ok || !response.body || Number(response.headers.get('content-length')) > MAX_BYTES) {
         await response.body?.cancel();
@@ -76,10 +139,15 @@ async function downloadModel(value, fetchImpl) {
     }
     let length = 0;
     const chunks = [];
-    for await (const chunk of response.body) {
-        length += chunk.length;
-        if (length > MAX_BYTES) throw new ModelError('asset_too_large');
-        chunks.push(Buffer.from(chunk));
+    try {
+        for await (const chunk of response.body) {
+            length += chunk.length;
+            if (length > MAX_BYTES) throw new ModelError('asset_too_large');
+            chunks.push(Buffer.from(chunk));
+        }
+    } catch (error) {
+        if (error instanceof ModelError) throw error;
+        throw new ModelError('asset_connection', { code: error.cause?.code || error.name });
     }
     const glb = Buffer.concat(chunks, length);
     if (length < 20 || glb.toString('ascii', 0, 4) !== 'glTF' ||
@@ -87,7 +155,9 @@ async function downloadModel(value, fetchImpl) {
         glb.readUInt32LE(16) !== 0x4e4f534a) throw new ModelError('asset_invalid_glb');
     const jsonLength = glb.readUInt32LE(12);
     if (jsonLength > length - 20) throw new ModelError('asset_invalid_metadata');
-    const model = JSON.parse(glb.toString('utf8', 20, 20 + jsonLength));
+    let model;
+    try { model = JSON.parse(glb.toString('utf8', 20, 20 + jsonLength)); }
+    catch (_) { throw new ModelError('asset_invalid_metadata'); }
     if ([...(model.images || []), ...(model.buffers || [])].some(item => item.uri != null)) {
         throw new ModelError('asset_external_dependencies');
     }
@@ -206,4 +276,4 @@ function mount(app, { getPool, studioAccount, plansStore, debitStudioMedia, send
     });
 }
 
-module.exports = { TIERS, mount, generateTripoModel };
+module.exports = { TIERS, mount, generateTripoModel, lookupPublicAsset };

@@ -139,7 +139,11 @@ function renderWorkMedia(media){
 async function workRequest(path,signal,body){
     const response=await apiFetch(path,body?{method:'POST',body:JSON.stringify(body),signal}:{cache:'no-store',signal});
     const data=await response.json().catch(()=>({}));
-    if(!response.ok)throw new Error(data.message||data.error||'Work is temporarily unavailable. Please try again.');
+    if(!response.ok){
+        const error=new Error(data.message||data.error||'Work is temporarily unavailable. Please try again.');
+        error.status=response.status;
+        throw error;
+    }
     return data;
 }
 function confirmWorkMedia(tool,wallet,signal){
@@ -241,14 +245,26 @@ async function sendWorkMedia(tool,text){
             const result=await workRequest('/api/studio/generate-3d',controller.signal,{prompt:text,...options});
             started=true;
             advanceCreationProgress(thinking,1);
-            for(let attempt=0;attempt<140;attempt++){
-                await new Promise(resolve=>setTimeout(resolve,4000));
-                const status=await workRequest('/api/studio/3d-status/'+encodeURIComponent(result.id),controller.signal);
+            const deadline=Date.now()+26*60*1000;
+            while(Date.now()<deadline&&!controller.signal.aborted){
+                await new Promise(resolve=>setTimeout(resolve,5000));
+                let status;
+                try{
+                    status=await workRequest('/api/studio/3d-status/'+encodeURIComponent(result.id),controller.signal);
+                }catch(error){
+                    if(controller.signal.aborted||!(error instanceof TypeError||error.status===408||error.status===429||error.status>=500))throw error;
+                    continue;
+                }
+                const card=document.getElementById(thinking);
+                if(status.takingLonger&&card?._creationStep===1){
+                    const label=card.querySelector('.thinking-status');
+                    if(label.textContent!=='Tripo is still generating your model…')label.textContent='Tripo is still generating your model…';
+                }
                 if(status.status==='failed')throw Error(status.error||'3D generation failed.');
                 if(status.status==='completed'){media={kind:'model3d',url:status.url};break;}
                 updateModelProgress(thinking,status.progress);
             }
-            if(!media)throw Error('3D generation took longer than expected.');
+            if(!media)throw Error('GoldenoAI lost the status connection before it could confirm your model.');
         }else{
             const clips=/\b(?:video|clips?)\b/i.test(text);
             const result=await workRequest('/api/imagine/search?type='+(clips?'video':'photo')+'&query='+encodeURIComponent(text.replace(/^(?:find|search for)\s+/i,'')),controller.signal);

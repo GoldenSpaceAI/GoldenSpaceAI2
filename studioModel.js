@@ -12,6 +12,7 @@ const TIERS = Object.freeze({
     heavy: Object.freeze({ texture: true, costUsd: 0.20 })
 });
 const TRIPO_API = 'https://openapi.tripo3d.ai/v3';
+const GENERATION_TIMEOUT_MS = 20 * 60 * 1000;
 const MAX_BYTES = 64 * 1024 * 1024;
 // Signed URLs come from the authenticated task response. Pin each HTTPS
 // connection to a public address, including after a CDN redirect.
@@ -55,7 +56,7 @@ class ModelError extends Error {
     }
 }
 
-async function generateTripoModel(key, prompt, texture, onProgress, fetchImpl = fetch, wait = delay, assetFetch = fetchImpl === fetch ? fetchPublicAsset : fetchImpl) {
+async function generateTripoModel(key, prompt, texture, onProgress, fetchImpl = fetch, wait = delay, assetFetch = fetchImpl === fetch ? fetchPublicAsset : fetchImpl, clock = Date.now) {
     const headers = { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' };
     async function request(path, options) {
         const response = await fetchImpl(TRIPO_API + path, { ...options, headers, redirect: 'error', signal: AbortSignal.timeout(15000) }).catch(error => {
@@ -77,11 +78,33 @@ async function generateTripoModel(key, prompt, texture, onProgress, fetchImpl = 
             ...(texture ? { texture_quality: 'standard' } : {}) })
     });
     if (!/^[a-f0-9-]{36}$/i.test(task.task_id || '')) throw new ModelError('missing_task_id');
-    const deadline = Date.now() + 240000;
-    while (Date.now() < deadline) {
-        await wait(2500);
-        const status = await request('/tasks/' + encodeURIComponent(task.task_id));
-        onProgress(Math.max(0, Math.min(100, Number(status.progress) || 0)));
+    const taskId = task.task_id;
+    const path = '/tasks/' + encodeURIComponent(taskId);
+    const deadline = clock() + GENERATION_TIMEOUT_MS;
+    let lastStatus;
+    let progress = 0;
+    let pollFailures = 0;
+    while (clock() < deadline) {
+        const interval = lastStatus === 'queued' || progress > 0 ? 5000 : 2500;
+        await wait(Math.min(deadline - clock(), 30000, interval * 2 ** Math.min(pollFailures, 4)));
+        if (clock() >= deadline) break;
+        let status;
+        try {
+            status = await request(path);
+        } catch (error) {
+            const http = error.detail?.status;
+            if (error.reason !== 'provider_connection' &&
+                !(error.reason === 'poll_rejected' && (http === 408 || http === 429 || http >= 500))) {
+                if (error instanceof ModelError) error.detail = { ...error.detail, taskId };
+                throw error;
+            }
+            pollFailures++;
+            continue;
+        }
+        pollFailures = 0;
+        lastStatus = status.status;
+        progress = Math.max(progress, Math.min(99, Number(status.progress) || 0));
+        if (status.status !== 'success') onProgress(progress);
         if (status.status === 'success') {
             onProgress(100);
             let completed = status;
@@ -96,16 +119,16 @@ async function generateTripoModel(key, prompt, texture, onProgress, fetchImpl = 
                         throw error;
                     }
                     await wait(1000 * (attempt + 1));
-                    completed = await request('/tasks/' + encodeURIComponent(task.task_id));
+                    completed = await request(path);
                 }
             }
         }
         if (['failed', 'cancelled', 'expired', 'banned'].includes(status.status)) {
             throw new ModelError('task_' + status.status,
-                { code: Number.isInteger(status.error_code) ? status.error_code : undefined });
+                { taskId, code: Number.isInteger(status.error_code) ? status.error_code : undefined });
         }
     }
-    throw new ModelError('task_timeout');
+    throw new ModelError('task_timeout', { taskId, lastStatus, progress, pollFailures });
 }
 
 async function downloadModel(value, fetchImpl) {
@@ -215,7 +238,7 @@ function mount(app, { getPool, studioAccount, plansStore, debitStudioMedia, send
             return res.status(503).json({ error: 'Could not start 3D generation.' });
         }
         const id = randomUUID();
-        const job = { ownerKey, status: 'generating', progress: 0 };
+        const job = { ownerKey, status: 'generating', progress: 0, startedAt: Date.now() };
         jobs.set(id, job);
         res.status(202).json({ id });
         void (async () => {
@@ -235,6 +258,7 @@ function mount(app, { getPool, studioAccount, plansStore, debitStudioMedia, send
                     else if (detail?.code === 2010 || detail?.status === 402) explanation = 'Tripo could not start the job. Its account balance may need attention.';
                     else if (error.reason === 'submit_rejected' && detail?.status === 401) explanation = 'The 3D provider rejected its authentication.';
                     else if (detail?.status === 429) explanation = 'The 3D provider is busy. Try again shortly.';
+                    else if (error.reason === 'task_timeout') explanation = 'Tripo did not finish within 20 minutes.';
                     else if (error.reason?.startsWith('asset_') || error.reason === 'unexpected_asset_origin') {
                         explanation = 'The model was generated, but its download could not be saved.';
                     }
@@ -256,6 +280,7 @@ function mount(app, { getPool, studioAccount, plansStore, debitStudioMedia, send
         const job = jobs.get(req.params.id);
         if (!account || !job || job.ownerKey !== account.ownerKey) return res.sendStatus(404);
         return res.json({ status: job.status, progress: job.progress, error: job.error,
+            takingLonger: job.status === 'generating' && job.progress < 100 && Date.now() - job.startedAt >= 240000,
             url: job.status === 'completed' ? '/api/studio/3d-models/' + req.params.id : undefined });
     });
 

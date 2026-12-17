@@ -54,7 +54,7 @@ test('refreshes a signed model URL and follows a CDN redirect without generating
         value => progress.push(value), api, async () => {}, asset), glb);
     assert.equal(submissions, 1);
     assert.equal(polls, 3);
-    assert.deepEqual(progress, [64, 100, 100]);
+    assert.deepEqual(progress, [64, 100]);
 });
 
 test('rejects redirects to IP literals before contacting them', async () => {
@@ -79,4 +79,39 @@ test('pins connections to public DNS answers and rejects private-only hosts', as
         callback(null, [{ address: '169.254.169.254', family: 4 }]);
     });
     await assert.rejects(lookup('cdn.example', { all: true }), { reason: 'unexpected_asset_origin' });
+});
+
+test('waits past the old cutoff and retries failed status checks for the same paid task', async () => {
+    let now = 0;
+    let submissions = 0;
+    let polls = 0;
+    const api = async (_url, options) => {
+        if (options.method === 'POST') {
+            submissions++;
+            return apiSuccess({ task_id: taskId });
+        }
+        polls++;
+        if (polls === 1) return new Response(null, { status: 503 });
+        if (polls === 2) throw new TypeError('Temporary connection loss');
+        if (now < 8 * 60000) return apiSuccess({ status: 'running', progress: 64 });
+        return apiSuccess({ status: 'success', output: { model_url: 'https://cdn.example/atom.glb' } });
+    };
+    const glb = glbFixture();
+    const model = await generateTripoModel('test-key', 'An atom', false, () => {},
+        api, async ms => { now += ms; }, async () => new Response(glb), () => now);
+    assert.deepEqual(model, glb);
+    assert.equal(submissions, 1);
+    assert.ok(now >= 8 * 60000);
+});
+
+test('keeps a firm deadline and records the original provider task for follow-up', async () => {
+    let now = 0;
+    const api = async (_url, options) => options.method === 'POST'
+        ? apiSuccess({ task_id: taskId })
+        : apiSuccess({ status: 'queued', progress: 0 });
+    await assert.rejects(generateTripoModel('test-key', 'An atom', false, () => {},
+        api, async ms => { now += ms; }, undefined, () => now), {
+        reason: 'task_timeout', detail: { taskId, lastStatus: 'queued', progress: 0, pollFailures: 0 }
+    });
+    assert.equal(now, 20 * 60000);
 });

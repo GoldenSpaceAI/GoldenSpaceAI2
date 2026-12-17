@@ -215,7 +215,10 @@ async function sendWorkMedia(tool,text){
             else if(tool==='video')thinking=showThinkingIndicator('thinking',{
                 kind:'video',stages:['Preparing video','Generating video','Preparing playback']
             });
-            else thinking=showThinkingIndicator(tool==='model3d'?'Generating 3D model':'Searching for media');
+            else if(tool==='model3d')thinking=showThinkingIndicator('thinking',{
+                kind:'model3d',stages:['Starting 3D generation','Generating your 3D model','Saving your 3D model']
+            });
+            else thinking=showThinkingIndicator('Searching for media');
         }
         if(tool==='image'||tool==='edit-image'){
             const result=await workRequest(source?'/api/studio/edit-image':'/api/studio/generate-image',controller.signal,{prompt:text,...options,...(source?{imageUrl:source}:{})});
@@ -237,12 +240,13 @@ async function sendWorkMedia(tool,text){
         }else if(tool==='model3d'){
             const result=await workRequest('/api/studio/generate-3d',controller.signal,{prompt:text,...options});
             started=true;
-            for(let attempt=0;attempt<80;attempt++){
+            advanceCreationProgress(thinking,1);
+            for(let attempt=0;attempt<140;attempt++){
                 await new Promise(resolve=>setTimeout(resolve,4000));
                 const status=await workRequest('/api/studio/3d-status/'+encodeURIComponent(result.id),controller.signal);
                 if(status.status==='failed')throw Error(status.error||'3D generation failed.');
                 if(status.status==='completed'){media={kind:'model3d',url:status.url};break;}
-                if(status.progress > 0) setThinkingStatus(thinking,'Generating 3D model · '+Math.floor(status.progress)+'%');
+                updateModelProgress(thinking,status.progress);
             }
             if(!media)throw Error('3D generation took longer than expected.');
         }else{
@@ -397,6 +401,24 @@ function mountCreationProgress(message,{stages,kind}){
         canvas.innerHTML='<span class="image-generation-glow"></span><span class="image-generation-mark"><svg viewBox="0 0 48 48" width="48" height="48" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="8" width="34" height="32" rx="6"/>'+drawing+'</svg></span>';
         indicator.append(canvas);
     }
+    if(kind==='model3d'){
+        message.classList.add('model-generation');
+        const progress=document.createElement('div');
+        progress.className='model-progress';
+        progress.setAttribute('role','progressbar');
+        progress.setAttribute('aria-label','3D generation');
+        progress.setAttribute('aria-valuenow','0');
+        const dots=document.createElement('div');
+        dots.className='model-progress-dots';
+        dots.setAttribute('aria-hidden','true');
+        for(let i=0;i<100;i++)dots.append(document.createElement('span'));
+        const number=document.createElement('span');
+        number.className='model-progress-number';
+        number.textContent='0%';
+        number.setAttribute('aria-hidden','true');
+        progress.append(dots,number);
+        indicator.append(progress);
+    }
     const details=document.createElement('details');
     details.className='creation-timeline';
     const summary=document.createElement('summary');
@@ -410,6 +432,18 @@ function mountCreationProgress(message,{stages,kind}){
     details.append(summary,list);
     indicator.append(details);
     advanceCreationProgress(message.id,0);
+}
+function updateModelProgress(id,value){
+    const progress=document.getElementById(id)?.querySelector('.model-progress');
+    if(!progress)return;
+    const previous=Number(progress.getAttribute('aria-valuenow'));
+    const percent=Math.max(previous,Math.min(100,Math.floor(Number(value)||0)));
+    if(percent===previous)return;
+    progress.setAttribute('aria-valuenow',String(percent));
+    progress.querySelector('.model-progress-number').textContent=percent+'%';
+    const dots=progress.querySelector('.model-progress-dots').children;
+    for(let i=previous;i<percent;i++)dots[i].classList.add('filled');
+    if(percent===100)advanceCreationProgress(id,2);
 }
 function advanceCreationProgress(id,step){
     const message=document.getElementById(id);

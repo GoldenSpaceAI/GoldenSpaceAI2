@@ -3,13 +3,9 @@
 const { randomUUID } = require('node:crypto');
 const { setTimeout: delay } = require('node:timers/promises');
 
-const TIERS = Object.freeze({
-    lite: Object.freeze({ costUsd: 0.04, keyEnv: 'TO3D_API_KEY' }),
-    heavy: Object.freeze({ costUsd: 0.20, keyEnv: 'TRIPO_API_KEY' })
-});
-const BASE = 'https://openapi.tripo3d.ai/v3';
+const COST_USD = 0.04;
 const MAX_BYTES = 64 * 1024 * 1024;
-const ASSET_ORIGINS = new Set(['https://cdn.tripo3d.ai', 'https://tripo-data.rg1.data.tripo3d.com', 'https://storage.to3d.app']);
+const ASSET_ORIGINS = new Set(['https://storage.to3d.app']);
 
 class ModelError extends Error {
     constructor(reason, detail) {
@@ -19,40 +15,16 @@ class ModelError extends Error {
     }
 }
 
-async function generateModel(key, prompt, onProgress, fetchImpl = fetch, wait = delay, texture = true) {
-    const headers = { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' };
-    async function request(path, options) {
-        const response = await fetchImpl(BASE + path, { ...options, headers, redirect: 'error', signal: AbortSignal.timeout(15000) });
-        const body = await response.json().catch(() => null);
-        const code = Number.isSafeInteger(body?.code) ? body.code : undefined;
-        if (!response.ok || code !== 0 || !body?.data) {
-            throw new ModelError(options?.method === 'POST' ? 'submit_rejected' : 'poll_rejected',
-                { status: response.status, code });
-        }
-        return body.data;
-    }
-    const start = await request('/generation/text-to-model', {
-        method: 'POST',
-        body: JSON.stringify({ model: 'v3.1-20260211', prompt, texture, ...(texture ? { texture_quality: 'standard' } : {}), pbr: false })
-    });
-    if (!/^[a-f0-9-]{36}$/i.test(start.task_id || '')) throw new ModelError('missing_task_id');
-
-    const deadline = Date.now() + 240000;
-    while (Date.now() < deadline) {
-        await wait(2500);
-        const task = await request('/tasks/' + start.task_id);
-        onProgress(Math.max(0, Math.min(100, Number(task.progress) || 0)));
-        if (['failed', 'cancelled', 'expired', 'banned'].includes(task.status)) throw new ModelError('task_' + task.status, { code: Number.isSafeInteger(task.error_code) ? task.error_code : undefined });
-        if (task.status === 'success') return downloadModel(task.output?.model_url, fetchImpl);
-    }
-    throw new ModelError('task_timeout');
-}
-
 async function generateTrellisModel(key, prompt, onProgress, fetchImpl = fetch, wait = delay) {
     const base = 'https://api.to3d.app/api/trellis/tasks';
     const headers = { 'x-api-key': key, 'Content-Type': 'application/json' };
     async function request(url, options) {
-        const response = await fetchImpl(url, { ...options, headers, redirect: 'error', signal: AbortSignal.timeout(15000) });
+        const response = await fetchImpl(url, { ...options, headers, redirect: 'error', signal: AbortSignal.timeout(15000) }).catch(error => {
+            const code = error.cause?.code || error.code || error.name;
+            const reason = ['CERT_HAS_EXPIRED', 'CERT_NOT_YET_VALID', 'ERR_TLS_CERT_ALTNAME_INVALID', 'UNABLE_TO_VERIFY_LEAF_SIGNATURE', 'SELF_SIGNED_CERT_IN_CHAIN'].includes(code)
+                ? 'provider_certificate' : 'provider_connection';
+            throw new ModelError(reason, { stage: options?.method === 'POST' ? 'submit' : 'poll', code });
+        });
         const task = await response.json().catch(() => null);
         if (!response.ok || !task) {
             throw new ModelError(options?.method === 'POST' ? 'submit_rejected' : 'poll_rejected',
@@ -138,12 +110,11 @@ function mount(app, { getPool, studioAccount, plansStore, debitStudioMedia, send
         const account = studioAccount(req);
         if (!account) return res.status(401).json({ error: 'Sign in to generate a 3D model.' });
         const { ownerKey } = account;
-        const tier = req.body?.tier ?? 'heavy';
-        if (typeof tier !== 'string' || !Object.hasOwn(TIERS, tier)) {
-            return res.status(400).json({ error: 'Choose Lite or Heavy.' });
+        const tier = req.body?.tier ?? 'lite';
+        if (tier !== 'lite') {
+            return res.status(400).json({ error: 'Only Lite 3D generation is available.' });
         }
-        const { costUsd, keyEnv } = TIERS[tier];
-        const key = process.env[keyEnv]?.trim();
+        const key = process.env.TO3D_API_KEY?.trim();
         const prompt = typeof req.body?.prompt === 'string' ? req.body.prompt.trim() : '';
         if (prompt.length < 3 || prompt.length > 1000 || isBlockedStudioMediaPrompt(prompt)) {
             return res.status(400).json({ error: 'Enter a supported model description between 3 and 1,000 characters.' });
@@ -159,7 +130,7 @@ function mount(app, { getPool, studioAccount, plansStore, debitStudioMedia, send
         let pool, debit;
         try {
             pool = await storage();
-            debit = debitStudioMedia(ownerKey, costUsd, req.body.quotedCredits);
+            debit = debitStudioMedia(ownerKey, COST_USD, req.body.quotedCredits);
             if (!debit.ok) {
                 activeOwners.delete(ownerKey);
                 return sendStudioMediaDebitError(res, debit, 'this 3D model');
@@ -175,18 +146,19 @@ function mount(app, { getPool, studioAccount, plansStore, debitStudioMedia, send
         res.status(202).json({ id });
         void (async () => {
             try {
-                const generate = tier === 'lite' ? generateTrellisModel : generateModel;
-                const model = await generate(key, prompt, progress => { job.progress = progress; });
+                const model = await generateTrellisModel(key, prompt, progress => { job.progress = progress; });
                 await pool.query('INSERT INTO studio_models (id, owner_key, content) VALUES ($1, $2, $3)', [id, ownerKey, model]);
                 job.status = 'completed';
             } catch (error) {
                 console.warn('3D generation failed:', error.reason || error.code || error.name, error.detail || {});
                 job.status = 'failed';
                 try {
-                    plansStore.refundCredits(ownerKey, 'mediaUsd', costUsd, debit);
+                    plansStore.refundCredits(ownerKey, 'mediaUsd', COST_USD, debit);
                     const detail = error.detail;
                     let explanation = 'The 3D model could not be generated.';
-                    if (detail?.code === 2010) explanation = 'The 3D provider has insufficient balance.';
+                    if (error.reason === 'provider_certificate') explanation = 'TO3D’s HTTPS certificate could not be verified. Try again once TO3D restores service.';
+                    else if (error.reason === 'provider_connection') explanation = 'GoldenoAI could not connect to TO3D. Try again later.';
+                    else if (detail?.status === 402 || detail?.status === 409) explanation = 'TO3D could not start the job. Its account balance may need attention.';
                     else if (error.reason === 'submit_rejected' && detail?.status === 401) explanation = 'The 3D provider rejected its authentication.';
                     else if (detail?.status === 429) explanation = 'The 3D provider is busy. Try again shortly.';
                     else if (error.reason?.startsWith('asset_') || error.reason === 'unexpected_asset_origin') {
@@ -230,4 +202,4 @@ function mount(app, { getPool, studioAccount, plansStore, debitStudioMedia, send
     });
 }
 
-module.exports = { TIERS, mount, generateModel, generateTrellisModel };
+module.exports = { COST_USD, mount, generateTrellisModel };

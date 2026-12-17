@@ -8,7 +8,7 @@ const workCards=[
     ['image','✦','AI image','Generate a visual','Describe your image'],
     ['video','▷','AI video','Generate a short clip','Describe your video'],
     ['search','⌕','Find media','Find photos and clips','Describe what you want to find'],
-    ['model3d','◇','AI 3D model','Generate a textured GLB','Describe the 3D model you want']
+    ['model3d','◇','AI 3D model','Generate a GLB model','Describe the 3D model you want']
 ];
 const launcherPaths = ["M6 3h14v15H6z M3 7v14h13 M10 8h6 M10 12h4","M5 4h14v17H5z M9 3h6v3H9z M8 13l3 3 5-6","M3 4h18v13H3z M12 17v4 M8 21h8 M7 13l4-4 3 2 3-4","M5 3h9l5 5v13H5z M14 3v6h5 M9 13h6 M9 17h4","M7 7l-5 5 5 5 M17 7l5 5-5 5 M14 4l-4 16","M3 4h18v16H3z M3 17l6-6 5 5 3-3 4 4 M15 8h1v1h-1z","M3 6h12v12H3z M15 10l6-3v10l-6-3","M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0 M15 15l6 6"];
 function nativeWorkCards(){
@@ -148,11 +148,13 @@ function confirmWorkMedia(tool,wallet,signal){
     dialog.setAttribute('aria-labelledby','mediaConfirmTitle');
     dialog.innerHTML='<form method="dialog"><h2 id="mediaConfirmTitle">'+ (tool==='video'?'Generate video':tool==='edit-image'?'Edit image':tool==='model3d'?'Generate 3D model':'Generate image') +'</h2>'+
         (tool==='video'?'<div class="native-video-options"><label>Model<select name="model"><option value="lite">Lite</option><option value="heavy">Heavy</option></select></label><label>Quality<select name="quality"><option>480p</option><option>720p</option><option>1080p</option></select></label><label>Duration<select name="duration"><option value="5">5 seconds</option><option value="8">8 seconds</option><option value="15">15 seconds</option><option value="30">30 seconds · two scenes</option><option value="60">60 seconds · two scenes</option></select></label><label>Format<select name="format"><option>16:9</option><option>9:16</option></select></label></div>':'')+
+        (tool==='model3d'?'<div class="native-video-options"><label>3D quality<select name="tier"><option value="lite">Lite · Geometry only</option><option value="heavy">Heavy · Standard texture</option></select></label></div>':'')+
         '<p role="status" class="native-quote"></p><div class="native-preview-actions"><button value="cancel">Cancel</button><button value="generate">Confirm &amp; generate</button></div></form>';
     const form=dialog.querySelector('form');
     const settings=()=>Object.fromEntries(new FormData(form));
     const quote=()=>{
-        if(tool!=='video')return tool==='edit-image'?wallet.mediaQuotes?.imageEdit:tool==='model3d'?wallet.mediaQuotes?.model3d:wallet.mediaQuotes?.image;
+        if(tool==='model3d')return wallet.mediaQuotes?.model3dTiers?.[settings().tier];
+        if(tool!=='video')return tool==='edit-image'?wallet.mediaQuotes?.imageEdit:wallet.mediaQuotes?.image;
         const {model,quality,duration}=settings();
         const prices=wallet.mediaQuotes?.videoModels?.[model]||(model==='lite'?wallet.mediaQuotes?.video:null);
         return prices?.[quality+':'+duration];

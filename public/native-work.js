@@ -148,11 +148,12 @@ function confirmWorkMedia(tool,wallet,signal){
     dialog.setAttribute('aria-labelledby','mediaConfirmTitle');
     dialog.innerHTML='<form method="dialog"><h2 id="mediaConfirmTitle">'+ (tool==='video'?'Generate video':tool==='edit-image'?'Edit image':tool==='model3d'?'Generate 3D model':'Generate image') +'</h2>'+
         (tool==='video'?'<div class="native-video-options"><label>Model<select name="model"><option value="lite">Lite</option><option value="heavy">Heavy</option></select></label><label>Quality<select name="quality"><option>480p</option><option>720p</option><option>1080p</option></select></label><label>Duration<select name="duration"><option value="5">5 seconds</option><option value="8">8 seconds</option><option value="15">15 seconds</option><option value="30">30 seconds · two scenes</option><option value="60">60 seconds · two scenes</option></select></label><label>Format<select name="format"><option>16:9</option><option>9:16</option></select></label></div>':'')+
+        (tool==='model3d'?'<div class="native-video-options"><label>Model finish<select name="tier"><option value="lite">Without texture</option><option value="heavy">With texture</option></select></label></div>':'')+
         '<p role="status" class="native-quote"></p><div class="native-preview-actions"><button value="cancel">Cancel</button><button value="generate">Confirm &amp; generate</button></div></form>';
     const form=dialog.querySelector('form');
     const settings=()=>Object.fromEntries(new FormData(form));
     const quote=()=>{
-        if(tool==='model3d')return wallet.mediaQuotes?.model3d;
+        if(tool==='model3d')return wallet.mediaQuotes?.model3dTiers?.[settings().tier];
         if(tool!=='video')return tool==='edit-image'?wallet.mediaQuotes?.imageEdit:wallet.mediaQuotes?.image;
         const {model,quality,duration}=settings();
         const prices=wallet.mediaQuotes?.videoModels?.[model]||(model==='lite'?wallet.mediaQuotes?.video:null);

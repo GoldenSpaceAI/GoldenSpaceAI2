@@ -7,11 +7,12 @@ const workCards=[
     ['code','◇','Game or code','Build a playable project','Describe your game or app'],
     ['image','✦','AI image','Generate a visual','Describe your image'],
     ['video','▷','AI video','Generate a short clip','Describe your video'],
-    ['search','⌕','Find media','Find photos and clips','Describe what you want to find']
+    ['search','⌕','Find media','Find photos and clips','Describe what you want to find'],
+    ['model3d','◇','AI 3D model','Generate a textured GLB','Describe the 3D model you want']
 ];
 const launcherPaths = ["M6 3h14v15H6z M3 7v14h13 M10 8h6 M10 12h4","M5 4h14v17H5z M9 3h6v3H9z M8 13l3 3 5-6","M3 4h18v13H3z M12 17v4 M8 21h8 M7 13l4-4 3 2 3-4","M5 3h9l5 5v13H5z M14 3v6h5 M9 13h6 M9 17h4","M7 7l-5 5 5 5 M17 7l5 5-5 5 M14 4l-4 16","M3 4h18v16H3z M3 17l6-6 5 5 3-3 4 4 M15 8h1v1h-1z","M3 6h12v12H3z M15 10l6-3v10l-6-3","M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0 M15 15l6 6"];
 function nativeWorkCards(){
-    return '<div class="native-work-cards">'+workCards.map(([id,icon,title,description],index)=>
+    return '<div class="native-work-cards">'+workCards.filter(([id]) => id !== 'model3d').map(([id,icon,title,description],index)=>
         '<button type="button" onclick="chooseWorkTool(this.dataset.tool)" data-tool="'+id+'" aria-pressed="false"><span class="tool-mark" aria-hidden="true"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="'+launcherPaths[index]+'"/></svg></span><span class="tool-copy"><strong>'+title+'</strong><small>'+description+'</small></span></button>').join('')+'</div>';
 }
 function chooseWorkTool(tool){
@@ -38,6 +39,32 @@ function safeMediaUrl(value,kind){
         if(url.protocol==='https:'&&(kind==='image'||(kind==='video'&&url.hostname==='videos.pexels.com')))return url.href;
     }catch(_){}
     return '';
+}
+let modelViewerLoader;
+function previewWorkModel(button) {
+    const viewer = document.createElement('model-viewer');
+    viewer.setAttribute('src', button.dataset.url);
+    viewer.setAttribute('camera-controls', '');
+    viewer.setAttribute('touch-action', 'pan-y');
+    viewer.setAttribute('alt', 'Generated 3D model');
+    viewer.style.cssText = 'display:block;width:min(680px,80vw);height:min(440px,55dvh);background:#baae9426;border-radius:12px';
+    const stage = document.createElement('div');
+    const status = document.createElement('p');
+    status.setAttribute('role', 'status');
+    status.textContent = 'Loading 3D preview…';
+    const download = document.createElement('a');
+    download.href = button.dataset.url;
+    download.download = 'goldeno-model.glb';
+    download.textContent = 'Download GLB';
+    viewer.addEventListener('load', () => { status.textContent = 'Drag to rotate. Scroll or pinch to zoom.'; });
+    viewer.addEventListener('error', () => { status.textContent = 'Preview unavailable. You can still download the GLB.'; });
+    stage.append(viewer, status, download);
+    openNativePreview('3D model preview', stage);
+    if (!modelViewerLoader) {
+        modelViewerLoader = import('https://ajax.googleapis.com/ajax/libs/model-viewer/4.4.0/model-viewer.min.js')
+            .catch(error => { modelViewerLoader = null; throw error; });
+    }
+    modelViewerLoader.catch(() => { status.textContent = 'Preview unavailable. You can still download the GLB.'; });
 }
 function generatedWorkMedia(media){
     return media&&!Array.isArray(media.items)&&['image','video'].includes(media.kind)&&safeMediaUrl(media.url,media.kind);
@@ -78,6 +105,12 @@ function restoreGeneratedVideoPlay(video){
     video.parentElement.querySelector('.work-result-play').hidden=false;
 }
 function renderWorkMedia(media){
+    if (media.kind === 'model3d' && /^\/api\/studio\/3d-models\/[a-f0-9-]{36}$/i.test(media.url || '')) {
+        const src = escapeAttr(media.url);
+        return '<section class="work-media-result"><header class="work-result-heading"><strong>3D model</strong></header>'+
+            '<div class="work-result-actions"><button type="button" data-url="'+src+'" onclick="previewWorkModel(this)">Open 3D preview</button>'+
+            '<a href="'+src+'" download="goldeno-model.glb">Download GLB</a></div></section>';
+    }
     const generated=generatedWorkMedia(media);
     if(generated)return renderGeneratedWorkMedia(media,generated);
     const items = (Array.isArray(media.items) ? media.items : []).filter(item => item && safeMediaUrl(item.url,item.kind));
@@ -113,13 +146,13 @@ function confirmWorkMedia(tool,wallet,signal){
     const dialog=document.createElement('dialog');
     dialog.className='native-media-dialog';
     dialog.setAttribute('aria-labelledby','mediaConfirmTitle');
-    dialog.innerHTML='<form method="dialog"><h2 id="mediaConfirmTitle">'+ (tool==='video'?'Generate video':tool==='edit-image'?'Edit image':'Generate image') +'</h2>'+
+    dialog.innerHTML='<form method="dialog"><h2 id="mediaConfirmTitle">'+ (tool==='video'?'Generate video':tool==='edit-image'?'Edit image':tool==='model3d'?'Generate 3D model':'Generate image') +'</h2>'+
         (tool==='video'?'<div class="native-video-options"><label>Model<select name="model"><option value="lite">Lite</option><option value="heavy">Heavy</option></select></label><label>Quality<select name="quality"><option>480p</option><option>720p</option><option>1080p</option></select></label><label>Duration<select name="duration"><option value="5">5 seconds</option><option value="8">8 seconds</option><option value="15">15 seconds</option><option value="30">30 seconds · two scenes</option><option value="60">60 seconds · two scenes</option></select></label><label>Format<select name="format"><option>16:9</option><option>9:16</option></select></label></div>':'')+
         '<p role="status" class="native-quote"></p><div class="native-preview-actions"><button value="cancel">Cancel</button><button value="generate">Confirm &amp; generate</button></div></form>';
     const form=dialog.querySelector('form');
     const settings=()=>Object.fromEntries(new FormData(form));
     const quote=()=>{
-        if(tool!=='video')return tool==='edit-image'?wallet.mediaQuotes?.imageEdit:wallet.mediaQuotes?.image;
+        if(tool!=='video')return tool==='edit-image'?wallet.mediaQuotes?.imageEdit:tool==='model3d'?wallet.mediaQuotes?.model3d:wallet.mediaQuotes?.image;
         const {model,quality,duration}=settings();
         const prices=wallet.mediaQuotes?.videoModels?.[model]||(model==='lite'?wallet.mediaQuotes?.video:null);
         return prices?.[quality+':'+duration];
@@ -180,7 +213,7 @@ async function sendWorkMedia(tool,text){
             else if(tool==='video')thinking=showThinkingIndicator('thinking',{
                 kind:'video',stages:['Preparing video','Generating video','Preparing playback']
             });
-            else thinking=showThinkingIndicator('Searching for media');
+            else thinking=showThinkingIndicator(tool==='model3d'?'Generating 3D model':'Searching for media');
         }
         if(tool==='image'||tool==='edit-image'){
             const result=await workRequest(source?'/api/studio/edit-image':'/api/studio/generate-image',controller.signal,{prompt:text,...options,...(source?{imageUrl:source}:{})});
@@ -199,6 +232,17 @@ async function sendWorkMedia(tool,text){
                 if(status.status==='completed'){advanceCreationProgress(thinking,2);media={kind:'video',url:status.videoUrl,quality:options.quality,duration:Number(options.duration),format:options.format,model:options.model};break;}
             }
             if(!media)throw Error('The video is taking longer than expected. Completed videos appear in Profile.');
+        }else if(tool==='model3d'){
+            const result=await workRequest('/api/studio/generate-3d',controller.signal,{prompt:text,...options});
+            started=true;
+            for(let attempt=0;attempt<80;attempt++){
+                await new Promise(resolve=>setTimeout(resolve,4000));
+                const status=await workRequest('/api/studio/3d-status/'+encodeURIComponent(result.id),controller.signal);
+                if(status.status==='failed')throw Error(status.error||'3D generation failed.');
+                if(status.status==='completed'){media={kind:'model3d',url:status.url};break;}
+                if(status.progress > 0) setThinkingStatus(thinking,'Generating 3D model · '+Math.floor(status.progress)+'%');
+            }
+            if(!media)throw Error('3D generation took longer than expected.');
         }else{
             const clips=/\b(?:video|clips?)\b/i.test(text);
             const result=await workRequest('/api/imagine/search?type='+(clips?'video':'photo')+'&query='+encodeURIComponent(text.replace(/^(?:find|search for)\s+/i,'')),controller.signal);
@@ -212,10 +256,10 @@ async function sendWorkMedia(tool,text){
                 duration: item.duration
             })).filter(item => safeMediaUrl(item.url,item.kind)).slice(0,8) };
         }
-        append('ai',tool==='search'?(media.items.length?'I found '+(media.items[0].kind==='video'?'these clips.':'these photos.'):'No media found. Try a different keyword or specify photos or video clips.'):(media.kind==='video'?'Generated video':media.edited?'Edited image':'Generated image'),media);
+        append('ai',tool==='search'?(media.items.length?'I found '+(media.items[0].kind==='video'?'these clips.':'these photos.'):'No media found. Try a different keyword or specify photos or video clips.'):(media.kind==='video'?'Generated video':media.kind==='model3d'?'Your 3D model is ready.':media.edited?'Edited image':'Generated image'),media);
         void loadPlanStatus();
     }catch(error){
-        if(controller.signal.aborted){if(started)append('ai','Video generation may continue. Check Profile for the finished clip.');}
+        if(controller.signal.aborted){if(started)append('ai',tool==='model3d'?'Preview stopped. The 3D job may still finish.':'Video generation may continue. Check Profile for the finished clip.');}
         else if(thinking)append('ai',error.message);
         else showToast(error.message,'err');
     }finally{

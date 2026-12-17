@@ -320,7 +320,7 @@ app.use(cors(corsOptions));
 app.use(express.json({ limit: '50mb' }));
 
 // Shared input policy for search, AI requests, and public Studio submissions.
-const moderatedContentPaths = /^(?:\/api\/(?:chat(?:\/stream)?|tts|imagine\/search|studio\/(?:generate-image|edit-image|generate-video|publications(?:\/[^/]+)?)|study\/exams\/[^/]+\/submit|contact|feedback))\/?$/i;
+const moderatedContentPaths = /^(?:\/api\/(?:chat(?:\/stream)?|tts|imagine\/search|studio\/(?:generate-image|edit-image|generate-video|generate-3d|publications(?:\/[^/]+)?)|study\/exams\/[^/]+\/submit|contact|feedback))\/?$/i;
 const restrictedContentTerms = /(?:^|[^\p{L}\p{N}])(?:sex|sexual(?:ly)?|sexting|porn(?:ography|ographic)?|porno|nsfw|xxx|nudes?|nudity|hentai|n[i1e]gg(?:a|e[r4])s?|f[a4]gg?(?:ot|ots)|kikes?|chinks?|spics?|retards?|fuck(?:ing|er|ers|ed|s)?|bitch(?:es)?|cunts?|shit(?:ty|s)?)(?=$|[^\p{L}\p{N}])/iu;
 
 function hasRestrictedContent(value) {
@@ -5681,6 +5681,12 @@ app.get('/api/studio/videos/:id', async (req, res) => {
         return res.sendStatus(503);
     }
 });
+const studioModel = require('./studioModel');
+studioModel.mount(app, {
+    getPool: () => auth?.getPool(), studioAccount, plansStore, debitStudioMedia,
+    sendStudioMediaDebitError, isBlockedStudioMediaPrompt
+});
+
 app.get('/api/studio/credits', (req,res) => {
     const account=studioAccount(req);
     if(!account)return res.status(401).json({error:'Sign in required'});
@@ -5692,7 +5698,7 @@ app.get('/api/studio/credits', (req,res) => {
     const videoModels = studioVideoQuotes(quote);
     const video = videoModels.lite;
     const {rateUsd: internalRate, ...credits}=plansStore.getCredits(account.ownerKey);
-    return res.json({ ...credits, mediaQuotes: {video, videoModels, image:quote(STUDIO_IMAGE_COST_USD), imageEdit:quote(STUDIO_IMAGE_EDIT_COST_USD)} });
+    return res.json({ ...credits, mediaQuotes: {video, videoModels, model3d: process.env.TO3D_API_KEY ? quote(studioModel.COST_USD) : null, image:quote(STUDIO_IMAGE_COST_USD), imageEdit:quote(STUDIO_IMAGE_EDIT_COST_USD)} });
 });
 
 function debitStudioMedia(ownerKey, costUsd, quotedCredits) {

@@ -8,58 +8,81 @@ const TIERS = Object.freeze({
     heavy: Object.freeze({ costUsd: 0.20, texture: true })
 });
 const BASE = 'https://openapi.tripo3d.ai/v3';
-const MAX_BYTES = 25 * 1024 * 1024;
+const MAX_BYTES = 64 * 1024 * 1024;
+const ASSET_ORIGINS = new Set(['https://cdn.tripo3d.ai', 'https://tripo-data.rg1.data.tripo3d.com']);
+
+class ModelError extends Error {
+    constructor(reason, detail) {
+        super(reason);
+        this.reason = reason;
+        this.detail = detail;
+    }
+}
 
 async function generateModel(key, prompt, onProgress, fetchImpl = fetch, wait = delay, texture = true) {
     const headers = { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' };
     async function request(path, options) {
         const response = await fetchImpl(BASE + path, { ...options, headers, redirect: 'error', signal: AbortSignal.timeout(15000) });
-        if (!response.ok) throw new Error('Tripo HTTP ' + response.status);
-        const body = await response.json();
-        if (body.code !== 0 || !body.data) throw new Error('Tripo API rejected the request');
+        const body = await response.json().catch(() => null);
+        const code = Number.isSafeInteger(body?.code) ? body.code : undefined;
+        if (!response.ok || code !== 0 || !body?.data) {
+            throw new ModelError(options?.method === 'POST' ? 'submit_rejected' : 'poll_rejected',
+                { status: response.status, code });
+        }
         return body.data;
     }
     const start = await request('/generation/text-to-model', {
         method: 'POST',
         body: JSON.stringify({ model: 'v3.1-20260211', prompt, texture, ...(texture ? { texture_quality: 'standard' } : {}), pbr: false })
     });
-    if (!/^[a-f0-9-]{36}$/i.test(start.task_id || '')) throw new Error('Tripo returned no usable task ID');
+    if (!/^[a-f0-9-]{36}$/i.test(start.task_id || '')) throw new ModelError('missing_task_id');
 
     const deadline = Date.now() + 240000;
     while (Date.now() < deadline) {
         await wait(2500);
         const task = await request('/tasks/' + start.task_id);
         onProgress(Math.max(0, Math.min(100, Number(task.progress) || 0)));
-        if (['failed', 'cancelled', 'expired', 'banned'].includes(task.status)) throw new Error('Tripo task ' + task.status);
+        if (['failed', 'cancelled', 'expired', 'banned'].includes(task.status)) throw new ModelError('task_' + task.status, { code: Number.isSafeInteger(task.error_code) ? task.error_code : undefined });
         if (task.status === 'success') return downloadModel(task.output?.model_url, fetchImpl);
     }
-    throw new Error('Tripo task timed out');
+    throw new ModelError('task_timeout');
 }
 
 async function downloadModel(value, fetchImpl) {
-    const url = new URL(value);
-    if (url.protocol !== 'https:' || url.username || url.password ||
-        !url.hostname.endsWith('.tripo3d.ai')) throw new Error('Unexpected Tripo asset host');
-    const response = await fetchImpl(url.href, { redirect: 'error', signal: AbortSignal.timeout(30000) });
+    let url;
+    try { url = new URL(value); } catch (_) { throw new ModelError('missing_asset_url'); }
+    let response;
+    for (let hop = 0; hop <= 3; hop++) {
+        if (!ASSET_ORIGINS.has(url.origin) || url.username || url.password) {
+            throw new ModelError('unexpected_asset_origin');
+        }
+        response = await fetchImpl(url.href, { redirect: 'manual', signal: AbortSignal.timeout(30000) });
+        if (![301, 302, 303, 307, 308].includes(response.status)) break;
+        const next = response.headers.get('location');
+        await response.body?.cancel();
+        if (!next || hop === 3) throw new ModelError('asset_redirect');
+        try { url = new URL(next, url); } catch (_) { throw new ModelError('asset_redirect'); }
+    }
     if (!response.ok || !response.body || Number(response.headers.get('content-length')) > MAX_BYTES) {
-        throw new Error('GLB unavailable or too large');
+        await response.body?.cancel();
+        throw new ModelError('asset_unavailable_or_large', { status: response.status });
     }
     let length = 0;
     const chunks = [];
     for await (const chunk of response.body) {
         length += chunk.length;
-        if (length > MAX_BYTES) throw new Error('GLB too large');
+        if (length > MAX_BYTES) throw new ModelError('asset_too_large');
         chunks.push(Buffer.from(chunk));
     }
     const glb = Buffer.concat(chunks, length);
     if (length < 20 || glb.toString('ascii', 0, 4) !== 'glTF' ||
         glb.readUInt32LE(4) !== 2 || glb.readUInt32LE(8) !== length ||
-        glb.readUInt32LE(16) !== 0x4e4f534a) throw new Error('Invalid GLB');
+        glb.readUInt32LE(16) !== 0x4e4f534a) throw new ModelError('asset_invalid_glb');
     const jsonLength = glb.readUInt32LE(12);
-    if (jsonLength > length - 20) throw new Error('Invalid GLB metadata');
+    if (jsonLength > length - 20) throw new ModelError('asset_invalid_metadata');
     const model = JSON.parse(glb.toString('utf8', 20, 20 + jsonLength));
     if ([...(model.images || []), ...(model.buffers || [])].some(item => item.uri != null)) {
-        throw new Error('The GLB contains external assets');
+        throw new ModelError('asset_external_dependencies');
     }
     return glb;
 }
@@ -124,11 +147,19 @@ function mount(app, { getPool, studioAccount, plansStore, debitStudioMedia, send
                 await pool.query('INSERT INTO studio_models (id, owner_key, content) VALUES ($1, $2, $3)', [id, ownerKey, model]);
                 job.status = 'completed';
             } catch (error) {
-                console.warn('3D generation failed:', error.name);
+                console.warn('3D generation failed:', error.reason || error.code || error.name, error.detail || {});
                 job.status = 'failed';
                 try {
                     plansStore.refundCredits(ownerKey, 'mediaUsd', costUsd, debit);
-                    job.error = 'The 3D model could not be generated. Your Media credits were returned.';
+                    const detail = error.detail;
+                    let explanation = 'The 3D model could not be generated.';
+                    if (detail?.code === 2010) explanation = 'The 3D provider has insufficient balance.';
+                    else if (error.reason === 'submit_rejected' && detail?.status === 401) explanation = 'The 3D provider rejected its authentication.';
+                    else if (detail?.status === 429) explanation = 'The 3D provider is busy. Try again shortly.';
+                    else if (error.reason?.startsWith('asset_') || error.reason === 'unexpected_asset_origin') {
+                        explanation = 'The model was generated, but its download could not be saved.';
+                    }
+                    job.error = explanation + ' Your Media credits were returned.';
                 } catch (refundError) {
                     console.error('3D refund failed:', refundError.name);
                     job.error = 'The 3D model could not be generated. Contact support if your Media balance changed.';

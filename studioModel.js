@@ -3,11 +3,14 @@
 const { randomUUID } = require('node:crypto');
 const { setTimeout: delay } = require('node:timers/promises');
 
-const COST_USD = 0.20;
+const TIERS = Object.freeze({
+    lite: Object.freeze({ costUsd: 0.10, texture: false }),
+    heavy: Object.freeze({ costUsd: 0.20, texture: true })
+});
 const BASE = 'https://openapi.tripo3d.ai/v3';
 const MAX_BYTES = 25 * 1024 * 1024;
 
-async function generateModel(key, prompt, onProgress, fetchImpl = fetch, wait = delay) {
+async function generateModel(key, prompt, onProgress, fetchImpl = fetch, wait = delay, texture = true) {
     const headers = { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' };
     async function request(path, options) {
         const response = await fetchImpl(BASE + path, { ...options, headers, redirect: 'error', signal: AbortSignal.timeout(15000) });
@@ -18,7 +21,7 @@ async function generateModel(key, prompt, onProgress, fetchImpl = fetch, wait = 
     }
     const start = await request('/generation/text-to-model', {
         method: 'POST',
-        body: JSON.stringify({ model: 'v3.1-20260211', prompt, texture: true, texture_quality: 'standard', pbr: false })
+        body: JSON.stringify({ model: 'v3.1-20260211', prompt, texture, ...(texture ? { texture_quality: 'standard' } : {}), pbr: false })
     });
     if (!/^[a-f0-9-]{36}$/i.test(start.task_id || '')) throw new Error('Tripo returned no usable task ID');
 
@@ -80,6 +83,11 @@ function mount(app, { getPool, studioAccount, plansStore, debitStudioMedia, send
         const account = studioAccount(req);
         if (!account) return res.status(401).json({ error: 'Sign in to generate a 3D model.' });
         const { ownerKey } = account;
+        const tier = req.body?.tier ?? 'heavy';
+        if (typeof tier !== 'string' || !Object.hasOwn(TIERS, tier)) {
+            return res.status(400).json({ error: 'Choose Lite or Heavy.' });
+        }
+        const { costUsd, texture } = TIERS[tier];
         const key = process.env.TO3D_API_KEY;
         const prompt = typeof req.body?.prompt === 'string' ? req.body.prompt.trim() : '';
         if (prompt.length < 3 || prompt.length > 1000 || isBlockedStudioMediaPrompt(prompt)) {
@@ -96,7 +104,7 @@ function mount(app, { getPool, studioAccount, plansStore, debitStudioMedia, send
         let pool, debit;
         try {
             pool = await storage();
-            debit = debitStudioMedia(ownerKey, COST_USD, req.body.quotedCredits);
+            debit = debitStudioMedia(ownerKey, costUsd, req.body.quotedCredits);
             if (!debit.ok) {
                 activeOwners.delete(ownerKey);
                 return sendStudioMediaDebitError(res, debit, 'this 3D model');
@@ -112,14 +120,14 @@ function mount(app, { getPool, studioAccount, plansStore, debitStudioMedia, send
         res.status(202).json({ id });
         void (async () => {
             try {
-                const model = await generateModel(key, prompt, progress => { job.progress = progress; });
+                const model = await generateModel(key, prompt, progress => { job.progress = progress; }, fetch, delay, texture);
                 await pool.query('INSERT INTO studio_models (id, owner_key, content) VALUES ($1, $2, $3)', [id, ownerKey, model]);
                 job.status = 'completed';
             } catch (error) {
                 console.warn('3D generation failed:', error.name);
                 job.status = 'failed';
                 try {
-                    plansStore.refundCredits(ownerKey, 'mediaUsd', COST_USD, debit);
+                    plansStore.refundCredits(ownerKey, 'mediaUsd', costUsd, debit);
                     job.error = 'The 3D model could not be generated. Your Media credits were returned.';
                 } catch (refundError) {
                     console.error('3D refund failed:', refundError.name);
@@ -158,4 +166,4 @@ function mount(app, { getPool, studioAccount, plansStore, debitStudioMedia, send
     });
 }
 
-module.exports = { COST_USD, mount, generateModel };
+module.exports = { TIERS, mount, generateModel };

@@ -290,6 +290,12 @@ function createAuth(options = {}) {
                     CREATE INDEX IF NOT EXISTS idx_magic_links_email ON magic_links (email);
                     CREATE INDEX IF NOT EXISTS idx_email_otps_email ON email_otps (email);
                 `);
+                await client.query(`
+                    ALTER TABLE user_memory ADD COLUMN IF NOT EXISTS smart_state JSONB;
+                    ALTER TABLE user_memory ADD COLUMN IF NOT EXISTS smart_due TIMESTAMPTZ;
+                    CREATE INDEX IF NOT EXISTS idx_user_memory_smart_due
+                        ON user_memory(smart_due) WHERE smart_due IS NOT NULL;
+                `);
                 // Additive migrations for existing DBs
                 try { await client.query(`ALTER TABLE chats ADD COLUMN IF NOT EXISTS rolling_summary TEXT DEFAULT ''`); } catch (_) {}
                 try { await client.query(`ALTER TABLE chats ADD COLUMN IF NOT EXISTS summary_message_count INT NOT NULL DEFAULT 0`); } catch (_) {}

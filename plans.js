@@ -600,6 +600,7 @@ function emptyStore() {
         creditGrants: {},
         accountRestrictions: {},
         credits: {},
+        memoryMediaLedger: {},
         feedback: [],
         geoCache: {},
         settings: {
@@ -706,6 +707,7 @@ function createPlansStore(dataDir, options = {}) {
             payments: Array.isArray(src.payments) ? src.payments : [],
             creditGrants: src.creditGrants && typeof src.creditGrants === "object" && !Array.isArray(src.creditGrants) ? src.creditGrants : {},
             accountRestrictions: src.accountRestrictions && typeof src.accountRestrictions === 'object' ? src.accountRestrictions : {},
+            memoryMediaLedger: src.memoryMediaLedger && typeof src.memoryMediaLedger === 'object' ? src.memoryMediaLedger : {},
             credits: src.credits && typeof src.credits === 'object' ? src.credits : {},
             feedback: Array.isArray(src.feedback) ? src.feedback : [],
             geoCache: src.geoCache && typeof src.geoCache === 'object' ? src.geoCache : {},
@@ -2728,6 +2730,49 @@ function createPlansStore(dataDir, options = {}) {
         const topupCents=Math.max(0,amount-monthly-customCents-freeCents);
         c[key]=roundUsd((Number(c[key])||0)+topupCents/100);read().credits[ownerKey]=c;save();flushSync();return c;
     }
+    // Memory uses whole Media credits in the existing wallet. A refundable
+    // one-credit hold covers a bounded provider request and its carried balance.
+    function memoryLedger(ownerKey) {
+        const records = read().memoryMediaLedger;
+        return records[ownerKey] ||= { remainder: 0, total: 0, credits: 0, entries: [] };
+    }
+
+    async function reserveMemoryCredit(ownerKey, jobId) {
+        const ledger = memoryLedger(ownerKey);
+        if (ledger.entries.some(entry => entry.id === jobId)) return false;
+        if (!ledger.hold) {
+            const receipt = consumeCredits(ownerKey, 'mediaUsd', 0.01, { exactCredits: true, deferPersistence: true });
+            if (!receipt.ok) return false;
+            ledger.hold = { jobId, receipt };
+        }
+        return ledger.hold.jobId === jobId && await flushAsync();
+    }
+
+    async function settleMemoryCredit(ownerKey, jobId, cost, usage) {
+        if (!Number.isSafeInteger(cost) || cost < 0 || cost >= 10000000) throw new Error('Invalid memory cost');
+        const ledger = memoryLedger(ownerKey);
+        if (ledger.hold?.jobId === jobId) {
+            const combined = ledger.remainder + cost;
+            const credits = Math.floor(combined / 10000000);
+            if (!credits) refundCredits(ownerKey, 'mediaUsd', 0.01, ledger.hold.receipt);
+            ledger.remainder = combined % 10000000;
+            ledger.total += cost;
+            ledger.credits += credits;
+            ledger.entries.unshift({ id: jobId, at: new Date().toISOString(), cost, credits, usage });
+            ledger.entries.length = Math.min(ledger.entries.length, 40);
+            delete ledger.hold;
+        }
+        return await flushAsync();
+    }
+
+    function getMemoryUsage(ownerKey) {
+        const ledger = read().memoryMediaLedger[ownerKey];
+        return {
+            totalNanoUsd: ledger?.total || 0, carriedNanoUsd: ledger?.remainder || 0,
+            credits: ledger?.credits || 0, entries: ledger?.entries.filter(entry => entry.usage) || []
+        };
+    }
+
     function getCredits(ownerKey){
         const c=ensureStudioWallet(ownerKey);
         const studioLots=pruneCustomCreditLots(c,'studioCustomLots'),mediaLots=pruneCustomCreditLots(c,'mediaCustomLots');
@@ -3844,6 +3889,9 @@ function createPlansStore(dataDir, options = {}) {
         withStudioPublicationWrite: enqueuePgWrite,
         getServiceCredits,
         refundCredits,
+        reserveMemoryCredit,
+        settleMemoryCredit,
+        getMemoryUsage,
         recordMessageFeedback,
         listFeedbackAdmin,
         getFeedbackStats,

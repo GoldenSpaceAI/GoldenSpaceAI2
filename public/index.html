@@ -4411,6 +4411,12 @@ html:not(.light) .quiz-card{color:#f4f0e7}html.light .quiz-card{color:#201b12;ba
 .composer-live-link:hover{color:var(--gold);border-color:var(--gold)}
 .send-btn:disabled{opacity:.48;filter:saturate(.35);cursor:default;box-shadow:none;transform:none}.send-btn{transition:background .18s,opacity .18s,filter .18s,transform .18s}
 @media(prefers-reduced-motion:reduce){.chat-item-actions,.composer-live-link,.send-btn{transition:none}}
+
+        .settings-memory-item { border-top: 1px solid var(--product-line, #8884); padding-block: 10px; overflow-wrap: anywhere; }
+        .settings-memory-item p { margin: 0 0 5px; }
+        .settings-memory-actions, .settings-memory-editor { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+        .settings-memory-actions[hidden] { display: none; }
+        .settings-memory-editor textarea { box-sizing: border-box; width: 100%; padding: 8px; font: inherit; color: inherit; background: var(--product-surface, transparent); border: 1px solid var(--product-line, #8886); border-radius: 8px; resize: vertical; }
 </style>
   <link rel="stylesheet" href="/polish.css?v=1">
   <link rel="stylesheet" href="/chat-work.css">
@@ -5318,8 +5324,18 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
                         <button type="button" class="settings-instr-save" id="conversationMemoryClear" disabled>Clear saved notes</button>
                     </section>
                     <div class="settings-card" aria-label="Remembered about you" id="settingsMemoryCard" hidden>
-                        <h3>Remembered about you</h3>
-                        <p class="settings-instr-hint">Sticky facts used across chats when you are logged in (name, preferences, stable personal details). Guests have no cross-chat memory.</p>
+                        <h3>Memory</h3>
+                        <p class="settings-instr-hint">Saved memories follow your account across devices. Turning memory off pauses its use and preserves saved items.</p>
+                        <div class="settings-row">
+                            <label for="settingsMemoryEnabled">Use saved memory</label>
+                            <input id="settingsMemoryEnabled" type="checkbox" disabled onchange="changeMemoryEnabled(this)">
+                        </div>
+                        <div class="settings-row">
+                            <label for="settingsMemoryAutomatic">Automatically remember useful details</label>
+                            <input id="settingsMemoryAutomatic" type="checkbox" disabled onchange="changeMemoryAutomatic(this)">
+                        </div>
+                        <p class="settings-instr-hint" id="settingsMemoryNotice" role="status"></p>
+                        <p class="settings-req-meta" id="settingsMemoryUsage"></p>
                         <div class="settings-loading" id="settingsMemoryLoading" hidden>Loading…</div>
                         <div id="settingsMemoryList"></div>
                         <div class="settings-instr-actions" style="margin-top:12px; justify-content:space-between;">
@@ -5743,7 +5759,7 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
             return clientId;
         }
         function clientHeaders(extra) {
-            return Object.assign({ 'Content-Type': 'application/json', 'X-Client-Id': ensureClientId() }, extra || {});
+            return Object.assign({ 'Content-Type': 'application/json', 'X-Client-Id': ensureClientId(), 'X-Goldeno-Timezone': Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' }, extra || {});
         }
         function apiFetch(url, opts) {
             const o = Object.assign({ credentials: 'include' }, opts || {});
@@ -6045,87 +6061,130 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
                 .replace(/&/g, '&amp;').replace(/</g, '&lt;')
                 .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
         }
-        function renderAccountMemoryList(facts) {
+        function renderAccountMemory(data) {
             const box = document.getElementById('settingsMemoryList');
-            if (!box) return;
-            const list = Array.isArray(facts) ? facts : [];
-            if (!list.length) {
-                box.innerHTML = '<p class="settings-req-meta">Nothing remembered yet. Mention durable facts (e.g. “My name is …”) while logged in.</p>';
+            const enabled = document.getElementById('settingsMemoryEnabled');
+            const automatic = document.getElementById('settingsMemoryAutomatic');
+            enabled.checked = data.enabled;
+            enabled.disabled = false;
+            automatic.checked = data.optedIn;
+            automatic.disabled = !data.optedIn && (!data.eligible || !data.enabled);
+            document.getElementById('settingsMemoryNotice').textContent = !data.eligible
+                ? 'Automatic extraction is unavailable for this account. You can still ask GoldenoAI to remember a short fact.'
+                : data.waitingForCredits ? 'Automatic memory is paused until a Media credit is available.'
+                : 'With your consent, short excerpts are processed by DeepSeek Flash. Usage accrues fractionally and draws from Media credits.';
+            const usage = data.usage || {};
+            document.getElementById('settingsMemoryUsage').textContent =
+                (usage.credits || 0) + ' Media credits charged · ' + ((usage.carriedNanoUsd || 0) / 1e7).toLocaleString(undefined, {maximumFractionDigits: 7}) + ' carried forward';
+            box.replaceChildren();
+            if (!data.items.length) {
+                const empty = document.createElement('p');
+                empty.className = 'settings-req-meta';
+                empty.textContent = 'No saved memories. Try “Remember that I prefer step-by-step explanations.”';
+                box.append(empty);
                 return;
             }
-            box.innerHTML = '';
-            for (let i = 0; i < list.length; i++) {
-                const f = list[i] || {};
-                const row = document.createElement('div');
-                row.className = 'settings-row';
-                row.style.alignItems = 'flex-start';
-                row.style.gap = '10px';
-                const kEl = document.createElement('span');
-                kEl.className = 'settings-k';
-                kEl.textContent = f.key || '';
-                const vEl = document.createElement('span');
-                vEl.className = 'settings-v';
-                vEl.style.flex = '1';
-                vEl.style.textAlign = 'right';
-                vEl.style.wordBreak = 'break-word';
-                vEl.textContent = f.value || '';
-                const btn = document.createElement('button');
-                btn.type = 'button';
-                btn.className = 'settings-theme-btn';
-                btn.style.flexShrink = '0';
-                btn.style.padding = '4px 10px';
-                btn.textContent = 'Remove';
-                btn.setAttribute('aria-label', 'Remove ' + (f.key || ''));
-                (function(factKey) {
-                    btn.addEventListener('click', function() { clearAccountMemoryKey(factKey); });
-                })(f.key);
-                row.appendChild(kEl);
-                row.appendChild(vEl);
-                row.appendChild(btn);
-                box.appendChild(row);
+            for (const item of data.items) {
+                const card = document.createElement('article');
+                card.className = 'settings-memory-item';
+                const text = document.createElement('p');
+                text.textContent = item.content;
+                const meta = document.createElement('p');
+                meta.className = 'settings-req-meta';
+                meta.textContent = [item.pinned ? 'Pinned · Essential' : item.priority[0].toUpperCase() + item.priority.slice(1),
+                    item.status !== 'active' ? item.status : '', item.relevantDate].filter(Boolean).join(' · ');
+                const actions = document.createElement('div');
+                actions.className = 'settings-memory-actions';
+                const button = (label, action) => {
+                    const control = document.createElement('button');
+                    control.type = 'button';
+                    control.className = 'settings-theme-btn';
+                    control.textContent = label;
+                    control.addEventListener('click', action);
+                    return control;
+                };
+                const edit = button('Edit', () => {
+                    const form = document.createElement('form');
+                    form.className = 'settings-memory-editor';
+                    const field = document.createElement('textarea');
+                    field.rows = 3;
+                    field.maxLength = 220;
+                    field.required = true;
+                    field.setAttribute('aria-label', 'Edit saved memory');
+                    field.value = item.content;
+                    const save = button('Save', () => {});
+                    save.type = 'submit';
+                    form.append(field, save, button('Cancel', () => { form.remove(); actions.hidden = false; edit.focus(); }));
+                    form.addEventListener('submit', event => {
+                        event.preventDefault();
+                        void updateAccountMemory({ itemId: item.id, content: field.value });
+                    });
+                    actions.hidden = true;
+                    card.append(form);
+                    field.focus();
+                });
+                actions.append(edit,
+                    button(item.pinned ? 'Unpin' : 'Pin', () => updateAccountMemory({ itemId: item.id, pinned: !item.pinned })),
+                    button('Delete', async () => {
+                        if (await chatDialog('Delete this saved memory?')) await updateAccountMemory(null, '?id=' + encodeURIComponent(item.id));
+                    }));
+                card.append(text, meta, actions);
+                box.append(card);
             }
         }
         async function loadAccountMemory() {
             const loading = document.getElementById('settingsMemoryLoading');
-            const box = document.getElementById('settingsMemoryList');
             if (!isLoggedIn()) {
-                if (box) box.innerHTML = '';
+                document.getElementById('settingsMemoryList').replaceChildren();
+                for (const id of ['settingsMemoryEnabled', 'settingsMemoryAutomatic']) {
+                    const control = document.getElementById(id);
+                    control.checked = false;
+                    control.disabled = true;
+                }
+                document.getElementById('settingsMemoryNotice').textContent = '';
+                document.getElementById('settingsMemoryUsage').textContent = '';
                 return;
             }
-            if (loading) { loading.hidden = false; loading.textContent = 'Loading…'; }
+            loading.hidden = false;
+            loading.textContent = 'Loading…';
             try {
-                const res = await apiFetch('/api/memory', { method: 'GET', cache: 'no-store' });
-                const data = await res.json().catch(function() { return {}; });
-                if (!res.ok) throw new Error(data.error || 'Failed');
-                renderAccountMemoryList(data.facts || []);
-            } catch (e) {
-                if (box) box.innerHTML = '<p class="settings-req-meta">Could not load memory.</p>';
-            } finally {
-                if (loading) loading.hidden = true;
+                const res = await apiFetch('/api/memory', { cache: 'no-store' });
+                if (!res.ok) throw new Error('Could not load memory.');
+                renderAccountMemory(await res.json());
+                loading.hidden = true;
+            } catch (error) {
+                loading.textContent = 'Could not load memory.';
             }
+        }
+        let savingMemorySettings = false;
+        async function updateAccountMemory(body, query = '') {
+            if (!isLoggedIn() || savingMemorySettings) return;
+            savingMemorySettings = true;
+            try {
+                const res = await apiFetch('/api/memory' + query, body
+                    ? { method: 'PATCH', body: JSON.stringify(body) } : { method: 'DELETE' });
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.error || 'Could not update memory.');
+                renderAccountMemory(data);
+            } catch (error) {
+                showToast(error.message || 'Could not update memory.', 'err');
+                await loadAccountMemory();
+            } finally { savingMemorySettings = false; }
+        }
+        async function changeMemoryEnabled(control) {
+            await updateAccountMemory({ enabled: control.checked });
+        }
+        async function changeMemoryAutomatic(control) {
+            if (control.checked && !await chatDialog('Allow DeepSeek to process short excerpts for memory? Processing uses your Media credits. You can turn it off anytime.')) {
+                control.checked = false;
+                return;
+            }
+            await updateAccountMemory({ automatic: control.checked, consent: control.checked ? 'deepseek-memory-v1' : null });
         }
         async function clearAccountMemory() {
-            if (!isLoggedIn()) return;
-            if (!await chatDialog('Clear all remembered facts about you?')) return;
-            try {
-                const res = await apiFetch('/api/memory', { method: 'DELETE' });
-                const data = await res.json().catch(function() { return {}; });
-                if (!res.ok) throw new Error(data.error || 'Failed');
-                renderAccountMemoryList([]);
-                try { showToast('Remembered facts cleared'); } catch (e) {}
-            } catch (e) {
-                try { showToast('Could not clear memory'); } catch (err) {}
-            }
-        }
-        async function clearAccountMemoryKey(key) {
-            if (!isLoggedIn() || !key) return;
-            try {
-                const res = await apiFetch('/api/memory?key=' + encodeURIComponent(key), { method: 'DELETE' });
-                const data = await res.json().catch(function() { return {}; });
-                if (!res.ok) throw new Error(data.error || 'Failed');
-                renderAccountMemoryList(data.facts || []);
-            } catch (e) {
-                try { showToast('Could not remove fact'); } catch (err) {}
+            if (isLoggedIn() && await chatDialog('Delete all saved account memories and conversation notes? Your chat messages and usage history will remain.')) {
+                await updateAccountMemory(null);
+                await loadConversationMemory();
             }
         }
         function applyContextPackToChat(chatId, contextPack) {

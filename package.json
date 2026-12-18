@@ -5,6 +5,7 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
+    "test:memory": "node --test tests/smart-memory.test.js",
     "test:publishing": "node --test tests/studio-publications.test.js tests/admin-credits.test.js"
   },
   "author": "Faris",

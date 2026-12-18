@@ -251,6 +251,11 @@
         <div class="meta-item"><span class="k">Period ends</span><span class="v" id="endsAt">—</span></div>
       </div>
       <div id="quotas"></div>
+      <details id="memoryUsageHistory" hidden>
+        <summary>Memory credit usage</summary>
+        <p class="note" id="memoryUsageTotal"></p>
+        <ul id="memoryUsageEntries"></ul>
+      </details>
     </section>
 
     <section class="card">
@@ -382,6 +387,20 @@
       document.getElementById('endsAt').textContent = data.endsAt ? fmtDate(data.endsAt) : (data.plan === 'free' ? 'n/a (Free)' : '—');
       document.getElementById('planNote').textContent = data.timezoneNote || '';
       document.getElementById('quotas').innerHTML = renderQuotas(data.quotas);
+      const memory = data.memoryUsage;
+      if (memory) {
+        document.getElementById('memoryUsageHistory').hidden = false;
+        const formatCredits = cost => ((Number(cost) || 0) / 1e7).toLocaleString(undefined, { maximumFractionDigits: 7 });
+        document.getElementById('memoryUsageTotal').textContent = memory.credits + ' Media credits charged · ' +
+          formatCredits(memory.carriedNanoUsd) + ' carried forward';
+        const entries = document.getElementById('memoryUsageEntries');
+        entries.replaceChildren();
+        for (const row of memory.entries) {
+          const item = document.createElement('li');
+          item.textContent = fmtDate(row.at) + ' · ' + formatCredits(row.cost) + ' accrued · ' + row.credits + ' charged';
+          entries.append(item);
+        }
+      }
       document.getElementById('latestBox').innerHTML = renderRequest(data.latestRequest);
 
       var hist = Array.isArray(data.requests) ? data.requests : [];

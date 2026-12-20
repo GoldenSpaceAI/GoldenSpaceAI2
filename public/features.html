@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta name="theme-color" content="#f8f5ee">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>GoldenoAI Features — AI Video, Chat, Study, Documents &amp; More</title>
   <meta name="description" content="GoldenoAI combines AI chat and Live voice with study tools, AI video and image generation, presentations, Word, PDF, coding, games, and 3D models.">
@@ -14,49 +15,128 @@
   <meta property="og:image" content="https://www.goldenoai.com/icon-192.png">
   <link rel="icon" type="image/png" href="/icon-192.png">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","@id":"https://www.goldenoai.com/#application","name":"GoldenoAI","url":"https://www.goldenoai.com/","applicationCategory":"ProductivityApplication","operatingSystem":"Web","description":"GoldenoAI combines AI chat and Live voice with study tools, AI video and image generation, presentations, Word, PDF, coding, games, and 3D models.","featureList":["AI chat and Live voice","Interactive study tools","AI video generation","AI image generation, editing, and media search","Presentations, Word documents, and PDFs","Coding, simulations, and playable games","Text-to-3D models","Projects and account memory"]}</script>
+
 <style>
-    :root{color-scheme:light;--ink:#1b1914;--muted:#6c6658;--gold:#c79618;--line:#e7dfcc;--paper:#fffdf7;--soft:#f5f0e3}
-    *{box-sizing:border-box}body{margin:0;background:linear-gradient(150deg,#f7f2e7,#fffdf7 55%,#f0eadb);color:var(--ink);font:16px/1.6 Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
-    main{max-width:1060px;margin:auto;padding:32px 22px 72px}.brand{display:flex;align-items:center;gap:14px;font-size:18px;font-weight:800}.brand img{width:52px;height:52px;border-radius:16px;box-shadow:0 8px 24px #9c741f33}.hero{padding:92px 0 66px;max-width:820px}.eyebrow{color:#8b6816;font-weight:800;letter-spacing:.12em;text-transform:uppercase;font-size:12px}.hero h1{font-size:clamp(42px,7vw,76px);line-height:1.02;letter-spacing:-.055em;margin:16px 0 22px}.hero p{font-size:21px;color:var(--muted);max-width:700px;margin:0}.button{display:inline-block;margin-top:30px;background:#1d1a13;color:#fffdf7;padding:13px 20px;border-radius:12px;text-decoration:none;font-weight:750}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}.card{background:#ffffffb8;border:1px solid var(--line);border-radius:18px;padding:24px;box-shadow:0 14px 40px #896b2710}.card h2{margin:0 0 8px;font-size:19px}.card p{margin:0;color:var(--muted)}.private{margin-top:30px;padding:22px 24px;border-radius:16px;background:var(--soft);border:1px solid var(--line);color:var(--muted)}footer{border-top:1px solid var(--line);margin-top:60px;padding-top:22px;color:var(--muted);font-size:14px}@media(max-width:720px){.hero{padding:64px 0 46px}.grid{grid-template-columns:1fr}.hero p{font-size:18px}}
-  </style>
-  <style>
-    .brand a{display:inline-flex;align-items:center;gap:12px;color:inherit;text-decoration:none}
-    .site-header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
-    .site-header nav,.section-nav{display:flex;flex-wrap:wrap;gap:10px 18px}
-    .site-header nav a,.section-nav a,footer a,.card a{color:#674b09}
-    .site-header nav a,.section-nav a{padding:8px 0}
-    .section-nav{margin:0 0 24px}
-    .hero{padding:60px 0 34px}.hero p{font-size:19px}
-    .featured{grid-column:1/-1}.card h2{line-height:1.2;text-wrap:balance}.card p{max-width:70ch}
-    .card[id]{scroll-margin-top:18px}
-    @media(max-width:680px){main{padding:22px 16px 38px}.grid{grid-template-columns:1fr}.hero{padding:40px 0 26px}.hero h1{font-size:clamp(36px,10vw,54px)}.hero p{font-size:17px}.card{min-width:0}}
-  </style>
+:root{color-scheme:light;--paper:#f8f5ee;--white:#fffdf8;--ink:#24201a;--muted:#5f574a;--line:#e3dbcb;--gold:#735215;--wash:#f2e6cb}
+*,*::before,*::after{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:1rem/1.6 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+a{color:var(--gold);text-underline-offset:4px}
+a:focus-visible{outline:3px solid #96712d;outline-offset:4px;border-radius:4px}
+h1,h2,h3,p,figure{margin:0}
+h1,h2,h3{line-height:1.13;text-wrap:balance}
+.wrap{width:min(1120px,calc(100% - 48px));margin-inline:auto}
+.site-header{border-bottom:1px solid var(--line)}
+.header-inner,.footer-inner{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.header-inner{min-height:76px;padding-block:10px}
+.brand{display:inline-flex;align-items:center;gap:10px;color:var(--ink);font-size:1.05rem;font-weight:760;text-decoration:none}
+.brand img{border-radius:10px;display:block}
+nav{display:flex;align-items:center;gap:4px 20px;flex-wrap:wrap}
+nav a{display:inline-flex;align-items:center;min-height:44px;color:var(--muted);text-decoration:none;font-size:.9rem;font-weight:600}
+nav a:hover,.feature-link:hover{text-decoration:underline}
+.button{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:10px 19px;border-radius:9px;background:var(--ink);color:var(--white);font-weight:690;text-decoration:none}
+.button:hover{background:#473727}
+.button.secondary{background:transparent;color:var(--ink);border:1px solid #b2a68e}
+.button.secondary:hover{background:var(--white)}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:clamp(26px,5vw,70px);padding-block:clamp(48px,7vw,100px) 38px}
+.hero h1{font:400 clamp(3.4rem,6vw,5.85rem)/.94 Georgia,serif;letter-spacing:-.066em}
+.hero h1 em{font-weight:400;color:var(--gold)}
+.lead{margin-top:24px;max-width:48ch;color:var(--muted);font-size:clamp(1rem,1.4vw,1.2rem)}
+.ctas{display:flex;flex-wrap:wrap;gap:10px;margin-top:24px}
+.sample{overflow:hidden;min-width:0;border-radius:18px;background:#251e18;color:#fff9eb;border:1px solid #503e2f;box-shadow:0 24px 44px #593c1920}
+.sample-scene{position:relative;isolation:isolate;aspect-ratio:16/9;overflow:hidden;background:radial-gradient(ellipse at 56% 58%,#e9a96b 0%,#a76143 27%,#684052 58%,#292238 100%)}
+.sample-scene::before,.sample-scene::after{content:"";position:absolute;inset:auto 0 0;height:66%;background:#38282d;clip-path:polygon(0 67%,17% 36%,28% 57%,49% 16%,63% 50%,77% 28%,100% 63%,100% 100%,0 100%)}
+.sample-scene::after{height:46%;background:#241d22;clip-path:polygon(0 46%,23% 15%,39% 53%,62% 24%,83% 55%,100% 35%,100% 100%,0 100%)}
+.sun{position:absolute;left:58%;top:37%;width:15%;aspect-ratio:1;border-radius:50%;background:#ffe2a7;box-shadow:0 0 36px #ffd2a77a}
+.sample-caption{padding:16px 19px 18px;border-top:1px solid #735d4c}
+.sample-caption strong{display:block;color:#e7bd75;font-size:.79rem;letter-spacing:.02em}
+.sample-caption p{font-size:.93rem;margin-top:3px}
+.jump{border-block:1px solid var(--line);padding-block:6px;gap:2px 22px}
+.feature-section{padding-block:46px 70px}
+.section-title{font:400 clamp(2.25rem,4vw,3.5rem)/1 Georgia,serif;letter-spacing:-.045em;margin-bottom:22px}
+.catalog{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:14px}
+.card{grid-column:span 4;display:flex;flex-direction:column;align-items:flex-start;gap:10px;min-width:0;padding:clamp(20px,2.5vw,32px);border:1px solid var(--line);border-radius:15px;background:var(--white);scroll-margin-top:18px}
+.card h3{font-size:clamp(1.3rem,2vw,1.65rem);letter-spacing:-.025em}
+.card p{color:var(--muted);font-size:.95rem}
+.card.video{grid-column:span 8;background:#29231d;border-color:#29231d;color:#fff9ef}
+.card.video h3{font:400 clamp(1.9rem,3vw,2.65rem)/1.05 Georgia,serif;letter-spacing:-.035em}
+.card.video p{max-width:67ch;color:#e1d3c1}.card.video a{color:#f1ce86}
+.tags{display:flex;flex-wrap:wrap;gap:6px;list-style:none;padding:0;margin:3px 0 0}
+.tags li{border:1px solid var(--line);border-radius:999px;padding:3px 9px;font-size:.78rem;color:var(--gold);background:#faf4e6}
+.video .tags li{border-color:#705b42;color:#ffdda1;background:#3a2f24}
+.feature-link{display:inline-flex;align-items:center;min-height:44px;text-decoration:none;font-size:.91rem;font-weight:700}
+.footer{border-top:1px solid var(--line);padding-block:18px 28px}
+@media(max-width:850px){.card{grid-column:span 6}.card.video,#projects{grid-column:1/-1}}
+@media(max-width:660px){.wrap{width:calc(100% - 32px)}.header-inner{gap:5px 12px}.site-header nav{gap:4px 12px}.hero{grid-template-columns:1fr;gap:27px;padding-top:42px}.hero h1{font-size:clamp(3.15rem,10vw,4.4rem)}.lead{margin-top:18px}.feature-section{padding-block:35px 48px}.catalog{grid-template-columns:1fr}.card{grid-column:1/-1}}
+</style>
 </head>
 <body>
-<main>
-  <header class="site-header">
-    <div class="brand"><a href="/"><img src="/icon-192.png" alt="" width="52" height="52">GoldenoAI</a></div>
-    <nav aria-label="Main"><a href="/studio-info">Studio</a><a href="/games">Games</a><a href="/upgrade">Plans</a></nav>
-  </header>
-  <section class="hero">
-    <h1>What you can do with GoldenoAI</h1>
-    <p>Chat with AI, study with interactive tools, and create videos, images, documents, and games in one workspace.</p>
-    <a class="button" href="/">Open GoldenoAI</a>
+<header class="site-header">
+  <div class="wrap header-inner">
+    <a class="brand" href="/"><img src="/icon-192.png" alt="" width="38" height="38"> GoldenoAI</a>
+    <nav aria-label="Site"><a href="/studio-info">Studio</a><a href="/games">Games</a><a href="/upgrade">Plans</a></nav>
+  </div>
+</header>
+<main class="wrap">
+  <section class="hero" aria-labelledby="headline">
+    <div>
+      <h1 id="headline">Study, build, <em>and create.</em></h1>
+      <p class="lead">Get AI help with a lesson, turn an idea into a video, or build a playable game. GoldenoAI keeps those tools in one workspace.</p>
+      <div class="ctas"><a class="button" href="/">Open GoldenoAI</a><a class="button secondary" href="#video">Explore video generation</a></div>
+    </div>
+    <figure class="sample">
+      <div class="sample-scene" aria-hidden="true"><span class="sun"></span></div>
+      <figcaption class="sample-caption"><strong>Example video prompt</strong><p>Slowly fly above a mountain valley at sunset.</p></figcaption>
+    </figure>
   </section>
-  <nav class="section-nav" aria-label="Browse features"><a href="#video">Video</a><a href="#chat">Chat and voice</a><a href="#study">Study</a><a href="#documents">Documents</a><a href="#code">Code and games</a></nav>
-  <section class="grid" aria-label="GoldenoAI capabilities">
-    <article class="card featured" id="video"><h2>AI video generation</h2><p>GoldenoAI creates videos from text prompts. Choose video quality, aspect ratio, and duration, including up to 60 seconds where supported. Preview the result and download the video. Sign in and check the Media credit quote before generating.</p>
-      <p><a href="/studio-info#video">See how to generate a video in Studio</a></p></article>
-    <article class="card" id="chat"><h2>AI chat and Live voice</h2><p>Ask questions, work with images and uploaded files, get explanations, and talk with GoldenoAI in Live mode. Available model modes and usage depend on your plan.</p></article>
-    <article class="card" id="study"><h2>Interactive study tools</h2><p>Practice with quizzes, flashcards, sticky notes, interactive graphs, and guided study sheets. Create timed exams, submit answers, and review scores and feedback.</p></article>
-    <article class="card" id="images"><h2>AI image generation, editing, and media search</h2><p>Create images from prompts, edit existing images, and find photos or video clips for projects.</p></article>
-    <article class="card" id="documents"><h2>Presentations, Word documents, and PDFs</h2><p>Create slide decks and formatted documents. Preview them and download PowerPoint, Word, or PDF files. Direct PDF export supports Latin text, with a print-to-PDF option in Studio for other scripts.</p></article>
-    <article class="card" id="code"><h2>Coding, simulations, and playable games</h2><p>Generate code, preview runnable web projects and simulations, and build browser games. Eligible games can be shared through GoldenoAI’s public games gallery.</p>
-      <p><a href="/games">Browse published games</a></p></article>
-    <article class="card" id="models"><h2>Text-to-3D models</h2><p>Generate a 3D model from a description when the generation service is available. Choose with or without texture, preview the result, and download a GLB file.</p></article>
-    <article class="card" id="projects"><h2>Projects and account memory</h2><p>Organize chats and Studio work in projects. Signed-in users can save, edit, pin, and delete account memories or turn memory off. Automatic memory availability depends on account eligibility and consent.</p></article>
+  <nav class="jump" aria-label="Explore features"><a href="#video">Video</a><a href="#chat">Chat &amp; voice</a><a href="#study">Study</a><a href="#images">Images</a><a href="#documents">Documents</a><a href="#code">Code &amp; games</a><a href="#models">3D</a><a href="#projects">Projects</a></nav>
+  <section class="feature-section" aria-labelledby="tool-title">
+    <h2 class="section-title" id="tool-title">Explore the tools</h2>
+    <div class="catalog">
+      <article class="card video" id="video">
+        <h3>AI video generation</h3>
+        <p>Describe a scene in text, choose the duration and aspect ratio, then preview and download the video. Supported configurations can generate up to 60 seconds. Sign in to see the Media credit quote before generating.</p>
+        <ul class="tags" aria-label="Video options"><li>Text-to-video</li><li>Preview and download</li></ul>
+        <a class="feature-link" href="/studio-info#video">See how video generation works →</a>
+      </article>
+      <article class="card" id="chat">
+        <h3>AI chat and Live voice</h3>
+        <p>Ask questions, upload images or files for context, and speak with GoldenoAI in Live mode. Model modes and usage depend on your plan.</p>
+        <a class="feature-link" href="/">Open Chat →</a>
+      </article>
+      <article class="card" id="study">
+        <h3>Interactive study tools</h3>
+        <p>Practice with quizzes, flashcards, sticky notes, interactive graphs, and guided study sheets. Take timed exams and review your scores and feedback.</p>
+      </article>
+      <article class="card" id="images">
+        <h3>Images and media search</h3>
+        <p>Generate images from prompts, edit an existing image, or find photos and video clips for a project.</p>
+      </article>
+      <article class="card" id="models">
+        <h3>Text-to-3D models</h3>
+        <p>Generate a model from a description when the service is available. Choose with or without texture, inspect the model, and download a GLB file.</p>
+      </article>
+      <article class="card documents" id="documents">
+        <h3>Presentations, Word documents, and PDFs</h3>
+        <p>Create and preview slide decks and documents, then download PowerPoint, Word, or PDF files. Studio also supports print-to-PDF for scripts the direct exporter cannot render.</p>
+        <ul class="tags" aria-label="Document formats"><li>PowerPoint</li><li>Word</li><li>PDF</li></ul>
+      </article>
+      <article class="card code" id="code">
+        <h3>Coding, simulations, and playable games</h3>
+        <p>Generate code, preview runnable web projects and simulations, and build browser games. Eligible games can be published to the GoldenoAI gallery.</p>
+        <a class="feature-link" href="/games">Browse published games →</a>
+      </article>
+      <article class="card documents" id="projects">
+        <h3>Projects and account memory</h3>
+        <p>Organize your chats and Studio work in projects. Signed-in users can save, pin, edit, or delete memories. Automatic memory depends on account eligibility and consent.</p>
+      </article>
+    </div>
   </section>
-  <footer>GoldenoAI · <a href="/studio-info">Studio overview</a> · <a href="/upgrade">Compare plans</a> · <a href="/privacy">Privacy</a></footer>
 </main>
+<footer class="footer">
+  <div class="wrap footer-inner">
+    <a class="brand" href="/">GoldenoAI</a>
+    <nav aria-label="Footer"><a href="/studio-info">Studio overview</a><a href="/upgrade">Compare plans</a><a href="/privacy">Privacy</a></nav>
+  </div>
+</footer>
 </body>
 </html>

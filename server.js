@@ -283,6 +283,13 @@ app.get('/auth-domain-migrate', (req, res) => {
 app.get('/robots.txt', (req, res) => {
     res.type('text/plain').sendFile(path.join(__dirname, 'public', 'robots.txt'));
 });
+// IndexNow discovers the root verification file through its submission.
+app.get(/^\/([a-f0-9]{32})\.txt$/, (req, res, next) => {
+    const key = process.env.INDEXNOW_KEY;
+    if (!key || req.params[0] !== key) return next();
+    res.set('X-Robots-Tag', 'noindex').type('text/plain').send(key);
+});
+
 app.get('/sitemap.xml', (req, res) => {
     res.type('application/xml').sendFile(path.join(__dirname, 'public', 'sitemap.xml'));
 });

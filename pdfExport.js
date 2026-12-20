@@ -15,6 +15,9 @@ function pdfString(text) {
             const index = WIN_ANSI.indexOf(character);
             if (index >= 0 && character !== '\0') bytes.push(128 + index);
             else if (character !== '\r') {
+                if (/\p{Letter}/u.test(character) && !/\p{Script=Latin}/u.test(character)) {
+                    throw Object.assign(new Error('This PDF uses a script unsupported by direct export. Studio can save it using Print.'), { code: 'pdf_print_required' });
+                }
                 const base = character.normalize('NFKD').replace(/\p{Mark}/gu, '');
                 bytes.push(base.length === 1 && /[ -~]/.test(base) ? base.charCodeAt(0) : 63);
             }

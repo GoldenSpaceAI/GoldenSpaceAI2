@@ -2177,6 +2177,7 @@ app.post('/api/documents/export', async (req, res) => {
         res.setHeader('Cache-Control', 'no-store');
         return res.send(file);
     } catch (error) {
+        if (error.code === 'pdf_print_required') return res.status(422).json({ error: error.message, code: error.code });
         console.error('document export:', error.message || error);
         return res.status(400).json({ error: error.message || 'Could not create the document.' });
     }

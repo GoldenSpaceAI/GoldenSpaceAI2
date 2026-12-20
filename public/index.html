@@ -7722,6 +7722,8 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
 
         function requestedWorkKind(text) {
             const prompt = String(text || '').trim();
+            if (/\b(?:games?|websites?|webpages?)\s+(?:description|review|summary|guide|instructions)\b/i.test(prompt) ||
+                /^(?:please\s+)?(?:make|edit|update|change|improve)\s+(?:the|this|our|my|that)\s+game\s+(?:harder|easier|better|faster|slower|more|less)\b/i.test(prompt)) return null;
             const command = /^(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:build|create|make|generate|develop|design|code)\s+(?:me\s+)?(?!\b(?:the|this|our|my|that)\b)(?:(?:a|an|another)\s+)?((?:(?!\b(?:for|about|of|using|to|description|review|summary|guide|story|instructions)\b)[\w-]+,?\s+){0,5})(mini[ -]?games?|games?|web\s+(?:sites?|apps?)|websites?|webpages?|landing\s+pages?)\b(?!\s+(?:description|review|guide|summary|instructions)\b)/i.exec(prompt);
             if (!command && /^(?:please\s+)?(?:build|make|create|generate)\s+(?:the|this|that|my)\s+ga(?:m|n)e[.!]?$/i.test(prompt))return 'game';
             if (!command) return wantsRunnableChatPreview(prompt) ? 'website' : null;

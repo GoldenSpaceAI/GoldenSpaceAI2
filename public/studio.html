@@ -1130,7 +1130,11 @@ async function downloadArtifact(trigger){
   if(a.kind==='document'||a.kind==='presentation'){
    const format=a.kind==='presentation'?'pptx':a.format==='pdf'?'pdf':'docx';
    const res=await fetch('/api/documents/export',{method:'POST',headers:studioHeaders(),credentials:'same-origin',body:JSON.stringify({format,artifact:a.data,surface:'studio'})});
-   if(!res.ok){const e=await res.json().catch(()=>({}));throw new Error(e.error||'Could not build the file.')}
+   if(!res.ok){
+    const error=await res.json().catch(()=>({}));
+    if(format==='pdf'&&error.code==='pdf_print_required'){openPreview();window.print();return}
+    throw new Error(error.error||'Could not build the file.');
+   }
    const blob=await res.blob();downloadBlob(blob,(a.data.title||'GoldenoAI').replace(/[^a-z0-9]+/gi,'-')+'.'+format);return
   }
   if(a.kind==='video'){

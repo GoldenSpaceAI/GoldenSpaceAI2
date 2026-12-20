@@ -251,6 +251,7 @@ function wordXml(data) {
 
 async function createOfficeDocument(artifact, format) {
     const data = normalizeArtifact(artifact);
+    if (format === 'pdf') return require('./pdfExport').createPdf(data);
     const assets=format==='pptx'?await presentationImages(data):new Map();
     if(format==='pptx')data.slides.forEach(s=>{if(s.image&&!assets.has(s.image.url))s.image=null;});
     activePalette = THEMES[data.theme] || THEMES.midnight;
@@ -259,7 +260,7 @@ async function createOfficeDocument(artifact, format) {
     activeFonts = FONT_SYSTEMS[Math.floor(activeDesignSeed / 8) % FONT_SYSTEMS.length];
     if (format === 'pptx') return powerpointXml(data, assets);
     if (format === 'docx') return wordXml(data);
-    throw new Error('Choose PowerPoint or Word format.');
+    throw new Error('Choose PowerPoint, Word, or PDF format.');
 }
 module.exports = { createOfficeDocument };
 

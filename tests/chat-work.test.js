@@ -18,7 +18,7 @@ function setup() {
         window: {},
         chats: { chat: { messages: [] }, other: { messages: [] } }
     });
-    vm.runInContext(['requestedWorkKind', 'studyExamRequested', 'requestUsesStudy'].map(readComposerFunction).join('\n'), context);
+    vm.runInContext(['requestedWorkKind', 'studyExamRequested', 'wantsRunnableChatPreview', 'isWaveSimulationRequest'].map(readComposerFunction).join('\n'), context);
     vm.runInContext(workScript, context);
     return context;
 }
@@ -46,13 +46,15 @@ test('Work editing uses the latest version of one matching project and asks when
     assert.equal(selectChatWorkVersion('Edit the game', 'chat').ambiguous, true);
 });
 
-test('Study selection applies to a single turn and old exams do not regenerate on acknowledgements', () => {
-    const { requestUsesStudy } = setup();
+test('Exam intent follows the latest turn', () => {
+    const { studyExamRequested } = setup();
     const exam = { role: 'user', content: 'Quiz me about photosynthesis' };
     const answer = { role: 'assistant', content: 'Your exam is ready.', studyArtifact: { type: 'exam' } };
-    assert.equal(requestUsesStudy([exam], 'auto', true), true);
-    assert.equal(requestUsesStudy([exam], 'chat', true), false);
-    assert.equal(requestUsesStudy([exam], 'auto', false), false);
-    assert.equal(requestUsesStudy([exam, answer, { role: 'user', content: 'yay' }], 'auto', true), false);
-    assert.equal(requestUsesStudy([{ role: 'user', content: 'Explain photosynthesis' }], 'study', true), true);
+    assert.equal(studyExamRequested([exam]), true);
+    assert.equal(studyExamRequested([exam, answer, { role: 'user', content: 'yay' }]), false);
+    assert.equal(studyExamRequested([{ role: 'user', content: 'Explain photosynthesis' }]), false);
+    assert.equal(studyExamRequested([
+        { role: 'assistant', content: 'Would you like an exam on photosynthesis?' },
+        { role: 'user', content: 'Yes, please.' }
+    ]), true);
 });

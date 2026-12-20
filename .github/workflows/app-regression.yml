@@ -1,0 +1,26 @@
+name: App regression
+on:
+  pull_request:
+    paths:
+      - server.js
+      - documentExport.js
+      - pdfExport.js
+      - public/index.html
+      - public/studio.html
+      - tests/**
+      - .github/workflows/app-regression.yml
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - run: node --test --test-concurrency=2 tests/*.test.js

@@ -5606,7 +5606,7 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
         function planPeriodNote(data) {
             if (!data) return '';
             if(data.quotas?.some(q=>q.id==='aiCredits'))return data.timezoneNote||'';
-            if (data.plan === 'free') return 'Free Fast + images reset at UTC midnight. Talk (Live/speak-aloud) resets each UTC week. Word and PowerPoint: 2 files per rolling 3 days.';
+            if (data.plan === 'free') return 'Free Fast + images reset at UTC midnight. Talk (Live/speak-aloud) resets each UTC week. Word, PowerPoint and PDF: 2 files per rolling 3 days.';
             if (data.endsAt) return 'Period ends ' + new Date(data.endsAt).toLocaleDateString() + '. When a paid feature allowance runs out, its Free allowance applies.';
             return 'Paid mode allowances reset each paid period; chat images use model allowance; Talk is per paid period.';
         }
@@ -7444,47 +7444,54 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
             return '';
         }
 
-        function studyArtifactPayload(text) {
+        function studyArtifactPayload(text, expectedType) {
             const source = String(text || '').trim();
             const candidates = Array.from(source.matchAll(/\x60{3}(?:(?:study[- ]?)?-?json|study)?[ \t]*\r?\n([\s\S]*?)\x60{3}/gi),
                 match => ({ json: match[1], raw: match[0] }));
-            if (source.startsWith('{') && source.endsWith('}')) candidates.push({ json: source, raw: source });
+            const start = source.indexOf('{'), end = source.lastIndexOf('}');
+            if (start >= 0 && end > start) {
+                const raw = source.slice(start, end + 1);
+                candidates.push({ json: raw, raw });
+            }
+            const aliases = { interactive_exam: 'exam', sticky_notes: 'notes', interactive_graph: 'graph' };
             for (const { json, raw } of candidates) {
                 try {
-                    const data = JSON.parse(json.trim());
-                    if (!data || typeof data !== 'object') continue;
+                    const envelope = JSON.parse(json);
+                    const data = envelope?.artifact || envelope?.exam || envelope;
+                    if (!data || typeof data !== 'object' || Array.isArray(data)) continue;
                     let type = String(data.type || '').toLowerCase();
-                    if (type === 'sticky_notes') type = 'notes';
-                    if (type === 'interactive_exam') type = 'exam';
-                    if (type === 'interactive_graph') type = 'graph';
-                    if (!['flashcards', 'notes', 'graph', 'exam'].includes(type)) continue;
-                    return { data: { ...data, type }, raw, visible: source.replace(raw, '').trim() };
+                    if (Object.hasOwn(aliases, type)) type = aliases[type];
+                    if (!type && expectedType === 'exam' && (Array.isArray(data.questions) || Array.isArray(data.sections))) type = 'exam';
+                    if (!['flashcards', 'notes', 'graph', 'exam'].includes(type) || (expectedType && type !== expectedType)) continue;
+                    return { data: { ...data, type }, raw, visible: typeof envelope.text === 'string' ? envelope.text.trim() : source.replace(raw, '').trim() };
                 } catch (_) {}
             }
             return null;
         }
+
         function normalizeStudyExamQuestions(data) {
             const source = Array.isArray(data.questions) ? data.questions :
-                (Array.isArray(data.sections) ? data.sections.reduce(function(all, section) {
-                    return all.concat(Array.isArray(section.questions) ? section.questions : []);
-                }, []) : []);
-            return source.map(function(question, index) {
-                const options = Array.isArray(question.options) ? question.options : [];
-                let type = String(question.type || '').toLowerCase();
-                if (!type) type = options.length ? 'multiple_choice' : 'open_answer';
-                if (!['true_false','multiple_choice','open_answer','paragraph_answer','long_answer'].includes(type)) type = options.length ? 'multiple_choice' : 'open_answer';
-                return {
-                    id: String(question.id || 'q' + (index + 1)),
-                    type: type,
-                    prompt: String(question.prompt || question.q || question.question || '').trim(),
-                    options: options,
-                    answer: question.answer == null ? '' : String(question.answer),
-                    points: Number(question.points) || 1
-                };
-            }).filter(function(q) { return q.prompt; });
+                Array.isArray(data.sections) ? data.sections.flatMap(section => Array.isArray(section?.questions) ? section.questions : []) : [];
+            return source.slice(0, 100).map((question, index) => {
+                if (!question || typeof question !== 'object') return null;
+                let options = Array.isArray(question.options) ? [...new Set(question.options.filter(option => typeof option === 'string').map(option => option.trim()).filter(Boolean))] : [];
+                let type = String(question.type || '').toLowerCase().replace(/[ -]/g, '_');
+                if (type === 'true_false' && !options.length) options = ['True', 'False'];
+                if (!['true_false', 'multiple_choice', 'open_answer', 'paragraph_answer', 'long_answer'].includes(type)) type = options.length ? 'multiple_choice' : 'open_answer';
+                const prompt = String(question.prompt || question.q || question.question || '').trim();
+                let answer = String(question.answer ?? question.correctAnswer ?? question.rubric ?? '').trim();
+                if (type === 'true_false' || type === 'multiple_choice') {
+                    if (options.length < 2) return null;
+                    const actual = options.find(option => option.toLowerCase() === answer.toLowerCase());
+                    const letter = answer.match(/^(?:option )?([a-h])$/i);
+                    const correctIndex = question.correctIndex ?? (letter ? letter[1].toLowerCase().charCodeAt(0) - 97 : null);
+                    answer = actual || (Number.isInteger(correctIndex) ? options[correctIndex] : '') || '';
+                }
+                return prompt && answer ? { id: 'q' + (index + 1), type, prompt, options, answer, points: Number(question.points) || 1 } : null;
+            }).filter(Boolean);
         }
         async function materializeStudyArtifact(text, expectedType, examRequested) {
-            const parsed = studyArtifactPayload(text);
+            const parsed = studyArtifactPayload(text, expectedType);
             if (!parsed || !currentChatId || !chats[currentChatId] || (expectedType && parsed.data.type !== expectedType)) return null;
             const data = parsed.data;
             const visible = parsed.visible || ({
@@ -7498,11 +7505,17 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
                 if (isPrivateChat()) return { text: 'Timed exams are saved by GoldenoAI. Open a regular chat to create one, or ask for an untimed quiz here.' };
                 const questions = normalizeStudyExamQuestions(data);
                 if (!questions.length) throw new Error('The exam contained no valid questions. Ask me to generate it again.');
-                const res = await apiFetch('/api/study/exams', {
+                const chatId = currentChatId;
+                const createExam = () => apiFetch('/api/study/exams', {
                     method: 'POST',
-                    body: JSON.stringify({ chatId: currentChatId, title: data.title || 'Interactive exam', questions: questions, durationMinutes: data.durationMinutes })
+                    body: JSON.stringify({ chatId, title: data.title || 'Interactive exam', questions: questions, durationMinutes: data.durationMinutes })
                 });
-                const body = await res.json();
+                let res = await createExam();
+                if (res.status === 404) {
+                    await syncChatToServer(chatId);
+                    res = await createExam();
+                }
+                const body = await res.json().catch(() => ({}));
                 if (!res.ok || !body.exam) throw new Error(body.error || 'Could not create the interactive exam.');
                 return { text: visible, artifact: { type: 'exam', exam: body.exam, url: body.url } };
             }
@@ -8379,6 +8392,7 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
                 incognito: c.incognito === true ? true : undefined,
                 chatMode: extra?.studyTurn ? 'study' : 'normal',
                 guidedStudy: extra?.guidedStudy || undefined,
+                studyArtifact: extra?.expectedStudy || undefined,
                 surface: extra?.workKind ? 'studio' : undefined,
                 feature: extra?.workKind === 'game' ? 'game' : extra?.workKind ? 'code' : undefined,
                 studioOutput: extra?.workKind ? 'html' : undefined,
@@ -8396,7 +8410,7 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
                     if (command) return '\n\n' + chatCommands[command][1] + (!liveModeActive && !['stickynotes','flashcards'].includes(command) ? '\n' + interactiveVisualizationInstruction() : '');
                     if (!liveModeActive && extra?.studyTurn) {
                         const type=requestedStudyArtifact(messages);
-                        if(type)return '\n\nFor this request append one valid study-json block with type "'+type+'". Use the exact schema in the Study instructions.';
+                        if(type)return '';
                     }
                     if (extra?.gameDiscussion && !extra.studyTurn && !isQuizGenerationRequest(latestUser.content) && !requestedDocumentFormats(latestUser.content)) {
                         return '\n\nRespond conversationally to the latest message. Discuss, suggest ideas, or ask one concise question if the user is still choosing a game. Do not write game code or create a runnable preview in this reply.';
@@ -8762,18 +8776,19 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
                 workKind = build ? 'game' : null;
                 gameDiscussion = !build;
             }
+            const requestedFiles = requestedDocumentFormats(prompt);
             const sheetRequested = lastUserForQuiz?.studyKind === 'sheet' || (!lastUserForQuiz?.studyKind && requestsStudySheet(prompt));
-            const expectedStudy = !liveModeActive && !workKind && !sheetRequested ? requestedStudyArtifact(chats[currentChatId].messages) : '';
+            const expectedStudy = !liveModeActive && !workKind && !sheetRequested && !requestedFiles ? requestedStudyArtifact(chats[currentChatId].messages) : '';
             const automaticGuide = !gameDiscussion && !isQuizGenerationRequest(prompt) && !requestedDocumentFormats(prompt) &&
                 !wantsRunnableChatPreview(prompt) && !chatCommand(prompt) && window.StudySheet?.shouldGuide(prompt);
-            const studyTurn = !liveModeActive && !workKind && !!(expectedStudy || sheetRequested || automaticGuide || selectedTool === 'study' ||
+            const studyTurn = !liveModeActive && !workKind && !requestedFiles && !!(expectedStudy || sheetRequested || automaticGuide || selectedTool === 'study' ||
                 (chats[currentChatId].mode === 'study' && !requestedDocumentFormats(prompt)));
             const guidedStudy = studyTurn && !expectedStudy && !gameDiscussion && !chatCommand(prompt) &&
                 !wantsRunnableChatPreview(prompt) && !requestedDocumentFormats(prompt);
             if (!liveModeActive) toolControl.value = 'auto';
-            const isQuizReply = !studyTurn && !workKind && !!(lastUserForQuiz && isQuizGenerationRequest(lastUserForQuiz.content));
+            const isQuizReply = !studyTurn && !workKind && !requestedFiles && !!(lastUserForQuiz && isQuizGenerationRequest(lastUserForQuiz.content));
             const quizQuestionCount = isQuizReply ? requestedQuizQuestionCount(lastUserForQuiz.content) : 0;
-            const documentFormats = !studyTurn && !workKind && lastUserForQuiz ? requestedDocumentFormats(lastUserForQuiz.content) : null;
+            const documentFormats = !studyTurn && !workKind ? requestedFiles : null;
             const isDocumentReply = !isQuizReply && !!documentFormats;
             const wantsPreview = !liveModeActive && !gameDiscussion && !isDocumentReply && !isQuizReply && !!(workKind || wantsRunnableChatPreview(lastUserForQuiz?.content));
             const examRequested = expectedStudy === 'exam';
@@ -8955,7 +8970,7 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
                     method: 'POST',
                     headers: clientHeaders(),
                     signal: streamAbort.signal,
-                    body: JSON.stringify(chatRequestPayload({ image: imgToSend || undefined, studyTurn, guidedStudy, workKind, workEditVersion, gameDiscussion }))
+                    body: JSON.stringify(chatRequestPayload({ image: imgToSend || undefined, studyTurn, guidedStudy, expectedStudy, workKind, workEditVersion, gameDiscussion }))
                 });
 
                 if (!res.ok || !res.body) {
@@ -9088,7 +9103,7 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
                 if(creation)advanceCreationProgress(thinkingId,3);
                 if (isDocumentReply && String(finalText).trim()) {
                     parsedArtifact = parseDocumentArtifact(finalText, documentFormats);
-                    finalText = parsedArtifact ? 'Your designed file is ready. Use the download button below to save it.' : 'I could not prepare the downloadable document this time. Please try asking for the PowerPoint or Word document again.';
+                    finalText = parsedArtifact ? 'Your designed file is ready. Use the download button below to save it.' : 'The document came back incomplete. Tap Retry to generate it again.';
                 }
                 if ((isQuizReply || hasQuizPayload(finalText)) && String(finalText).trim()) {
                     const quizOutput = readQuizOutput(finalText, quizQuestionCount || Infinity);
@@ -9111,7 +9126,7 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
                 const command = chatCommand(lastUserForQuiz?.content);
                 if (((studyTurn && !guidedStudy) || ['stickynotes','flashcards'].includes(command)) && String(finalText).trim()) {
                     try {
-                        const pending = studyArtifactPayload(finalText);
+                        const pending = studyArtifactPayload(finalText, expectedStudy);
                         if (pending?.data.type === 'exam' && !examRequested) {
                             finalText = 'What would you like to work on next?';
                         } else if (pending && contentEl) {
@@ -9132,7 +9147,7 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
                     }
                     if (parsedVisualization) finalText = parsedVisualization.text;
                     else if (/(?:\x60{3}[\w -]*\s*|^\s*)\{\s*["']type["']\s*:\s*["'](?:exam|interactive_exam|flashcards|notes|sticky_notes|graph|interactive_graph)["']/i.test(finalText)) {
-                        finalText = 'I could not open that study tool. Retry to regenerate it.';
+                        finalText = 'The study tool came back incomplete.';
                     }
                 }
                 if (wantsPreview && !parsedStudy && !parsedVisualization && String(finalText).trim()) {
@@ -9151,9 +9166,7 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
                     if (artifact.label || artifact.visible!==finalText) finalText = artifact.visible || 'I could not finish generating that tool. Please retry.';
                 }
                 const missingStudyTool = !!(expectedStudy && !parsedStudy?.artifact);
-                if (missingStudyTool && !/^Timed exams/i.test(finalText)) {
-                    finalText = [finalText, 'Use Retry to regenerate the requested study tool.'].filter(Boolean).join('\n\n');
-                }
+                const missingDocument = isDocumentReply && !parsedArtifact;
                 if (!String(finalText).trim()) {
                     finalText = friendlyError(errMsg || 'empty reply');
                     if (!chromeReady) {
@@ -9184,8 +9197,8 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
                     const reply = chats[currentChatId].messages.at(-1);
                     reply.content = finalText;
                     reply.tool = workKind ? 'work' : studyTurn ? 'study' : webSearchEnabled ? 'search' : 'chat';
-                    reply.generationStatus = missingStudyTool ? 'interrupted' : 'completed';
-                    if (missingStudyTool) reply.isError = true;
+                    reply.generationStatus = (missingStudyTool || missingDocument) ? 'interrupted' : 'completed';
+                    if ((missingStudyTool && !/^Timed exams/i.test(finalText)) || missingDocument) reply.isError = true;
                     if(completedCreation)reply.creationStages=completedCreation;
                     if (actualModel) reply.actualModel = actualModel;
                     if (parsedQuiz) chats[currentChatId].messages[chats[currentChatId].messages.length - 1].quiz = parsedQuiz;
@@ -9392,8 +9405,17 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
             return '⚠️ ' + (first.length > 200 ? first.slice(0, 200) + '…' : first);
         }
 
-        function retryLastFailed() {
-            regenerateLast();
+        function retryLastFailed(index) {
+            const messages = chats[currentChatId]?.messages;
+            if (isSending || !messages?.length) return;
+            if (!Number.isInteger(index) || index === messages.length - 1) return regenerateLast();
+            const user = messages.slice(0, index).findLast(turn => turn.role === 'user');
+            if (!user) return;
+            messages.push({ ...user, timestamp: new Date().toISOString() });
+            saveChats();
+            loadChat();
+            setSending(true);
+            void requestAiReply(user.image || null);
         }
 
         function regenerateLast() {
@@ -9611,13 +9633,14 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
 
         function requestedDocumentFormats(text) {
             const value = String(text || '');
-            const intent = /\b(?:make|create|generate|build|prepare|design|write|turn|convert|need|want|give me|can you)\b/i.test(value);
-            if (!intent) return null;
-            const wantsSlides = /\b(?:presentation|powerpoint|pptx|slides?)\b/i.test(value);
-            const wantsWord = /\b(?:word|docx|document|report|handout|essay)\b/i.test(value) && !/\bword\s+problem\b/i.test(value);
-            if (!wantsSlides && !wantsWord) return null;
-            if (wantsSlides && wantsWord) return ['pptx', 'docx'];
-            return [wantsSlides ? 'pptx' : 'docx'];
+            if (!/\b(?:make|create|generate|build|prepare|design|write|turn|convert|export|save|download|need|want|give me|can you)\b/i.test(value)) return null;
+            const wantsPdf = /\bpdf\b/i.test(value) &&
+                !/\b(?:upload|read|summarize|analyse|analyze|explain)\s+(?:(?:this|the|my|a|an|attached)\s+)*pdf\b|\b(?:of|from|in)\s+(?:this|the|my|an?|your|our)\s+(?:attached\s+)?pdf\b/i.test(value);
+            const formats = [];
+            if (/\b(?:presentation|powerpoint|pptx|slides?)\b/i.test(value)) formats.push('pptx');
+            if ((wantsPdf ? /\b(?:word|docx)\b/i : /\b(?:word|docx|document|report|handout|essay)\b/i).test(value) && !/\bword\s+problem\b/i.test(value)) formats.push('docx');
+            if (wantsPdf) formats.push('pdf');
+            return formats.length ? formats : null;
         }
 
         function documentGenerationInstruction(formats) {
@@ -9665,7 +9688,7 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
                     };
                 });
                 if (slides.some(function(slide) { return !slide; })) return null;
-                while (slides.length < 3) {
+                while (formats.includes('pptx') && slides.length < 3) {
                     const previous = slides[slides.length - 1];
                     slides.push({
                         layout: slides.length === 2 ? 'closing' : 'content',
@@ -9686,14 +9709,16 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
             { id: 'minimal', label: 'Clean Minimal' }
         ];
 
+        const DOCUMENT_FORMAT_LABELS = { pptx: 'PowerPoint', docx: 'Word', pdf: 'PDF' };
+
         function renderDocumentArtifactHtml(artifact, messageIndex) {
             const formats = Array.isArray(artifact.formats) ? artifact.formats : ['pptx'];
             const count = Array.isArray(artifact.slides) ? artifact.slides.length : 0;
             const selectedTheme = artifact.theme || 'midnight';
-            let html = '<section class="document-artifact" aria-label="Generated document"><div class="document-artifact-mark" aria-hidden="true">✦</div><div class="document-artifact-copy"><strong>' + escapeHtmlRaw(artifact.title || 'Your presentation') + '</strong><span>' + count + (formats[0] === 'docx' && formats.length === 1 ? ' sections · ' : ' slides · ') + (formats.length > 1 ? 'PowerPoint + Word' : formats[0] === 'docx' ? 'Word document' : 'PowerPoint') + '</span></div><label class="document-theme-picker"><span>Design</span><select aria-label="Choose a document design" onchange="setGeneratedArtifactTheme(this,' + messageIndex + ')">' + DOCUMENT_THEMES.map(function(theme) { return '<option value="' + theme.id + '"' + (theme.id === selectedTheme ? ' selected' : '') + '>' + theme.label + '</option>'; }).join('') + '</select></label><div class="document-artifact-actions">';
+            let html = '<section class="document-artifact" aria-label="Generated document"><div class="document-artifact-mark" aria-hidden="true">✦</div><div class="document-artifact-copy"><strong>' + escapeHtmlRaw(artifact.title || 'Your presentation') + '</strong><span>' + count + (formats.includes('pptx') ? ' slides · ' : ' sections · ') + formats.map(format => DOCUMENT_FORMAT_LABELS[format]).join(' + ') + '</span></div><label class="document-theme-picker"><span>Design</span><select aria-label="Choose a document design" onchange="setGeneratedArtifactTheme(this,' + messageIndex + ')">' + DOCUMENT_THEMES.map(function(theme) { return '<option value="' + theme.id + '"' + (theme.id === selectedTheme ? ' selected' : '') + '>' + theme.label + '</option>'; }).join('') + '</select></label><div class="document-artifact-actions">';
             if(messageIndex>=0)html+='<button type="button" class="document-download" onclick="previewWorkDocument('+messageIndex+')">Preview</button>';
             formats.forEach(function(format) {
-                html += '<button type="button" class="document-download" onclick="downloadGeneratedArtifact(this,' + messageIndex + ',\'' + format + '\')">Download ' + (format === 'pptx' ? 'PowerPoint' : 'Word') + '</button>';
+                html += '<button type="button" class="document-download" onclick="downloadGeneratedArtifact(this,' + messageIndex + ',\'' + format + '\')">Download ' + DOCUMENT_FORMAT_LABELS[format] + '</button>';
             });
             return html + '</div></section>';
         }
@@ -9728,7 +9753,7 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
                 const url = URL.createObjectURL(blob);
                 const link = document.createElement('a');
                 link.href = url;
-                link.download = (String(msg.documentArtifact.title || 'GoldenoAI').replace(/[^a-z0-9-_]+/gi, '-').replace(/^-|-$/g, '') || 'GoldenoAI') + (format === 'pptx' ? '.pptx' : '.docx');
+                link.download = (String(msg.documentArtifact.title || 'GoldenoAI').replace(/[^a-z0-9-_]+/gi, '-').replace(/^-|-$/g, '') || 'GoldenoAI') + '.' + format;
                 document.body.appendChild(link);
                 link.click();
                 link.remove();
@@ -10482,14 +10507,14 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
                 if (msg.image) {
                     inner += '<img src="' + msg.image + '" class="message-image" alt="Uploaded" loading="lazy">';
                 }
-                if (msg.isError) {
+                if (msg.isError || /^I could not open that study tool\./i.test(rawText)) {
                     const needsUpgrade = /Limit reached|Plan used|not included on|Upgrade your plan|upgrade your plan|please upgrade/i.test(rawText);
                     inner += '<div class="msg-error-banner ai-content" data-text="' + escapeAttr(rawText) + '">' + escapeHtml(rawText) +
                         (needsUpgrade ? '<br><a class="upgrade-cta" href="/upgrade">Upgrade plan</a>' : '') +
                         '</div>';
                     if (!msg.noRetry) {
                         inner += '<div class="message-actions">' +
-                            '<button class="msg-btn retry-btn wide regen-btn" title="Retry" onclick="retryLastFailed()">' + ICO.regen + ' Retry</button></div>';
+                            '<button class="msg-btn retry-btn wide regen-btn" title="Retry" onclick="retryLastFailed(' + index + ')">' + ICO.regen + ' Retry</button></div>';
                     }
                     inner += '</div>';
                     div.innerHTML = inner;

@@ -1625,8 +1625,33 @@ function hasCompleteGameHtml(text) {
     return /(?:<\/body\s*>|<\/html\s*>)\s*(?:\x60{3})?\s*$/i.test(document);
 }
 
+const STUDY_RESPONSE_SHAPES = {
+    exam: '{"type":"exam","title":"topic","durationMinutes":15,"questions":[{"type":"multiple_choice","prompt":"question","options":["first","second"],"answer":"first","points":1}]}',
+    flashcards: '{"type":"flashcards","cards":[{"front":"question","back":"answer"}]}',
+    notes: '{"type":"notes","notes":[{"text":"important point","color":"gold"}]}',
+    graph: '{"type":"graph","title":"topic","expression":"2*x+1"}'
+};
+
+function requestedStudyOutput(body) {
+    return body?.chatMode === 'study' && !body.guidedStudy && Object.hasOwn(STUDY_RESPONSE_SHAPES, body.studyArtifact)
+        ? body.studyArtifact : null;
+}
+
+function studyResponseInstruction(type) {
+    return 'Return exactly one valid JSON object with this shape: ' + STUDY_RESPONSE_SHAPES[type] +
+        '. Use no Markdown fences or outside prose. An optional text property can introduce the result.' +
+        (type === 'exam' ? ' Default to 8 concise questions. Multiple choice and true_false answers must exactly match an option. Use True and False for true_false. For written questions provide a concise answer or rubric.' : '');
+}
+
+function requestedPdfDocument(body) {
+    const text = latestUserPromptText(body);
+    return /\bpdf\b/i.test(text) &&
+        /\b(?:make|create|generate|build|prepare|design|write|turn|convert|export|save|download|need|want|give me|can you)\b/i.test(text) &&
+        !/\b(?:upload|read|summarize|analyse|analyze|explain)\s+(?:(?:this|the|my|a|an|attached)\s+)*pdf\b|\b(?:of|from|in)\s+(?:this|the|my|an?|your|our)\s+(?:attached\s+)?pdf\b/i.test(text);
+}
+
 function isQuizGenerationPrompt(body) {
-    if (isStudioDocumentRequest(body) || isStudioHtmlRequest(body)) return false;
+    if (isStudioDocumentRequest(body) || isStudioHtmlRequest(body) || requestedPdfDocument(body)) return false;
     if (body?.chatMode === 'study') return false;
     if (Number.isInteger(body?.quizQuestionCount) && body.quizQuestionCount >= 1 && body.quizQuestionCount <= 100) return true;
     return /\b(?:quiz me|test me|test my knowledge|practice (?:quiz|test)|ask me (?:some )?questions|quiz\s+(?:me\s+)?(?:on|about|from|using)|(?:give|make|create|generate|build|prepare|start|write|do)\b[^.!?]{0,60}\bquizzes?\b|(?:i|we)\s+(?:want|need)\b[^.!?]{0,35}\bquizzes?\b|\bquizzes?\s+(?:about|on|from|for)\b)/i.test(latestUserPromptText(body));
@@ -1635,6 +1660,7 @@ function isOfficeDocumentPrompt(body) {
     if (isStudioHtmlRequest(body)) return false;
     if (isStudioDocumentRequest(body)) return true;
     if (body?.chatMode === 'study') return false;
+    if (requestedPdfDocument(body)) return true;
     const text = latestUserPromptText(body);
     if (text.startsWith('You are the planning intelligence inside GoldenoAI Studio.')) return false;
     return /\b(?:make|create|generate|build|prepare|design|write|turn|convert|need|want|give me|can you)\b/i.test(text)
@@ -1927,7 +1953,9 @@ async function resolveContextPack(req) {
         packed.messages.unshift({ role: 'system', content: 'Only confirm a saved memory if the system explicitly verified it. No new memory save was verified on this request.' });
     }
     const studyMode = body.chatMode === 'study' || (body.chatMode !== 'normal' && storedChat?.mode === 'study');
-    if (guidedStudy) packed.messages.unshift({
+    const studyOutput = requestedStudyOutput(body);
+    if (studyOutput) packed.messages.unshift({ role: 'system', content: studyResponseInstruction(studyOutput) });
+    else if (guidedStudy) packed.messages.unshift({
         role: 'system',
         content: 'If no lesson can be inferred or the user is only greeting you, use the same JSON object with a conversational text value and an empty visualizations array. Otherwise return one valid JSON object without fences, using the shape {"type":"interactive_visualization","text":"standalone explanation","visualizations":[{"type":"study_sheet", ...}]}. The site renders the text field as the chat explanation and the sheet underneath it. ' +
             studySheet.instruction + (studySheet.wantsShowcase(latestUserPromptText(body))
@@ -2113,7 +2141,7 @@ app.post('/api/documents/export', async (req, res) => {
             return res.status(401).json({ error: 'Sign in to use Studio exports.', code: 'studio_login_required', loginUrl: '/login?next=%2Fstudio' });
         }
         const format = String(req.body?.format || '').toLowerCase();
-        if (!['pptx', 'docx'].includes(format)) return res.status(400).json({ error: 'Choose PowerPoint or Word format.' });
+        if (!['pptx', 'docx', 'pdf'].includes(format)) return res.status(400).json({ error: 'Choose PowerPoint, Word, or PDF format.' });
         const artifact = req.body?.artifact;
         const bytes = JSON.stringify(artifact || {}).length;
         if (bytes > 250000) return res.status(413).json({ error: 'This document is too large to export.' });
@@ -2121,7 +2149,7 @@ app.post('/api/documents/export', async (req, res) => {
         const documentAllowance = plansStore.getOfficeDocumentAllowance(documentOwnerKey);
         if (!documentAllowance.ok) {
             return res.status(429).json({
-                error: 'You have used your Free Word and PowerPoint allowance. Your oldest file allowance returns at ' + (documentAllowance.resetsAt || 'the end of the rolling window') + '.',
+                error: 'You have used your Free document export allowance. Your oldest file allowance returns at ' + (documentAllowance.resetsAt || 'the end of the rolling window') + '.',
                 code: 'office_document_limit_reached',
                 used: documentAllowance.used,
                 limit: documentAllowance.limit,
@@ -2133,7 +2161,7 @@ app.post('/api/documents/export', async (req, res) => {
         const recordedDocument = plansStore.recordOfficeDocumentExport(documentOwnerKey);
         if (!recordedDocument.ok) {
             return res.status(429).json({
-                error: 'You have used your Free Word and PowerPoint allowance.',
+                error: 'You have used your Free document export allowance.',
                 code: 'office_document_limit_reached',
                 used: recordedDocument.used,
                 limit: recordedDocument.limit,
@@ -2142,7 +2170,7 @@ app.post('/api/documents/export', async (req, res) => {
             });
         }
         const base = String(artifact?.title || 'GoldenoAI').replace(/[^a-z0-9-_]+/gi, '-').replace(/^-|-$/g, '').slice(0, 80) || 'GoldenoAI';
-        res.setHeader('Content-Type', format === 'pptx'
+        res.setHeader('Content-Type', format === 'pdf' ? 'application/pdf' : format === 'pptx'
             ? 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
             : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
         res.setHeader('Content-Disposition', 'attachment; filename="' + base + '.' + format + '"');
@@ -2422,7 +2450,7 @@ app.post('/api/chat', async (req, res) => {
             });
         }
         const useWebSearch = webSearch === true;
-        const structuredRequest = isStudioHtmlRequest(req.body) ? 'code' : isQuizGenerationPrompt(req.body)
+        const structuredRequest = isStudioHtmlRequest(req.body) ? 'code' : requestedStudyOutput(req.body) ? 'study' : isQuizGenerationPrompt(req.body)
             ? 'quiz'
             : (isOfficeDocumentPrompt(req.body)
                 ? 'document'
@@ -2489,7 +2517,7 @@ app.post('/api/chat', async (req, res) => {
                     ...chatTemperatureParams(provider, config.model, config.temperature),
                 };
                 if (structuredRequest) {
-                    createArgs.max_tokens = structuredRequest === 'quiz' ? Math.max(4096, config.maxTokens || 0) : (structuredRequest === 'code' ? 14000 : 7000);
+                    createArgs.max_tokens = structuredRequest === 'quiz' ? Math.max(4096, config.maxTokens || 0) : (structuredRequest === 'code' ? 14000 : structuredRequest === 'study' ? 4600 : 7000);
                     if (structuredRequest !== 'code' && ['deepseek', 'grok'].includes(provider)) {
                         createArgs.response_format = { type: 'json_object' };
                     }
@@ -2625,6 +2653,7 @@ app.post('/api/chat/stream', async (req, res) => {
 
         let { safeMode, config, client, provider, allowGrokFallback } = target;
         config = applyQuizOutputBudget(req.body, applyLiveFastConfig(req.body, config));
+        if (requestedStudyOutput(req.body)) config = { ...config, maxTokens: Math.max(config.maxTokens, 4600) };
         if (guidedStudy && !isLiveFastRequest(req.body)) config = { ...config, maxTokens: Math.max(config.maxTokens, 3400) };
         const useWebSearch = webSearch === true;
         const streamT0 = Date.now();
@@ -2819,7 +2848,7 @@ app.post('/api/chat/stream', async (req, res) => {
             }
         }
 
-        const structuredRequest = studioHtml ? 'code' : guidedStudy ? null : isQuizGenerationPrompt(req.body) ? 'quiz' : (isOfficeDocumentPrompt(req.body) ? 'document' : (isRunnableCodePrompt(req.body) ? 'code' : null));
+        const structuredRequest = studioHtml ? 'code' : guidedStudy ? null : requestedStudyOutput(req.body) ? 'study' : isQuizGenerationPrompt(req.body) ? 'quiz' : (isOfficeDocumentPrompt(req.body) ? 'document' : (isRunnableCodePrompt(req.body) ? 'code' : null));
         const abortCtrl = new AbortController();
         const streamTimeout = gameGeneration ? GAME_STREAM_TIMEOUT_MS : isThinking ? THINKING_TIMEOUT_MS :
             (studioHtml ? Math.max(UPSTREAM_TIMEOUT_MS, 120000) : UPSTREAM_TIMEOUT_MS);
@@ -2828,7 +2857,7 @@ app.post('/api/chat/stream', async (req, res) => {
         disconnect.signal.addEventListener('abort', () => abortCtrl.abort(), { once: true });
         const isClientClosed = () => disconnect.signal.aborted;
 
-        const guideFastOptions = activeConfig => guidedStudy && safeMode !== 'smart' &&
+        const guideFastOptions = activeConfig => (guidedStudy || structuredRequest === 'study') && safeMode !== 'smart' &&
             (activeConfig.provider || provider) === 'deepseek' ? { thinking: { type: 'disabled' } } : {};
 
         async function openStream(activeClient, activeConfig) {
@@ -2842,7 +2871,7 @@ app.post('/api/chat/stream', async (req, res) => {
                 stream_options: { include_usage: true }
             };
             if (structuredRequest) {
-                createArgs.max_tokens = structuredRequest === 'quiz' ? Math.max(4096, activeConfig.maxTokens || 0) : (structuredRequest === 'code' ? 14000 : 7000);
+                createArgs.max_tokens = structuredRequest === 'quiz' ? Math.max(4096, activeConfig.maxTokens || 0) : (structuredRequest === 'code' ? 14000 : structuredRequest === 'study' ? 4600 : 7000);
                 if (structuredRequest !== 'code' && ['deepseek', 'grok'].includes(activeConfig.provider || provider)) createArgs.response_format = { type: 'json_object' };
             }
             if (guidedStudy && ['deepseek', 'grok'].includes(activeConfig.provider || provider)) createArgs.response_format = { type: 'json_object' };
@@ -2865,7 +2894,7 @@ app.post('/api/chat/stream', async (req, res) => {
                 ...guideFastOptions(activeConfig),
             };
             if (structuredRequest) {
-                fallbackArgs.max_tokens = structuredRequest === 'quiz' ? Math.max(4096, activeConfig.maxTokens || 0) : (structuredRequest === 'code' ? 14000 : 7000);
+                fallbackArgs.max_tokens = structuredRequest === 'quiz' ? Math.max(4096, activeConfig.maxTokens || 0) : (structuredRequest === 'code' ? 14000 : structuredRequest === 'study' ? 4600 : 7000);
                 if (structuredRequest !== 'code' && ['deepseek', 'grok'].includes(activeConfig.provider || provider)) fallbackArgs.response_format = { type: 'json_object' };
             }
             if (guidedStudy && ['deepseek', 'grok'].includes(activeConfig.provider || provider)) fallbackArgs.response_format = { type: 'json_object' };

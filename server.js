@@ -281,17 +281,10 @@ app.get('/auth-domain-migrate', (req, res) => {
 });
 
 app.get('/robots.txt', (req, res) => {
-    res.type('text/plain').send([
-        'User-agent: *',
-        'Allow: /',
-        'Disallow: /admin',
-        'Disallow: /api',
-        'Sitemap: https://www.goldenoai.com/sitemap.xml',
-        ''
-    ].join(String.fromCharCode(10)));
+    res.type('text/plain').sendFile(path.join(__dirname, 'public', 'robots.txt'));
 });
 app.get('/sitemap.xml', (req, res) => {
-    res.type('application/xml').send('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://www.goldenoai.com/</loc></url><url><loc>https://www.goldenoai.com/studio-info</loc></url><url><loc>https://www.goldenoai.com/upgrade</loc></url><url><loc>https://www.goldenoai.com/terms</loc></url><url><loc>https://www.goldenoai.com/privacy</loc></url><url><loc>https://www.goldenoai.com/refund</loc></url></urlset>');
+    res.type('application/xml').sendFile(path.join(__dirname, 'public', 'sitemap.xml'));
 });
 
 // ==================== CORS ====================
@@ -1761,7 +1754,7 @@ function goldenoProductContext(ownerKey) {
     return {
         role: 'system',
         content: [
-            'GoldenoAI is an AI workspace for chat, study, and creation. Chat supports explanations, quizzes and interactive study tools. Studio creates and previews presentations, documents, images, short videos, and runnable projects such as games.',
+            'GoldenoAI is an AI workspace for chat, study, and creation. Chat supports explanations, quizzes and interactive study tools. Studio creates and previews videos, images, presentations, Word documents, PDFs, and runnable projects such as games. GoldenoAI also supports Live voice and text-to-3D generation where available. The public feature list is https://www.goldenoai.com/features.',
             'Faris Almohamad is the creator of GoldenoAI. When asked who created GoldenoAI, answer clearly with his name. This fact is about the product and does not establish who is signed into this chat.',
             'Use the following site facts only when relevant. Do not quote an internal per-credit valuation. USD pricing: ' + JSON.stringify(pricing) + '. Prices are one-time purchases for the selected term. Studio credit expiry starts at approval. Studio credit purchases add credits to the existing account. See https://www.goldenoai.com/upgrade for checkout and https://www.goldenoai.com/my-plan for account balances and requests.',
             accountContext,
@@ -5491,6 +5484,9 @@ function checkGuestStudioFeatures(req) {
     return { ok: true, info };
 }
 
+app.get('/features', (req, res) => {
+    res.sendFile(path.join(__dirname, 'public', 'features.html'));
+});
 app.get('/studio-info', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'studio-info.html'));
 });

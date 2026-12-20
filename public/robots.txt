@@ -1,9 +1,5 @@
 User-agent: *
 Allow: /
-Disallow: /admin-page
-Disallow: /admin-users
-Disallow: /my-plan
-Disallow: /login
-Disallow: /api/
-
-Sitemap: https://www.goldenspaceai.space/sitemap.xml
+Disallow: /admin
+Disallow: /api
+Sitemap: https://www.goldenoai.com/sitemap.xml

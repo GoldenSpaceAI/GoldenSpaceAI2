@@ -5598,7 +5598,7 @@ app.get('/api/studio/usage', async (req, res) => {
     }
 });
 
-const { VIDEO_MODEL_COSTS, renderStudioVideo, videoAssemblerAvailable } = require('./studioVideo');
+const { VIDEO_MODEL_COSTS, renderStudioVideo, videoAssemblerAvailable, videoWaitBudgetMs } = require('./studioVideo');
 function studioVideoQuotes(quote) {
     return Object.fromEntries(Object.entries(VIDEO_MODEL_COSTS).map(([tier, prices]) => [
         tier, Object.fromEntries(Object.entries(prices).map(([key, cost]) => [key, quote(cost)]))
@@ -5700,7 +5700,7 @@ app.post('/api/studio/generate-video', async (req, res) => {
     if (!costUsd || !['9:16', '16:9'].includes(format)) return res.status(400).json({ error: 'Choose a supported video model, length, quality, and format.' });
     if (prompt.length < 3 || prompt.length > 1200) return res.status(400).json({ error: 'Describe the video in 3 to 1200 characters.' });
     if (isBlockedStudioMediaPrompt(prompt)) return res.status(400).json({ error: 'This description is blocked by Studio’s media safety rules. Try a safe subject.' });
-    const apiKey = process.env.XAI_API_KEY || process.env.GROK_API_KEY;
+    const apiKey = process.env.XAI_API_KEY?.trim() || process.env.GROK_API_KEY?.trim();
     if (!apiKey || (duration > 15 && !videoAssemblerAvailable())) return res.status(503).json({ error: 'This video option is temporarily unavailable.' });
     try { await getStudioVideoPool(); }
     catch (error) {
@@ -5713,7 +5713,7 @@ app.post('/api/studio/generate-video', async (req, res) => {
     const job = { id, ownerKey: account.ownerKey, status: 'queued', costCredits: videoCharge.requiredCredits,
         createdAt: Date.now(), videoUrl: null, error: null };
     studioVideoJobs.set(id, job);
-    res.json({ ok: true, jobId: id, status: job.status, costCredits: job.costCredits, format, quality, duration, model });
+    res.json({ ok: true, jobId: id, status: job.status, costCredits: job.costCredits, format, quality, duration, model, pollTimeoutMs: videoWaitBudgetMs(duration) });
     void (async () => {
         try {
             job.status = 'generating';
@@ -5722,10 +5722,25 @@ app.post('/api/studio/generate-video', async (req, res) => {
             });
             await saveStudioVideo(id, account.ownerKey, content, costUsd);
         } catch (error) {
-            console.error('Studio video generation:', error.message);
+            console.error('Studio video generation:', {
+                failure: error.videoFailure || error.code || error.name,
+                stage: error.stage, status: error.providerStatus, providerCode: error.providerCode,
+                duration, quality, model
+            });
             try {
                 plansStore.refundCredits(account.ownerKey, 'mediaUsd', costUsd, videoCharge);
-                job.error = 'Video generation could not finish. Your Media credits were returned.';
+                const explanations = {
+                    authentication: 'The video provider rejected GoldenoAI’s credentials.',
+                    provider_balance: 'The video provider could not start the job because of its account balance or spending limit.',
+                    model_unavailable: 'The selected video model is currently unavailable from the provider.',
+                    invalid_settings: 'The video provider rejected this combination of settings.',
+                    content_rejected: 'The video provider did not accept the requested content.',
+                    rate_limit: 'The video provider is busy. Try again shortly.',
+                    provider_unavailable: 'The video provider is temporarily unavailable.',
+                    timeout: 'The video provider did not finish in time.'
+                };
+                job.error = (explanations[error.videoFailure] || 'Video generation could not finish.') +
+                    ' Your Media credits were returned.';
             } catch (refundError) {
                 console.error('Studio video refund:', refundError.message);
                 job.error = 'Video generation could not finish. Check your Media credit balance.';

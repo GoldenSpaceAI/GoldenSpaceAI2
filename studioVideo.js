@@ -32,36 +32,84 @@ function videoAssemblerAvailable() {
     }
 }
 
+const SCENE_MAX_SECONDS = 15;
+const SCENE_POLL_LIMIT = 120;
+const SCENE_POLL_INTERVAL_MS = 4000;
+
 function sceneDurations(duration) {
-    return duration <= 15 ? [duration] : [duration / 2, duration / 2];
+    return Array.from({ length: Math.ceil(duration / SCENE_MAX_SECONDS) },
+        (_, index) => Math.min(SCENE_MAX_SECONDS, duration - index * SCENE_MAX_SECONDS));
 }
+
+function videoWaitBudgetMs(duration) {
+    return sceneDurations(duration).length * 10 * 60000 + 2 * 60000;
+}
+
+function providerError(stage, response, data) {
+    const status = response.status;
+    const detail = data?.error;
+    const code = String(detail?.code || data?.code || '');
+    const reason = String(typeof detail === 'string' ? detail : detail?.message || data?.message || '');
+    const diagnostic = (code + ' ' + reason).slice(0, 1000);
+    let kind = 'rejected';
+    if (status === 401 || status === 403 && /api key|authenticat/i.test(diagnostic)) kind = 'authentication';
+    else if (status === 402 || /insufficient.*(?:credit|fund|balance)|spending limit|billing|payment required/i.test(diagnostic)) kind = 'provider_balance';
+    else if (status === 429) kind = 'rate_limit';
+    else if (status >= 500) kind = 'provider_unavailable';
+    else if (status === 404 || /model.*(?:not found|not available|not supported|access)/i.test(diagnostic)) kind = 'model_unavailable';
+    else if (/moderation|content policy|content filter|safety filter/i.test(diagnostic)) kind = 'content_rejected';
+    else if (status === 400 || status === 422) kind = 'invalid_settings';
+    else if (response.ok && stage === 'submit') kind = 'no_request_id';
+    return Object.assign(new Error('Video provider ' + stage + ' failed: ' + kind), {
+        videoFailure: kind, stage, providerStatus: status,
+        providerCode: /^[a-z0-9_-]{1,48}$/i.test(code) ? code : undefined
+    });
+}
+
+const RETRYABLE_POLL_STATUS = new Set([408, 429, 500, 502, 503, 504]);
 
 async function requestScene({ apiKey, prompt, quality, duration, format, model, fetchImpl, sleep }) {
     const headers = { Authorization: 'Bearer ' + apiKey };
-    const start = await fetchImpl('https://api.x.ai/v1/videos/generations', {
-        method: 'POST',
-        headers: { ...headers, 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-            model: VIDEO_MODELS[model].apiModel,
-            prompt, duration, resolution: quality, aspect_ratio: format, generate_audio: true
-        }),
-        signal: AbortSignal.timeout(30000)
-    });
-    const job = await start.json().catch(() => ({}));
-    if (!start.ok || !job.request_id) throw new Error('Video provider could not start the scene.');
-
-    for (let attempt = 0; attempt < 120; attempt++) {
-        await sleep(4000);
-        const result = await fetchImpl('https://api.x.ai/v1/videos/' + encodeURIComponent(job.request_id), {
-            headers, signal: AbortSignal.timeout(15000)
+    // A submission may already have incurred a charge when its response is lost.
+    // Retry only status reads for a known request ID.
+    let start;
+    try {
+        start = await fetchImpl('https://api.x.ai/v1/videos/generations', {
+            method: 'POST',
+            headers: { ...headers, 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                model: VIDEO_MODELS[model].apiModel,
+                prompt, duration, resolution: quality, aspect_ratio: format
+            }),
+            signal: AbortSignal.timeout(30000)
         });
+    } catch (error) {
+        throw Object.assign(new Error('Video provider connection failed during submission.', { cause: error }), {
+            videoFailure: 'provider_unavailable', stage: 'submit'
+        });
+    }
+    const job = await start.json().catch(() => ({}));
+    if (!start.ok || typeof job.request_id !== 'string' || !job.request_id.trim()) throw providerError('submit', start, job);
+
+    const deadline = Date.now() + SCENE_POLL_LIMIT * SCENE_POLL_INTERVAL_MS;
+    for (let attempt = 0; attempt < SCENE_POLL_LIMIT && Date.now() < deadline; attempt++) {
+        await sleep(SCENE_POLL_INTERVAL_MS);
+        let result;
+        try {
+            result = await fetchImpl('https://api.x.ai/v1/videos/' + encodeURIComponent(job.request_id), {
+                headers, signal: AbortSignal.timeout(15000)
+            });
+        } catch (_) {
+            continue;
+        }
+        if (RETRYABLE_POLL_STATUS.has(result.status)) continue;
         const state = await result.json().catch(() => ({}));
-        if (state.status === 'done' && state.video?.url) return state.video.url;
+        if (result.ok && state.status === 'done' && state.video?.url) return state.video.url;
         if (!result.ok || ['failed', 'expired', 'cancelled'].includes(state.status) || state.error) {
-            throw new Error('Video provider could not complete the scene.');
+            throw providerError('poll', result, state);
         }
     }
-    throw new Error('Video rendering timed out.');
+    throw Object.assign(new Error('Video rendering timed out.'), { videoFailure: 'timeout', stage: 'poll' });
 }
 
 async function downloadMp4(url, fetchImpl) {
@@ -93,14 +141,17 @@ async function renderStudioVideo(options, { fetchImpl = fetch, sleep = delay, on
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'goldeno-video-'));
     try {
         for (const [index, seconds] of scenes.entries()) {
-            const direction = index === 0
-                ? 'Scene 1 of 2: set up the action. Establish the subjects, setting, and visual style.'
-                : 'Scene 2 of 2: advance the action toward its ending. Preserve the described subjects, setting, and style.';
+            const instruction = index === 0
+                ? 'Establish the subjects, setting, and visual style.'
+                : index === scenes.length - 1
+                    ? 'Bring the action to its ending. Keep the same subjects, setting, and style.'
+                    : 'Advance the action. Keep the same subjects, setting, and style.';
+            const direction = 'Scene ' + (index + 1) + ' of ' + scenes.length + ': ' + instruction;
             const url = await requestScene({ ...settings, prompt: prompt + '\n' + direction, duration: seconds, fetchImpl, sleep });
             await fs.writeFile(path.join(dir, 'scene' + index + '.mp4'), await downloadMp4(url, fetchImpl));
         }
         onAssembly();
-        await fs.writeFile(path.join(dir, 'scenes.txt'), "file 'scene0.mp4'\nfile 'scene1.mp4'\n");
+        await fs.writeFile(path.join(dir, 'scenes.txt'), scenes.map((_, index) => "file 'scene" + index + ".mp4'").join('\n') + '\n');
         await runFile(require('@ffmpeg-installer/ffmpeg').path, [
             '-nostdin', '-loglevel', 'error', '-f', 'concat', '-safe', '1',
             '-i', 'scenes.txt', '-c', 'copy', '-movflags', '+faststart', 'video.mp4'
@@ -114,4 +165,4 @@ async function renderStudioVideo(options, { fetchImpl = fetch, sleep = delay, on
     }
 }
 
-module.exports = { VIDEO_COSTS, VIDEO_MODEL_COSTS, renderStudioVideo, videoAssemblerAvailable };
+module.exports = { VIDEO_COSTS, VIDEO_MODEL_COSTS, renderStudioVideo, videoAssemblerAvailable, videoWaitBudgetMs };

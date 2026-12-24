@@ -151,7 +151,7 @@ function confirmWorkMedia(tool,wallet,signal){
     dialog.className='native-media-dialog';
     dialog.setAttribute('aria-labelledby','mediaConfirmTitle');
     dialog.innerHTML='<form method="dialog"><h2 id="mediaConfirmTitle">'+ (tool==='video'?'Generate video':tool==='edit-image'?'Edit image':tool==='model3d'?'Generate 3D model':'Generate image') +'</h2>'+
-        (tool==='video'?'<div class="native-video-options"><label>Model<select name="model"><option value="lite">Lite</option><option value="heavy">Heavy</option></select></label><label>Quality<select name="quality"><option>480p</option><option>720p</option><option>1080p</option></select></label><label>Duration<select name="duration"><option value="5">5 seconds</option><option value="8">8 seconds</option><option value="15">15 seconds</option><option value="30">30 seconds · two scenes</option><option value="60">60 seconds · two scenes</option></select></label><label>Format<select name="format"><option>16:9</option><option>9:16</option></select></label></div>':'')+
+        (tool==='video'?'<div class="native-video-options"><label>Model<select name="model"><option value="lite">Lite</option><option value="heavy">Heavy</option></select></label><label>Quality<select name="quality"><option>480p</option><option>720p</option><option>1080p</option></select></label><label>Duration<select name="duration"><option value="5">5 seconds</option><option value="8">8 seconds</option><option value="15">15 seconds</option><option value="30">30 seconds · two scenes</option><option value="60">60 seconds · four scenes</option></select></label><label>Format<select name="format"><option>16:9</option><option>9:16</option></select></label></div>':'')+
         (tool==='model3d'?'<div class="native-video-options"><label>Model finish<select name="tier"><option value="lite">Without texture</option><option value="heavy">With texture</option></select></label></div>':'')+
         '<p role="status" class="native-quote"></p><div class="native-preview-actions"><button value="cancel">Cancel</button><button value="generate">Confirm &amp; generate</button></div></form>';
     const form=dialog.querySelector('form');
@@ -232,10 +232,16 @@ async function sendWorkMedia(tool,text){
             const result=await workRequest('/api/studio/generate-video',controller.signal,{prompt:text,...options,duration:Number(options.duration)});
             started=true;
             advanceCreationProgress(thinking,1);
-            const maxPolls=Number(options.duration)>15?280:140;
-            for(let attempt=0;attempt<maxPolls;attempt++){
+            const deadline=Date.now()+(Number(result.pollTimeoutMs)||600000);
+            while(Date.now()<deadline&&!controller.signal.aborted){
                 await new Promise(resolve=>setTimeout(resolve,4000));
-                const status=await workRequest('/api/studio/video-status/'+encodeURIComponent(result.jobId),controller.signal);
+                let status;
+                try{
+                    status=await workRequest('/api/studio/video-status/'+encodeURIComponent(result.jobId),controller.signal);
+                }catch(error){
+                    if(controller.signal.aborted||!(error instanceof TypeError||error.status===408||error.status===429||error.status>=500))throw error;
+                    continue;
+                }
                 if(status.status==='assembling')advanceCreationProgress(thinking,2);
                 if(status.status==='failed')throw Error(status.error||'Video generation did not finish.');
                 if(status.status==='completed'){advanceCreationProgress(thinking,2);media={kind:'video',url:status.videoUrl,quality:options.quality,duration:Number(options.duration),format:options.format,model:options.model};break;}

@@ -938,7 +938,7 @@ async function createVideo(topic,details){
  showStudioStop(false);
  const prompt=[topic,details].filter(Boolean).join('. ');
  add('assistant','Choose your video settings.');const videoMessage=messages[messages.length-1];const videoPanel=()=>$('messages').children[messages.indexOf(videoMessage)]?.querySelector('.message-body');const videoCard=document.createElement('div');const setVideoStatus=value=>{videoMessage.text=value;const label=videoPanel()?.querySelector('.message-copy');if(label)label.textContent=value;save()};videoCard.className='video-inline-card';videoPanel().appendChild(videoCard);
- videoCard.innerHTML='<section class="video-config"><h2>Video settings</h2><p class="video-subtitle">A short cinematic clip with generated sound and dialogue.</p><div class="video-options"><label>Model<select id="videoModel"><option value="lite">Lite</option><option value="heavy">Heavy</option></select></label><label>Quality<select id="videoQuality"><option value="480p">480p · Standard</option><option value="720p">720p · HD</option><option value="1080p">1080p · Full HD</option></select></label><label>Duration<select id="videoDuration"><option value="5">5 seconds</option><option value="8">8 seconds</option><option value="15">15 seconds</option><option value="30">30 seconds · two scenes</option><option value="60">60 seconds · two scenes</option></select></label><label>Format<select id="videoFormat"><option value="16:9">Landscape · 16:9</option><option value="9:16">Reel · 9:16</option></select></label></div><div class="video-cost"><span>Media credits for this clip</span><strong id="videoCost">Checking price…</strong></div><p id="videoBalance" role="status">Checking balance…</p><button id="videoConfirm" class="video-confirm" type="button" disabled>Confirm &amp; generate</button> <button id="videoCancel" type="button">Cancel</button></section>';
+ videoCard.innerHTML='<section class="video-config"><h2>Video settings</h2><p class="video-subtitle">A short cinematic clip with generated sound and dialogue.</p><div class="video-options"><label>Model<select id="videoModel"><option value="lite">Lite</option><option value="heavy">Heavy</option></select></label><label>Quality<select id="videoQuality"><option value="480p">480p · Standard</option><option value="720p">720p · HD</option><option value="1080p">1080p · Full HD</option></select></label><label>Duration<select id="videoDuration"><option value="5">5 seconds</option><option value="8">8 seconds</option><option value="15">15 seconds</option><option value="30">30 seconds · two scenes</option><option value="60">60 seconds · four scenes</option></select></label><label>Format<select id="videoFormat"><option value="16:9">Landscape · 16:9</option><option value="9:16">Reel · 9:16</option></select></label></div><div class="video-cost"><span>Media credits for this clip</span><strong id="videoCost">Checking price…</strong></div><p id="videoBalance" role="status">Checking balance…</p><button id="videoConfirm" class="video-confirm" type="button" disabled>Confirm &amp; generate</button> <button id="videoCancel" type="button">Cancel</button></section>';
  let quotes={};
  const modelInput=videoCard.querySelector('#videoModel');
  const qualityInput=videoCard.querySelector('#videoQuality');
@@ -1012,7 +1012,21 @@ async function createVideo(topic,details){
    return;
   }
   if(!r.ok)throw new Error(d.error||'Could not start video generation');
-  let out;for(let n=0;n<(duration>15?280:140);n++){await new Promise(x=>setTimeout(x,4000));const q=await fetch('/api/studio/video-status/'+encodeURIComponent(d.jobId),{headers:studioHeaders()}),j=await q.json();if(j.status==='completed'){out=j;break}if(j.status==='failed')throw new Error(j.error||'Video generation failed');const elapsed=$('videoElapsed');if(elapsed)elapsed.textContent=(j.status==='assembling'?'Joining scenes':'Rendering')+' · '+Math.round((j.elapsedMs||0)/1000)+' seconds elapsed'}
+  let out;
+  const deadline=Date.now()+(Number(d.pollTimeoutMs)||600000);
+  while(Date.now()<deadline){
+   await new Promise(resolve=>setTimeout(resolve,4000));
+   let response;
+   try{response=await fetch('/api/studio/video-status/'+encodeURIComponent(d.jobId),{headers:studioHeaders()});}
+   catch(error){if(error instanceof TypeError)continue;throw error;}
+   if(response.status===408||response.status===429||response.status>=500)continue;
+   const update=await response.json().catch(()=>({}));
+   if(!response.ok)throw new Error(update.error||'Could not check the video status.');
+   if(update.status==='completed'){out=update;break;}
+   if(update.status==='failed')throw new Error(update.error||'Video generation failed');
+   const elapsed=$('videoElapsed');
+   if(elapsed)elapsed.textContent=(update.status==='assembling'?'Joining scenes':'Rendering')+' · '+Math.round((update.elapsedMs||0)/1000)+' seconds elapsed';
+  }
   if(!out)throw new Error('Video generation timed out');
   const artifact={kind:'video',data:{url:out.videoUrl,duration,quality,format},topic,details};
   videoMessage.text='Your video is ready.';

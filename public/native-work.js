@@ -80,29 +80,12 @@ function renderGeneratedWorkMedia(media,url){
         aspect
     ].filter(Boolean).join(' · '):'';
     const icon=video?'<rect x="3" y="5" width="18" height="14" rx="3"/><path d="m10 9 5 3-5 3z"/>':'<rect x="3" y="4" width="18" height="16" rx="3"/><path d="m4 16 5-5 4 4 2-2 5 5"/><circle cx="16" cy="9" r="1"/>';
-    const stage=video?'<div class="work-result-video'+(aspect==='9:16'?' portrait':'')+'"><video playsinline preload="metadata" src="'+src+'" aria-label="Generated video" onended="restoreGeneratedVideoPlay(this)"></video><button type="button" class="work-result-play" onclick="playGeneratedVideo(this)" aria-label="Play video"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="m8 5 12 7-12 7z"/></svg></button><p class="work-result-video-status" role="status" hidden></p></div>'
-        :'<button type="button" class="work-result-image" data-url="'+src+'" data-kind="image" onclick="previewWorkMedia(this)" aria-label="Open image preview"><img loading="lazy" decoding="async" referrerpolicy="no-referrer" src="'+src+'" alt="Generated image"></button>';
+    const stage=video?'':'<button type="button" class="work-result-image" data-url="'+src+'" data-kind="image" onclick="previewWorkMedia(this)" aria-label="Open image preview"><img loading="lazy" decoding="async" referrerpolicy="no-referrer" src="'+src+'" alt="Generated image"></button>';
+    const actions=video
+        ? '<a href="'+src+'" target="_blank" rel="noopener noreferrer">Open video</a><a href="'+src+'" download>Download video</a>'
+        : '<button type="button" data-url="'+src+'" data-kind="image" onclick="previewWorkMedia(this)">Open preview</button>';
     return '<section class="work-media-result" aria-label="'+title+'"><header class="work-result-heading"><span class="work-result-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">'+icon+'</svg></span><div><strong>'+title+'</strong>'+(details?'<small>'+details+'</small>':'')+'</div></header>'+stage+
-        '<footer class="work-result-actions"><button type="button" data-url="'+src+'" data-kind="'+media.kind+'" onclick="previewWorkMedia(this)">Open preview</button>'+(video?'<a href="'+src+'" download>Download video</a>':'')+'</footer></section>';
-}
-async function playGeneratedVideo(button){
-    const stage=button.parentElement,video=stage.querySelector('video'),status=stage.querySelector('[role=status]');
-    status.hidden=true;
-    try{
-        await video.play();
-        const hadFocus=document.activeElement===button;
-        button.hidden=true;
-        video.controls=true;
-        if(hadFocus)video.focus({preventScroll:true});
-    }catch(_){
-        status.textContent='Try opening the preview if playback does not start.';
-        status.hidden=false;
-    }
-}
-function restoreGeneratedVideoPlay(video){
-    video.currentTime=0;
-    video.controls=false;
-    video.parentElement.querySelector('.work-result-play').hidden=false;
+        '<footer class="work-result-actions">'+actions+'</footer></section>';
 }
 function renderWorkMedia(media){
     if (media.kind === 'model3d' && /^\/api\/studio\/3d-models\/[a-f0-9-]{36}$/i.test(media.url || '')) {

@@ -11,6 +11,11 @@ const workCards=[
     ['model3d','◇','AI 3D model','Generate a GLB model','Describe the 3D model you want']
 ];
 const launcherPaths = ["M6 3h14v15H6z M3 7v14h13 M10 8h6 M10 12h4","M5 4h14v17H5z M9 3h6v3H9z M8 13l3 3 5-6","M3 4h18v13H3z M12 17v4 M8 21h8 M7 13l4-4 3 2 3-4","M5 3h9l5 5v13H5z M14 3v6h5 M9 13h6 M9 17h4","M7 7l-5 5 5 5 M17 7l5 5-5 5 M14 4l-4 16","M3 4h18v16H3z M3 17l6-6 5 5 3-3 4 4 M15 8h1v1h-1z","M3 6h12v12H3z M15 10l6-3v10l-6-3","M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0 M15 15l6 6"];
+const videoJobIdPattern = /^vid_[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+const videoJobLabels = {
+    queued:'Starting video…', generating:'Generating video…', downloading:'Downloading the generated video…',
+    assembling:'Joining the scenes…', saving:'Saving the video…', recovering:'Video generated. Retrying the save…'
+};
 function nativeWorkCards(){
     return '<div class="native-work-cards">'+workCards.filter(([id]) => id !== 'model3d').map(([id,icon,title,description],index)=>
         '<button type="button" onclick="chooseWorkTool(this.dataset.tool)" data-tool="'+id+'" aria-pressed="false"><span class="tool-mark" aria-hidden="true"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="'+launcherPaths[index]+'"/></svg></span><span class="tool-copy"><strong>'+title+'</strong><small>'+description+'</small></span></button>').join('')+'</div>';
@@ -82,12 +87,21 @@ function renderGeneratedWorkMedia(media,url){
     const icon=video?'<rect x="3" y="5" width="18" height="14" rx="3"/><path d="m10 9 5 3-5 3z"/>':'<rect x="3" y="4" width="18" height="16" rx="3"/><path d="m4 16 5-5 4 4 2-2 5 5"/><circle cx="16" cy="9" r="1"/>';
     const stage=video?'':'<button type="button" class="work-result-image" data-url="'+src+'" data-kind="image" onclick="previewWorkMedia(this)" aria-label="Open image preview"><img loading="lazy" decoding="async" referrerpolicy="no-referrer" src="'+src+'" alt="Generated image"></button>';
     const actions=video
-        ? '<a href="'+src+'" target="_blank" rel="noopener noreferrer">Open video</a><a href="'+src+'" download>Download video</a>'
+        ? '<a href="'+src+'" target="_blank" rel="noopener noreferrer">Open video</a><a href="'+escapeAttr(videoDownloadUrl(url))+'" download>Download video</a>'
         : '<button type="button" data-url="'+src+'" data-kind="image" onclick="previewWorkMedia(this)">Open preview</button>';
     return '<section class="work-media-result" aria-label="'+title+'"><header class="work-result-heading"><span class="work-result-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">'+icon+'</svg></span><div><strong>'+title+'</strong>'+(details?'<small>'+details+'</small>':'')+'</div></header>'+stage+
         '<footer class="work-result-actions">'+actions+'</footer></section>';
 }
+function videoDownloadUrl(value){
+    const url=new URL(value,location.origin);
+    if(url.origin===location.origin)url.searchParams.set('download','1');
+    return url.href;
+}
 function renderWorkMedia(media){
+    if(media.kind==='video-job'&&videoJobIdPattern.test(media.jobId||'')){
+        return '<section class="work-media-result" aria-label="Video request"><header class="work-result-heading"><div><strong>Video request</strong><small>Reference '+escapeAttr(media.jobId)+'</small></div></header>'+
+            '<footer class="work-result-actions"><button type="button" data-job-id="'+escapeAttr(media.jobId)+'" onclick="checkWorkVideo(this)">Check video</button></footer></section>';
+    }
     if (media.kind === 'model3d' && /^\/api\/studio\/3d-models\/[a-f0-9-]{36}$/i.test(media.url || '')) {
         const src = escapeAttr(media.url);
         return '<section class="work-media-result"><header class="work-result-heading"><strong>3D model</strong></header>'+
@@ -125,9 +139,52 @@ async function workRequest(path,signal,body){
     if(!response.ok){
         const error=new Error(data.message||data.error||'Work is temporarily unavailable. Please try again.');
         error.status=response.status;
+        error.started=data.started;
         throw error;
     }
     return data;
+}
+function updateWorkVideo(chatId,message,content,media=message.workMedia){
+    const chat=chats[chatId];
+    if(!chat)return;
+    const index=chat.messages.indexOf(message);
+    if(index<0)return;
+    message.content=content;
+    message.workMedia=media;
+    if(currentChatId===chatId){
+        const existing=document.querySelector('#messagesContainer .message[data-index="'+index+'"]');
+        if(existing)existing.replaceWith(renderMessage(message,index,true));
+    }
+    saveChats();
+    void syncChatToServer(chatId);
+}
+function showWorkVideoResult(chatId,message,result){
+    if(result.status==='completed'&&safeMediaUrl(result.videoUrl,'video')){
+        updateWorkVideo(chatId,message,'Generated video',{...message.workMedia,kind:'video',url:result.videoUrl});
+        void loadPlanStatus();
+        return true;
+    }
+    if(result.status==='failed'){
+        updateWorkVideo(chatId,message,result.error||'GoldenoAI could not confirm the finished video.');
+        void loadPlanStatus();
+        return true;
+    }
+    return false;
+}
+async function checkWorkVideo(button){
+    const jobId=button.dataset.jobId;
+    const chatId=currentChatId;
+    const message=chats[chatId]?.messages.find(item=>item.workMedia?.kind==='video-job'&&item.workMedia.jobId===jobId);
+    if(!message||!videoJobIdPattern.test(jobId))return;
+    button.disabled=true;
+    try{
+        const result=await workRequest('/api/studio/video-status/'+encodeURIComponent(jobId),AbortSignal.timeout(12000));
+        if(!showWorkVideoResult(chatId,message,result))updateWorkVideo(chatId,message,videoJobLabels[result.status]||'Video status is temporarily unavailable.');
+    }catch(error){
+        updateWorkVideo(chatId,message,error.status===404?'No saved video is available for this request yet.':'Video status is temporarily unavailable. Check again in a moment.');
+    }finally{
+        button.disabled=false;
+    }
 }
 function confirmWorkMedia(tool,wallet,signal){
     const dialog=document.createElement('dialog');
@@ -173,13 +230,14 @@ async function sendWorkMedia(tool,text){
     const controller=new AbortController();
     streamAbort=controller;
     setSending(true);
-    let thinking,started=false;
+    let thinking,started=false,videoMessage;
     const append=(role,content,workMedia)=>{
         const message={role,content,workMedia,conversationMode:'work',timestamp:new Date().toISOString()};
         chat.messages.push(message);
         if(currentChatId===id)renderMessage(message,chat.messages.length-1);
         saveChats();
         void syncChatToServer(id);
+        return message;
     };
     try{
         let media;
@@ -212,24 +270,39 @@ async function sendWorkMedia(tool,text){
             advanceCreationProgress(thinking,1);
             media={kind:'image',url:result.image.url,edited:tool==='edit-image'};
         }else if(tool==='video'){
-            const result=await workRequest('/api/studio/generate-video',controller.signal,{prompt:text,...options,duration:Number(options.duration)});
-            started=true;
+            const jobId='vid_'+crypto.randomUUID();
+            const duration=Number(options.duration);
+            videoMessage=append('ai','Starting video…',{kind:'video-job',jobId,quality:options.quality,duration,format:options.format,model:options.model});
+            let result;
+            try{
+                result=await workRequest('/api/studio/generate-video',AbortSignal.any([controller.signal,AbortSignal.timeout(20000)]),{prompt:text,...options,duration,jobId});
+            }catch(error){
+                if(controller.signal.aborted)throw error;
+                if(error.started===false||error.status>=400&&error.status<500){
+                    updateWorkVideo(id,videoMessage,error.message,null);
+                    return;
+                }
+                // The server may have received the paid request before the connection dropped.
+            }
             advanceCreationProgress(thinking,1);
-            const deadline=Date.now()+(Number(result.pollTimeoutMs)||600000);
+            const deadline=Date.now()+(Number(result?.pollTimeoutMs)||(result?18*60000:30000));
             while(Date.now()<deadline&&!controller.signal.aborted){
                 await new Promise(resolve=>setTimeout(resolve,4000));
                 let status;
                 try{
-                    status=await workRequest('/api/studio/video-status/'+encodeURIComponent(result.jobId),controller.signal);
+                    status=await workRequest('/api/studio/video-status/'+encodeURIComponent(jobId),AbortSignal.any([controller.signal,AbortSignal.timeout(12000)]));
                 }catch(error){
-                    if(controller.signal.aborted||!(error instanceof TypeError||error.status===408||error.status===429||error.status>=500))throw error;
+                    if(controller.signal.aborted)throw error;
+                    if(error.status===401||error.status===403)throw Error('Sign in to check this video request.');
                     continue;
                 }
-                if(status.status==='assembling')advanceCreationProgress(thinking,2);
-                if(status.status==='failed')throw Error(status.error||'Video generation did not finish.');
-                if(status.status==='completed'){advanceCreationProgress(thinking,2);media={kind:'video',url:status.videoUrl,quality:options.quality,duration:Number(options.duration),format:options.format,model:options.model};break;}
+                if(showWorkVideoResult(id,videoMessage,status))return;
+                const label=videoJobLabels[status.status];
+                const statusLabel=document.getElementById(thinking)?.querySelector('.thinking-status');
+                if(label&&statusLabel)statusLabel.textContent=label;
             }
-            if(!media)throw Error('The video is taking longer than expected. Completed videos appear in Profile.');
+            updateWorkVideo(id,videoMessage,'GoldenoAI hasn’t confirmed this video yet. Check the original request for updates.');
+            return;
         }else if(tool==='model3d'){
             const result=await workRequest('/api/studio/generate-3d',controller.signal,{prompt:text,...options});
             started=true;
@@ -270,7 +343,8 @@ async function sendWorkMedia(tool,text){
         append('ai',tool==='search'?(media.items.length?'I found '+(media.items[0].kind==='video'?'these clips.':'these photos.'):'No media found. Try a different keyword or specify photos or video clips.'):(media.kind==='video'?'Generated video':media.kind==='model3d'?'Your 3D model is ready.':media.edited?'Edited image':'Generated image'),media);
         void loadPlanStatus();
     }catch(error){
-        if(controller.signal.aborted){if(started)append('ai',tool==='model3d'?'Preview stopped. The 3D job may still finish.':'Video generation may continue. Check Profile for the finished clip.');}
+        if(videoMessage)updateWorkVideo(id,videoMessage,controller.signal.aborted?'Stopped waiting. Check this request to see when your video is ready.':error.message);
+        else if(controller.signal.aborted){if(started)append('ai','Preview stopped. The 3D job may still finish.');}
         else if(thinking)append('ai',error.message);
         else showToast(error.message,'err');
     }finally{

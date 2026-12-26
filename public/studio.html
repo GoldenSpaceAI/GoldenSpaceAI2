@@ -393,10 +393,10 @@ async function loadStudioChat(){
   if(!res.ok)return;
   const data=await res.json(),chat=data.chat||{};
   if(Array.isArray(chat.messages)&&chat.messages.length){
-   const localVideo=messages.findLast(message=>message.artifact?.kind==='video');
+   const localVideo=messages.findLast(message=>message.artifact?.kind==='video'||message.videoJob);
    const remoteMatch=localVideo&&chat.messages.find(message=>message.at===localVideo.at&&message.role==='assistant');
-   if(localVideo&&!remoteMatch?.artifact&&localVideo.at>=chat.messages.at(-1)?.at){save();return}
-   if(remoteMatch&&!remoteMatch.artifact)Object.assign(remoteMatch,localVideo);
+   if(localVideo&&!remoteMatch?.artifact&&!remoteMatch?.videoJob&&localVideo.at>=chat.messages.at(-1)?.at){save();return}
+   if(remoteMatch&&!remoteMatch.artifact&&(localVideo.artifact||!remoteMatch.videoJob))Object.assign(remoteMatch,localVideo);
    messages=chat.messages;pending=chat.pending||null;const assetIndex=Number(new URLSearchParams(location.search).get('asset'))-1;
    currentArtifact=messages[assetIndex]?.artifact||chat.currentArtifact||latestStudioArtifact();renderMessages();if(currentArtifact)renderArtifact(currentArtifact);try{localStorage.setItem(studioStorageKey(),JSON.stringify({messages,pending,currentArtifact}))}catch(e){}}
  }catch(e){}
@@ -536,11 +536,13 @@ function renderMessages(){
   const artifact=m.artifact?artifactCardHtml(m.artifact,i):'';
   if(m.role==='user'){const mode=m.mode?'<span class="message-mode">'+esc(toolLabels[m.mode]||m.mode)+'</span>':'';return '<article class="message user">'+mode+'<div class="message-body">'+copy+'</div></article>'};
   const sent=m.at?new Date(m.at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):'';
-  const actions='<div class="message-actions"><button data-action="copy" data-index="'+i+'">Copy</button><button data-action="retry" data-index="'+i+'">Retry</button><button data-action="speak" data-index="'+i+'">Listen</button><button class="feedback-action '+(m.feedback==='like'?'active':'')+'" data-action="like" data-rating="like" data-index="'+i+'" title="Like response" aria-label="Like response">👍</button><button class="feedback-action '+(m.feedback==='dislike'?'active':'')+'" data-action="dislike" data-rating="dislike" data-index="'+i+'" title="Dislike response" aria-label="Dislike response">👎</button><time title="'+esc(m.at||'')+'">'+esc(sent)+'</time></div>';
+  const retry=m.videoJob?'<button data-video-check="'+i+'">Check video</button>':m.artifact?.kind==='video'?'':'<button data-action="retry" data-index="'+i+'">Retry</button>';
+  const actions='<div class="message-actions"><button data-action="copy" data-index="'+i+'">Copy</button>'+retry+'<button data-action="speak" data-index="'+i+'">Listen</button><button class="feedback-action '+(m.feedback==='like'?'active':'')+'" data-action="like" data-rating="like" data-index="'+i+'" title="Like response" aria-label="Like response">👍</button><button class="feedback-action '+(m.feedback==='dislike'?'active':'')+'" data-action="dislike" data-rating="dislike" data-index="'+i+'" title="Dislike response" aria-label="Dislike response">👎</button><time title="'+esc(m.at||'')+'">'+esc(sent)+'</time></div>';
   return '<article class="message assistant"><div class="message-body"><div class="message-head">GoldenoAI</div>'+copy+quick+artifact+actions+'</div></article>';
  }).join('');
  $('messages').querySelectorAll('[data-quick]').forEach(button=>button.addEventListener('click',()=>useQuick(0,button.dataset.quick)));
  $('messages').querySelectorAll('[data-action]').forEach(button=>button.addEventListener('click',()=>handleMessageAction(button.dataset.action,Number(button.dataset.index),button)));
+ $('messages').querySelectorAll('[data-video-check]').forEach(button=>button.addEventListener('click',()=>checkStudioVideo(messages[Number(button.dataset.videoCheck)],button)));
  $('messages').querySelectorAll('[data-artifact-preview]').forEach(button=>button.addEventListener('click',()=>openMessageArtifact(Number(button.dataset.artifactPreview))));
  $('messages').querySelectorAll('[data-artifact-download]').forEach(button=>button.addEventListener('click',()=>downloadMessageArtifact(Number(button.dataset.artifactDownload),button)));
  $('messages').querySelectorAll('[data-artifact-publish]').forEach(button=>button.addEventListener('click',()=>{openMessageArtifact(Number(button.dataset.artifactPublish));publishCurrentArtifact();}));
@@ -934,6 +936,42 @@ async function searchImages(topic){
  thinking(true);const res=await fetch('/api/imagine/search?type=photo&query='+encodeURIComponent(topic),{credentials:'same-origin',headers:{'X-Client-Id':ensureClientId()},signal:studioResponseSignal()});const data=await res.json().catch(()=>({}));studioResponseController?.signal.throwIfAborted();if(!res.ok)throw new Error(data.message||data.error||'Image search failed.');
  const items=(data.results||data.items||data.photos||[]).slice(0,12);currentArtifact={kind:'search',data:items,topic};add('assistant','I found '+items.length+' images for “'+topic+'”. Choose one in Preview to use or edit.',[],currentArtifact);renderArtifact(currentArtifact);save()
 }
+const studioVideoLabels={queued:'Starting video',generating:'Rendering video',downloading:'Downloading the generated video',assembling:'Joining scenes',saving:'Saving video',recovering:'Video generated. Retrying the save'};
+async function readStudioVideoStatus(jobId){
+ const response=await fetch('/api/studio/video-status/'+encodeURIComponent(jobId),{headers:studioHeaders(),signal:AbortSignal.timeout(12000),cache:'no-store'});
+ const data=await response.json().catch(()=>({}));
+ if(!response.ok)throw Object.assign(new Error(data.error||'Video status is temporarily unavailable.'),{status:response.status});
+ return data;
+}
+function finishStudioVideo(message,result){
+ if(result.status==='completed'&&/^\/api\/studio\/videos\/vid_[a-f0-9-]{36}$/i.test(result.videoUrl||'')){
+  const {jobId,...settings}=message.videoJob;
+  message.text='Your video is ready.';
+  message.artifact={kind:'video',data:{...settings,url:result.videoUrl},topic:settings.topic,details:settings.details};
+  delete message.videoJob;
+ }else if(result.status==='failed'){
+  message.text=result.error||'GoldenoAI could not confirm the finished video.';
+ }else return false;
+ renderMessages();
+ save();
+ void loadStudioAccount();
+ return true;
+}
+async function checkStudioVideo(message,button){
+ const jobId=message?.videoJob?.jobId;
+ if(!/^vid_[a-f0-9-]{36}$/i.test(jobId||'')||busy)return;
+ button.disabled=true;
+ try{
+  const result=await readStudioVideoStatus(jobId);
+  if(!messages.includes(message)||finishStudioVideo(message,result))return;
+  message.text=(studioVideoLabels[result.status]||'Video status is temporarily unavailable')+'.';
+ }catch(error){
+  if(!messages.includes(message))return;
+  message.text=error.status===404?'No saved video is available for this request yet.':error.message;
+ }finally{button.disabled=false}
+ renderMessages();
+ save();
+}
 async function createVideo(topic,details){
  showStudioStop(false);
  const prompt=[topic,details].filter(Boolean).join('. ');
@@ -1002,39 +1040,33 @@ async function createVideo(topic,details){
   return;
  }
  const model=modelInput.value,quality=qualityInput.value,duration=Number(durationInput.value),format=formatInput.value,cost=selectedQuote().credits;
- confirm.disabled=true;setVideoStatus('Creating video · '+cost+' Media credits');videoCard.innerHTML='<div class="video-generation" role="status" aria-live="polite"><h2>Creating video</h2><p>Rendering your clip with audio.</p><div class="image-progress"><i></i></div><span class="image-progress-pill" id="videoElapsed">Starting…</span></div>';
+ const jobId='vid_'+crypto.randomUUID();
+ videoMessage.videoJob={jobId,quality,duration,format,model,topic,details};
+ confirm.disabled=true;setVideoStatus('Creating video · '+cost+' Media credits');videoCard.innerHTML='<div class="video-generation" role="status" aria-live="polite"><h2>Creating video</h2><div class="image-progress"><i></i></div><span class="image-progress-pill" id="videoElapsed">Starting…</span></div>';
  try{
-  const r=await fetch('/api/studio/generate-video',{method:'POST',headers:studioHeaders(),body:JSON.stringify({prompt,quality,duration,format,model,quotedCredits:cost})}),d=await r.json();
-  if(r.status===402||r.status===409){
-   balance=Number(d.remainingCredits);
-   quotes[model][quality+':'+duration]={credits:d.requiredCredits,affordable:false};
-   showUnavailable(r.status===409);
+  const response=await fetch('/api/studio/generate-video',{method:'POST',headers:studioHeaders(),signal:AbortSignal.timeout(20000),body:JSON.stringify({prompt,quality,duration,format,model,quotedCredits:cost,jobId})}).catch(()=>null);
+  const result=await response?.json().catch(()=>({}));
+  if(response&&(result?.started===false||response.status>=400&&response.status<500)){
+   delete videoMessage.videoJob;
+   videoMessage.text=result?.error||'Could not start video generation.';
+   renderMessages();
+   save();
    return;
   }
-  if(!r.ok)throw new Error(d.error||'Could not start video generation');
-  let out;
-  const deadline=Date.now()+(Number(d.pollTimeoutMs)||600000);
+  const deadline=Date.now()+(Number(result?.pollTimeoutMs)||(response?.ok?18*60000:30000));
   while(Date.now()<deadline){
    await new Promise(resolve=>setTimeout(resolve,4000));
-   let response;
-   try{response=await fetch('/api/studio/video-status/'+encodeURIComponent(d.jobId),{headers:studioHeaders()});}
-   catch(error){if(error instanceof TypeError)continue;throw error;}
-   if(response.status===408||response.status===429||response.status>=500)continue;
-   const update=await response.json().catch(()=>({}));
-   if(!response.ok)throw new Error(update.error||'Could not check the video status.');
-   if(update.status==='completed'){out=update;break;}
-   if(update.status==='failed')throw new Error(update.error||'Video generation failed');
+   let update;
+   try{update=await readStudioVideoStatus(jobId);}
+   catch(error){if(error.status===401||error.status===403)throw Error('Sign in to check this video request.');continue;}
+   if(finishStudioVideo(videoMessage,update))return;
    const elapsed=$('videoElapsed');
-   if(elapsed)elapsed.textContent=(update.status==='assembling'?'Joining scenes':'Rendering')+' · '+Math.round((update.elapsedMs||0)/1000)+' seconds elapsed';
+   if(elapsed)elapsed.textContent=(studioVideoLabels[update.status]||'Checking video')+' · '+Math.round((update.elapsedMs||0)/1000)+' seconds elapsed';
   }
-  if(!out)throw new Error('Video generation timed out');
-  const artifact={kind:'video',data:{url:out.videoUrl,duration,quality,format},topic,details};
-  videoMessage.text='Your video is ready.';
-  videoMessage.artifact=artifact;
-  renderMessages();
-  renderArtifact(artifact);
-  loadStudioAccount();
- }catch(e){setVideoStatus('Video generation failed. Credits will be refunded.');videoCard.innerHTML='<div class="video-error"><h3>Video could not be generated</h3><p id="videoFailure"></p><button id="videoRetry" type="button">Try again</button></div>';$('videoFailure').textContent=e.message;$('videoRetry').onclick=()=>{if(!busy)createVideo(topic,details)}}
+  videoMessage.text='GoldenoAI hasn’t confirmed this video yet. Check the original request for updates.';
+ }catch(error){videoMessage.text=error.message}
+ renderMessages();
+ save();
 }
 async function createCode(topic,details){
  const isGame=/\b(game|gameplay|arcade|platformer|flappy|runner|puzzle)\b/i.test(String(topic)+' '+String(details));const label=isGame?'Building your game':'Preparing your code';openPreview();$('previewName').textContent=label;$('previewMeta').textContent='GoldenoAI Work · live build';$('previewBody').innerHTML='<div class="code-generation-stage" role="status" aria-live="polite"><div class="code-generation-copy">'+(isGame?'<div class="game-generation-visual" aria-label="Animated game build preview"><span class="game-hud">SCORE 0000 · LIVES 3</span><span class="game-generation-label">LIVE BUILD</span><i class="game-player"></i><i class="game-obstacle"></i></div>':'')+'<div class="code-orb">&lt;/&gt;</div><h3>'+label+'</h3><p>'+(isGame?'Designing the mechanics, controls, visuals, and playable experience.':'Writing, checking, and preparing a runnable project.')+'</p><div class="code-progress"><i></i></div><div class="code-progress-steps">'+(isGame?'<span>Scene</span><span>Mechanics</span><span>Playtest</span>':'<span>Structure</span><span>Logic</span><span>Preview</span>')+'</div></div></div>';
@@ -1114,9 +1146,22 @@ function renderArtifact(a){
  else if(a.kind==='video'){
   $('previewName').textContent='Generated video';
   $('previewMeta').textContent=a.data.duration+'s · '+a.data.quality+' · MP4';
-  $('previewBody').innerHTML='<div class="image-result"><video class="generated-image studio-generated-video" controls playsinline preload="metadata" aria-label="Generated video"></video><div class="image-result-actions"><button type="button" id="videoRegenerate">Generate again</button></div></div>';
-  $('previewBody').querySelector('video').src=a.data.url;
-  $('videoRegenerate').onclick=()=>{if(!busy)createVideo(a.topic,a.details)};
+  $('previewBody').innerHTML='<div class="image-result"><video class="generated-image studio-generated-video" controls playsinline preload="none" aria-label="Generated video"></video><p id="studioPlaybackStatus" role="status" hidden></p><div class="image-result-actions"></div></div>';
+  if(/^\/api\/studio\/videos\/vid_[a-f0-9-]{36}$/i.test(a.data.url||'')){
+   const video=$('previewBody').querySelector('video');
+   const download=document.createElement('a');
+   download.textContent='Download video';
+   download.href=a.data.url+'?download=1';
+   const open=document.createElement('a');
+   open.textContent='Open video';
+   open.href=a.data.url;open.target='_blank';open.rel='noopener';
+   $('previewBody').querySelector('.image-result-actions').append(open,download);
+   video.addEventListener('error',()=>{
+    const status=$('studioPlaybackStatus');
+    status.hidden=false;status.textContent='Playback is unavailable here. Try opening the video directly or downloading it.';
+   });
+   video.src=a.data.url;
+  }
  }
  else if(a.kind==='search'){$('previewName').textContent='Image search';$('previewMeta').textContent='Choose a photo to use or edit';$('previewBody').innerHTML='<div class="media-grid">'+a.data.map((x,i)=>{const src=x.preview||x.src?.medium||x.src?.large||x.image||x.url||'';const href=x.download||x.image||x.src?.original||x.pexelsUrl||x.url||src;return '<article class="media-card"><img src="'+esc(src)+'" alt="'+esc(x.alt||a.topic||'Image')+'"><div class="media-actions"><button data-use-image="'+i+'">Use this image</button><a href="'+esc(href)+'" target="_blank" rel="noopener">Open original</a></div></article>'}).join('')+'</div>';$('previewBody').querySelectorAll('[data-use-image]').forEach(btn=>btn.onclick=()=>useSearchImage(Number(btn.dataset.useImage)))}
  else if(a.kind==='code'){

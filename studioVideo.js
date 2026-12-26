@@ -42,7 +42,7 @@ function sceneDurations(duration) {
 }
 
 function videoWaitBudgetMs(duration) {
-    return sceneDurations(duration).length * 10 * 60000 + 2 * 60000;
+    return sceneDurations(duration).length * 13 * 60000 + 5 * 60000;
 }
 
 function providerError(stage, response, data) {
@@ -68,7 +68,7 @@ function providerError(stage, response, data) {
 
 const RETRYABLE_POLL_STATUS = new Set([408, 429, 500, 502, 503, 504]);
 
-async function requestScene({ apiKey, prompt, quality, duration, format, model, fetchImpl, sleep }) {
+async function submitScene({ apiKey, prompt, quality, duration, format, model, fetchImpl }) {
     const headers = { Authorization: 'Bearer ' + apiKey };
     // A submission may already have incurred a charge when its response is lost.
     // Retry only status reads for a known request ID.
@@ -90,19 +90,26 @@ async function requestScene({ apiKey, prompt, quality, duration, format, model, 
     }
     const job = await start.json().catch(() => ({}));
     if (!start.ok || typeof job.request_id !== 'string' || !job.request_id.trim()) throw providerError('submit', start, job);
+    return job.request_id;
+}
 
-    const deadline = Date.now() + SCENE_POLL_LIMIT * SCENE_POLL_INTERVAL_MS;
-    for (let attempt = 0; attempt < SCENE_POLL_LIMIT && Date.now() < deadline; attempt++) {
+async function pollScene(requestId, { apiKey, fetchImpl, sleep }, limit = SCENE_POLL_LIMIT) {
+    const deadline = Date.now() + limit * SCENE_POLL_INTERVAL_MS;
+    const headers = { Authorization: 'Bearer ' + apiKey };
+    for (let attempt = 0; attempt < limit && Date.now() < deadline; attempt++) {
         await sleep(SCENE_POLL_INTERVAL_MS);
         let result;
         try {
-            result = await fetchImpl('https://api.x.ai/v1/videos/' + encodeURIComponent(job.request_id), {
+            result = await fetchImpl('https://api.x.ai/v1/videos/' + encodeURIComponent(requestId), {
                 headers, signal: AbortSignal.timeout(15000)
             });
         } catch (_) {
             continue;
         }
-        if (RETRYABLE_POLL_STATUS.has(result.status)) continue;
+        if (RETRYABLE_POLL_STATUS.has(result.status)) {
+            await result.body?.cancel().catch(() => {});
+            continue;
+        }
         const state = await result.json().catch(() => ({}));
         if (result.ok && state.status === 'done' && state.video?.url) return state.video.url;
         if (!result.ok || ['failed', 'expired', 'cancelled'].includes(state.status) || state.error) {
@@ -112,23 +119,64 @@ async function requestScene({ apiKey, prompt, quality, duration, format, model, 
     throw Object.assign(new Error('Video rendering timed out.'), { videoFailure: 'timeout', stage: 'poll' });
 }
 
+function assetError(kind, status) {
+    return Object.assign(new Error('Video asset: ' + kind), {
+        videoFailure: kind, stage: 'download', providerStatus: status
+    });
+}
+
 async function downloadMp4(url, fetchImpl) {
-    if (new URL(url).protocol !== 'https:') throw new Error('Video provider returned an invalid download.');
-    const download = await fetchImpl(url, { signal: AbortSignal.timeout(60000) });
-    if (!download.ok || !download.body) throw new Error('Could not download the generated scene.');
+    let address;
+    try { address = new URL(url); } catch (_) { throw assetError('asset_invalid'); }
+    if (address.protocol !== 'https:' || address.username || address.password) throw assetError('asset_invalid');
+    const download = await fetchImpl(address.href, { signal: AbortSignal.timeout(45000) });
+    if (!download.ok || !download.body) {
+        await download.body?.cancel().catch(() => {});
+        throw assetError('asset_unavailable', download.status);
+    }
+    const length = Number(download.headers.get('content-length')) || 0;
+    if (length > MAX_BYTES) {
+        await download.body.cancel().catch(() => {});
+        throw assetError('asset_too_large');
+    }
     const chunks = [];
     let size = 0;
     for await (const chunk of download.body) {
         size += chunk.byteLength;
-        if (size > MAX_BYTES) throw new Error('The generated scene is too large to save.');
+        if (size > MAX_BYTES) throw assetError('asset_too_large');
         chunks.push(chunk);
     }
     const content = Buffer.concat(chunks, size);
-    if (size < 12 || content.toString('ascii', 4, 8) !== 'ftyp') throw new Error('Video provider returned an invalid MP4.');
+    if (length && !download.headers.has('content-encoding') && size !== length) throw assetError('asset_incomplete');
+    if (size < 12 || content.toString('ascii', 4, 8) !== 'ftyp') throw assetError('asset_invalid');
     return content;
 }
 
-async function renderStudioVideo(options, { fetchImpl = fetch, sleep = delay, onAssembly = () => {} } = {}) {
+async function renderScene(options, index, onSubmitted, onDownload) {
+    const requestId = await submitScene(options);
+    onSubmitted(requestId, index);
+    let url = await pollScene(requestId, options);
+    onDownload();
+    for (let attempt = 0; ; attempt++) {
+        try {
+            return await downloadMp4(url, options.fetchImpl);
+        } catch (error) {
+            if (error.videoFailure === 'asset_too_large') throw error;
+            if (attempt === 3) throw error.stage ? error : assetError('asset_unavailable');
+            // Re-read the same paid job when its download fails. Keep the prior URL
+            // if the status service is temporarily unavailable.
+            if (attempt === 1 || [401, 403, 404, 410].includes(error.providerStatus)) {
+                url = await pollScene(requestId, options, 3).catch(() => url);
+            } else {
+                await options.sleep(2000 * (attempt + 1));
+            }
+        }
+    }
+}
+
+async function renderStudioVideo(options, {
+    fetchImpl = fetch, sleep = delay, onAssembly = () => {}, onSubmitted = () => {}, onDownload = () => {}
+} = {}) {
     const { duration, prompt, model = 'lite' } = options;
     if (!Object.hasOwn(VIDEO_MODEL_COSTS, model) || !Object.hasOwn(VIDEO_MODEL_COSTS[model], options.quality + ':' + duration)) {
         throw new Error('Unsupported video settings.');
@@ -136,7 +184,7 @@ async function renderStudioVideo(options, { fetchImpl = fetch, sleep = delay, on
     const settings = { ...options, model };
     const scenes = sceneDurations(duration);
     if (scenes.length === 1) {
-        return downloadMp4(await requestScene({ ...settings, fetchImpl, sleep }), fetchImpl);
+        return renderScene({ ...settings, fetchImpl, sleep }, 0, onSubmitted, onDownload);
     }
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'goldeno-video-'));
     try {
@@ -147,8 +195,8 @@ async function renderStudioVideo(options, { fetchImpl = fetch, sleep = delay, on
                     ? 'Bring the action to its ending. Keep the same subjects, setting, and style.'
                     : 'Advance the action. Keep the same subjects, setting, and style.';
             const direction = 'Scene ' + (index + 1) + ' of ' + scenes.length + ': ' + instruction;
-            const url = await requestScene({ ...settings, prompt: prompt + '\n' + direction, duration: seconds, fetchImpl, sleep });
-            await fs.writeFile(path.join(dir, 'scene' + index + '.mp4'), await downloadMp4(url, fetchImpl));
+            const content = await renderScene({ ...settings, prompt: prompt + '\n' + direction, duration: seconds, fetchImpl, sleep }, index, onSubmitted, onDownload);
+            await fs.writeFile(path.join(dir, 'scene' + index + '.mp4'), content);
         }
         onAssembly();
         await fs.writeFile(path.join(dir, 'scenes.txt'), scenes.map((_, index) => "file 'scene" + index + ".mp4'").join('\n') + '\n');
@@ -158,10 +206,15 @@ async function renderStudioVideo(options, { fetchImpl = fetch, sleep = delay, on
         ], { cwd: dir, timeout: 60000 });
         const file = path.join(dir, 'video.mp4');
         const { size } = await fs.stat(file);
-        if (size > MAX_BYTES) throw new Error('The finished video is too large to save.');
-        return fs.readFile(file);
+        if (size > MAX_BYTES) throw assetError('asset_too_large');
+        return await fs.readFile(file);
+    } catch (error) {
+        if (error.stage) throw error;
+        throw Object.assign(new Error('Could not assemble the generated scenes.', { cause: error }), {
+            stage: 'assembly', videoFailure: 'assembly_failed'
+        });
     } finally {
-        await fs.rm(dir, { recursive: true, force: true });
+        await fs.rm(dir, { recursive: true, force: true }).catch(() => {});
     }
 }
 

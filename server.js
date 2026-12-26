@@ -5605,6 +5605,8 @@ function studioVideoQuotes(quote) {
     ]));
 }
 const studioVideoJobs = new Map();
+const studioVideoIdPattern = /^vid_[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+const studioVideoBackoff = [0, 2000, 5000, 10000, 20000, 40000, 60000];
 let studioVideoTable;
 async function getStudioVideoPool() {
     const pool = auth.getPool();
@@ -5624,7 +5626,34 @@ async function getStudioVideoPool() {
 
 async function saveStudioVideo(id, ownerKey, content, costUsd) {
     const pool = await getStudioVideoPool();
-    await pool.query('INSERT INTO studio_videos (id, owner_key, content, cost_usd) VALUES ($1, $2, $3, $4)', [id, ownerKey, content, costUsd]);
+    await pool.query({
+        text: 'INSERT INTO studio_videos (id, owner_key, content, cost_usd) VALUES ($1, $2, $3, $4) ON CONFLICT (id) DO NOTHING',
+        values: [id, ownerKey, content, costUsd],
+        query_timeout: 25000
+    });
+    if (!await hasStudioVideo(id, ownerKey)) throw new Error('Video write could not be verified.');
+}
+
+async function hasStudioVideo(id, ownerKey) {
+    const pool = await getStudioVideoPool();
+    const result = await pool.query({
+        text: 'SELECT 1 FROM studio_videos WHERE id = $1 AND owner_key = $2',
+        values: [id, ownerKey],
+        query_timeout: 10000
+    });
+    return result.rows.length !== 0;
+}
+
+async function retryStudioVideoIo(operation, onRetry) {
+    for (const [attempt, wait] of studioVideoBackoff.entries()) {
+        if (wait) await new Promise(resolve => setTimeout(resolve, wait));
+        try {
+            return await operation();
+        } catch (error) {
+            if (attempt === studioVideoBackoff.length - 1) throw error;
+            onRetry(attempt + 1, error);
+        }
+    }
 }
 
 app.get('/api/studio/videos/:id', async (req, res) => {
@@ -5636,19 +5665,27 @@ app.get('/api/studio/videos/:id', async (req, res) => {
         const { rows } = await pool.query('SELECT octet_length(content) AS size FROM studio_videos WHERE id = $1 AND owner_key = $2', args);
         if (!rows.length) return res.sendStatus(404);
         const size = rows[0].size;
-        res.set({ 'Accept-Ranges': 'bytes', 'Cache-Control': 'private, no-store' });
+        res.set({ 'Accept-Ranges': 'bytes', 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' }).type('video/mp4');
+        if (req.query.download === '1') res.attachment('goldenoai-video.mp4');
         const ranges = req.range(size, { combine: true });
-        if (ranges === -1) return res.set('Content-Range', 'bytes */' + size).sendStatus(416);
+        if (ranges === -1) return res.status(416).set('Content-Range', 'bytes */' + size).end();
         const range = ranges?.type === 'bytes' && ranges.length === 1 ? ranges[0] : null;
         if (range) {
             const { start, end } = range;
+            res.status(206).set('Content-Range', 'bytes ' + start + '-' + end + '/' + size);
+            if (req.method === 'HEAD') return res.set('Content-Length', String(end - start + 1)).end();
             const result = await pool.query('SELECT substring(content FROM $3 FOR $4) AS content FROM studio_videos WHERE id = $1 AND owner_key = $2', [...args, start + 1, end - start + 1]);
-            return res.status(206).set('Content-Range', 'bytes ' + start + '-' + end + '/' + size).type('video/mp4').send(result.rows[0].content);
+            return res.send(result.rows[0].content);
         }
+        if (req.method === 'HEAD') return res.set('Content-Length', String(size)).end();
         const result = await pool.query('SELECT content FROM studio_videos WHERE id = $1 AND owner_key = $2', args);
-        return res.type('video/mp4').send(result.rows[0].content);
+        return res.send(result.rows[0].content);
     } catch (error) {
-        console.error('Studio video playback:', error.message);
+        console.error('Studio video playback:', JSON.stringify({ jobId: req.params.id, code: error.code || error.name }));
+        res.removeHeader('Content-Range');
+        res.removeHeader('Content-Disposition');
+        res.type('text/plain');
+        res.set('Retry-After', '10');
         return res.sendStatus(503);
     }
 });
@@ -5702,58 +5739,142 @@ app.post('/api/studio/generate-video', async (req, res) => {
     if (isBlockedStudioMediaPrompt(prompt)) return res.status(400).json({ error: 'This description is blocked by Studio’s media safety rules. Try a safe subject.' });
     const apiKey = process.env.XAI_API_KEY?.trim() || process.env.GROK_API_KEY?.trim();
     if (!apiKey || (duration > 15 && !videoAssemblerAvailable())) return res.status(503).json({ error: 'This video option is temporarily unavailable.' });
-    try { await getStudioVideoPool(); }
-    catch (error) {
-        console.error('Studio video storage:', error.message);
-        return res.status(503).json({ error: 'Video storage is temporarily unavailable.' });
+    const requestedId = req.body?.jobId;
+    if (requestedId != null && (typeof requestedId !== 'string' || !studioVideoIdPattern.test(requestedId))) {
+        return res.status(400).json({ error: 'Invalid video request ID.' });
     }
+    const id = requestedId || 'vid_' + crypto.randomUUID();
+    const reply = job => res.json({
+        ok: true, jobId: id, status: job.status, costCredits: job.costCredits,
+        format, quality, duration, model, pollTimeoutMs: videoWaitBudgetMs(duration)
+    });
+    let active = studioVideoJobs.get(id);
+    if (active) return active.ownerKey === account.ownerKey ? reply(active) : res.sendStatus(404);
+    try {
+        // Check the database on every new request, even after the schema is cached.
+        if (await hasStudioVideo(id, account.ownerKey)) return reply({ status: 'completed' });
+    }
+    catch (error) {
+        console.error('Studio video storage:', error.code || error.name);
+        return res.status(503).json({ error: 'Video storage is temporarily unavailable. This request was not sent to the provider.', started: false });
+    }
+    active = studioVideoJobs.get(id);
+    if (active) return active.ownerKey === account.ownerKey ? reply(active) : res.sendStatus(404);
     const videoCharge = debitStudioMedia(account.ownerKey, costUsd, req.body?.quotedCredits);
     if (!videoCharge.ok) return sendStudioMediaDebitError(res, videoCharge, 'this video');
-    const id = 'vid_' + crypto.randomUUID();
     const job = { id, ownerKey: account.ownerKey, status: 'queued', costCredits: videoCharge.requiredCredits,
-        createdAt: Date.now(), videoUrl: null, error: null };
+        createdAt: Date.now(), videoUrl: null, error: null, creditStatus: 'reserved' };
     studioVideoJobs.set(id, job);
-    res.json({ ok: true, jobId: id, status: job.status, costCredits: job.costCredits, format, quality, duration, model, pollTimeoutMs: videoWaitBudgetMs(duration) });
+    reply(job);
     void (async () => {
+        const log = (event, details = {}) => console.info('Studio video:', JSON.stringify({ event, jobId: id, ...details }));
+        let stage = 'reserve';
+        let refundApplied = false;
+        const providerRequests = [];
         try {
+            // Avoid a paid upstream request until GoldenoAI can persist its own debit.
+            if (!await plansStore.flushAsync()) throw new Error('Could not confirm the credit reservation.');
+            stage = 'generation';
             job.status = 'generating';
             const content = await renderStudioVideo({ apiKey, prompt, quality, duration, format, model }, {
+                onSubmitted(requestId, scene) {
+                    providerRequests.push(requestId);
+                    job.status = 'generating';
+                    log('provider_accepted', { scene: scene + 1, requestId });
+                },
+                onDownload() { job.status = 'downloading'; },
                 onAssembly() { job.status = 'assembling'; }
             });
-            await saveStudioVideo(id, account.ownerKey, content, costUsd);
-        } catch (error) {
-            console.error('Studio video generation:', {
-                failure: error.videoFailure || error.code || error.name,
-                stage: error.stage, status: error.providerStatus, providerCode: error.providerCode,
-                duration, quality, model
+            stage = 'save';
+            job.status = 'saving';
+            await retryStudioVideoIo(() => saveStudioVideo(id, account.ownerKey, content, costUsd), (attempt, error) => {
+                job.status = 'recovering';
+                log('save_retry', { attempt, code: error.code || error.name });
             });
-            try {
-                plansStore.refundCredits(account.ownerKey, 'mediaUsd', costUsd, videoCharge);
+        } catch (error) {
+            log('failed', {
+                failure: error.videoFailure || error.code || error.name, stage: error.stage || stage,
+                status: error.providerStatus, providerCode: error.providerCode, duration, quality, model,
+                providerRequests
+            });
+            // A timed-out save can still have committed. Verify before issuing any refund.
+            const saved = stage === 'save' ? await hasStudioVideo(id, account.ownerKey).catch(() => null) : false;
+            if (saved !== true) {
                 const explanations = {
                     authentication: 'The video provider rejected GoldenoAI’s credentials.',
-                    provider_balance: 'The video provider could not start the job because of its account balance or spending limit.',
-                    model_unavailable: 'The selected video model is currently unavailable from the provider.',
-                    invalid_settings: 'The video provider rejected this combination of settings.',
-                    content_rejected: 'The video provider did not accept the requested content.',
-                    rate_limit: 'The video provider is busy. Try again shortly.',
-                    provider_unavailable: 'The video provider is temporarily unavailable.',
-                    timeout: 'The video provider did not finish in time.'
+                    provider_balance: 'The video provider’s spending limit or balance prevented the request.',
+                    model_unavailable: 'The selected video model is currently unavailable.',
+                    invalid_settings: 'The video provider rejected these settings.',
+                    content_rejected: 'The video provider declined the requested content.',
+                    rate_limit: 'The video provider is busy.',
+                    provider_unavailable: 'GoldenoAI lost the connection to the video provider.',
+                    no_request_id: 'The video provider did not return a job reference.',
+                    timeout: 'GoldenoAI could not confirm the provider result before the deadline.',
+                    asset_too_large: 'The generated video was larger than GoldenoAI can save.',
+                    assembly_failed: 'The scenes were generated, but GoldenoAI could not assemble them.',
+                    asset_unavailable: 'The video was generated, but GoldenoAI could not download it.',
+                    asset_invalid: 'The video was generated, but its download wasn’t a playable MP4.',
+                    asset_incomplete: 'The video was generated, but its download was incomplete.'
                 };
-                job.error = (explanations[error.videoFailure] || 'Video generation could not finish.') +
-                    ' Your Media credits were returned.';
-            } catch (refundError) {
-                console.error('Studio video refund:', refundError.message);
-                job.error = 'Video generation could not finish. Check your Media credit balance.';
+                job.error = stage === 'save' ? 'The video was generated, but GoldenoAI could not confirm it was saved.'
+                    : stage === 'reserve' ? 'GoldenoAI could not confirm the credit reservation. The video was not sent to the provider.'
+                    : explanations[error.videoFailure] || 'The video provider did not return a finished clip.';
+                job.creditStatus = 'pending';
+                job.status = 'failed';
+                try {
+                    await retryStudioVideoIo(async () => {
+                        if (stage === 'save' && !refundApplied && await hasStudioVideo(id, account.ownerKey)) return;
+                        if (!refundApplied) {
+                            plansStore.refundCredits(account.ownerKey, 'mediaUsd', costUsd, videoCharge);
+                            refundApplied = true;
+                        }
+                        if (!await plansStore.flushAsync()) throw new Error('Refund persistence unavailable.');
+                    }, (attempt, retryError) => log('refund_retry', { attempt, code: retryError.code || retryError.name }));
+                    if (refundApplied) {
+                        job.creditStatus = 'returned';
+                        log('credits_returned', { credits: job.costCredits });
+                        return;
+                    }
+                } catch (refundError) {
+                    log('refund_unconfirmed', { code: refundError.code || refundError.name });
+                    return;
+                }
             }
-            job.status = 'failed';
-            return;
         }
         job.videoUrl = '/api/studio/videos/' + id;
         job.status = 'completed';
+        job.error = null;
+        job.creditStatus = 'charged';
+        log('completed');
         plansStore.recordFeatureUsage(account.ownerKey, 'videos');
-    })().catch(error => console.error('Studio video usage:', error.message));
+    })().catch(error => console.error('Studio video usage:', error.code || error.name))
+        .finally(() => setTimeout(() => studioVideoJobs.delete(id), 24 * 60 * 60 * 1000).unref());
 });
-app.get('/api/studio/video-status/:id',(req,res)=>{const job=studioVideoJobs.get(String(req.params.id));if(!job)return res.status(404).json({error:'Video job not found'});const account=studioAccount(req);if(!account||account.ownerKey!==job.ownerKey)return res.status(403).json({error:'Not authorized'});res.json({ok:true,status:job.status,videoUrl:job.videoUrl,error:job.error,costCredits:job.costCredits,elapsedMs:Date.now()-job.createdAt});});
+app.get('/api/studio/video-status/:id', async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const account = studioAccount(req);
+    if (!account) return res.sendStatus(401);
+    const id = req.params.id;
+    if (!studioVideoIdPattern.test(id)) return res.sendStatus(404);
+    const job = studioVideoJobs.get(id);
+    if (job?.ownerKey === account.ownerKey) {
+        const { status, videoUrl, costCredits, creditStatus } = job;
+        const refund = creditStatus === 'returned' ? ' Your Media credits were returned.'
+            : creditStatus === 'pending' ? ' Your Media credit refund is not confirmed yet.' : '';
+        return res.json({
+            ok: true, status, videoUrl, error: job.error ? job.error + refund : null,
+            costCredits, creditStatus, elapsedMs: Date.now() - job.createdAt
+        });
+    }
+    try {
+        if (await hasStudioVideo(id, account.ownerKey)) {
+            return res.json({ ok: true, status: 'completed', videoUrl: '/api/studio/videos/' + id, creditStatus: 'charged' });
+        }
+        return res.status(404).json({ error: 'No saved result is available for this video yet.' });
+    } catch (error) {
+        return res.status(503).json({ error: 'Video status is temporarily unavailable.' });
+    }
+});
 
 app.post('/api/studio/generate-image', async (req, res) => {
     const account = studioAccount(req);

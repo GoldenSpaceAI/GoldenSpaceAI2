@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <title>Memory summary · GoldenoAI</title>
+  <link rel="icon" href="/icon-192.png">
+  <link rel="stylesheet" href="/memory-summary.css?v=1">
+  <script src="/theme.js" defer></script>
+  <script src="/memory-summary.js?v=1" defer></script>
+</head>
+<body class="account-document">
+  <header class="document-header">
+    <a class="document-back" href="/#account-settings">‹ Settings</a>
+    <div><h1>Memory summary</h1><p id="memoryUpdated" hidden></p></div>
+    <details id="memoryMenu">
+      <summary aria-label="Manage memory">⋯</summary>
+      <nav aria-label="Memory options">
+        <button id="managePrivacy" type="button">Memory preferences</button>
+        <button id="editMemory" type="button">Edit summary</button>
+        <button id="exportMemory" type="button">Export summary</button>
+        <button id="regenerateMemory" type="button">Regenerate summary</button>
+        <button id="deleteMemory" class="danger" type="button">Delete all memory</button>
+      </nav>
+    </details>
+  </header>
+  <main class="document-main">
+    <article id="memoryDocument" class="paper" aria-label="Saved memory"><p>Loading memory…</p></article>
+    <form id="memoryEdit" class="paper" hidden>
+      <label for="memoryText">Edit memory summary</label>
+      <p class="muted" id="editHint">Start each heading with ##. Leave a blank line between paragraphs.</p>
+      <textarea id="memoryText" rows="14" maxlength="7800" aria-describedby="editHint"></textarea>
+      <div class="button-row"><button type="button" id="cancelEdit">Cancel</button><button type="submit" class="primary">Save changes</button></div>
+      <p id="editStatus" class="muted" role="status"></p>
+    </form>
+  </main>
+  <footer class="document-footer">
+    <div class="footer-inner">
+      <p id="memoryStatus" class="muted" role="status" hidden></p>
+      <form id="memoryAsk">
+        <input id="memoryPrompt" placeholder="Ask or update" aria-label="Ask or update your memory" maxlength="700" autocomplete="off" disabled>
+        <button id="sendMemory" class="primary" type="submit" disabled>Send</button>
+      </form>
+      <p id="askAvailability" class="muted" hidden></p>
+    </div>
+  </footer>
+  <dialog id="privacyDialog" aria-labelledby="privacyTitle">
+    <h2 id="privacyTitle">Memory preferences</h2>
+    <form id="privacyForm">
+      <label class="preference"><input type="checkbox" id="memoryEnabled"> <span>Use memory in chats</span></label>
+      <label class="preference"><input type="checkbox" id="allowAI"> <span>Allow DeepSeek Flash to process my memory</span></label>
+      <p class="muted">With permission, GoldenoAI sends your summary and selected short excerpts to DeepSeek. Processing uses fractional Media credits.</p>
+      <label class="preference"><input type="checkbox" id="automaticMemory"> <span>Automatically update my memory</span></label>
+      <p class="muted" id="memorySchedule"></p>
+      <label class="preference" id="historyChoice"><input type="checkbox" id="scanHistory"> <span>Include earlier eligible conversations in the first scan</span></label>
+      <p class="muted">Deleting memory leaves your original chats intact. Deleted memories are excluded from future history scans.</p>
+      <p class="muted" id="privacyUsage"></p><p id="privacyStatus" role="status"></p>
+      <div class="button-row"><button type="button" id="closePrivacy">Cancel</button><button class="primary" type="submit">Save preferences</button></div>
+    </form>
+  </dialog>
+  <dialog id="deleteDialog" aria-labelledby="deleteTitle">
+    <h2 id="deleteTitle">Delete all memory?</h2>
+    <p>This clears your memory summary and saved conversation notes. Your original chats remain in your account.</p>
+    <form method="dialog" class="button-row"><button value="cancel">Cancel</button><button value="confirm" class="danger">Delete all memory</button></form>
+  </dialog>
+</body>
+</html>

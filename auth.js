@@ -295,6 +295,9 @@ function createAuth(options = {}) {
                     ALTER TABLE user_memory ADD COLUMN IF NOT EXISTS smart_due TIMESTAMPTZ;
                     CREATE INDEX IF NOT EXISTS idx_user_memory_smart_due
                         ON user_memory(smart_due) WHERE smart_due IS NOT NULL;
+                    ALTER TABLE user_memory ADD COLUMN IF NOT EXISTS summary_due TIMESTAMPTZ;
+                    CREATE INDEX IF NOT EXISTS idx_user_memory_summary_due
+                        ON user_memory(summary_due) WHERE summary_due IS NOT NULL;
                 `);
                 // Additive migrations for existing DBs
                 try { await client.query(`ALTER TABLE chats ADD COLUMN IF NOT EXISTS rolling_summary TEXT DEFAULT ''`); } catch (_) {}

@@ -142,7 +142,7 @@ test('distinguishes an incomplete provider download from a generation failure', 
     assert.equal(submissions, 1);
 });
 
-async function videoRoutes(t, { failSave = false, failFirstFlush = false } = {}) {
+async function videoRoutes(t, { failSave = false, failFirstFlush = false, generationPaused = false } = {}) {
     const app = express();
     app.use(express.json());
     const data = new Map();
@@ -171,9 +171,9 @@ async function videoRoutes(t, { failSave = false, failFirstFlush = false } = {})
     const source = await fs.readFile(path.join(__dirname, '../server.js'), 'utf8');
     const start = source.indexOf('const { VIDEO_MODEL_COSTS, renderStudioVideo');
     const end = source.indexOf("app.post('/api/studio/generate-image'", start);
-    const mount = target => vm.runInNewContext(source.slice(start, end), {
+    const mount = (target, paused) => vm.runInNewContext(source.slice(start, end), {
         app: target, crypto, console: { info() {}, error() {} },
-        process: { env: { XAI_API_KEY: 'mock' } },
+        process: { env: paused ? { XAI_API_KEY: 'mock' } : { XAI_API_KEY: 'mock', VIDEO_GENERATION_PAUSED: 'false' } },
         auth: { getPool: () => pool },
         studioAccount: req => req.get('X-Test-Owner') ? { ownerKey: req.get('X-Test-Owner') } : null,
         isBlockedStudioMediaPrompt: () => false,
@@ -189,7 +189,7 @@ async function videoRoutes(t, { failSave = false, failFirstFlush = false } = {})
             async renderStudioVideo() { calls.render++; return mp4; }
         }
     });
-    mount(app);
+    mount(app, generationPaused);
     const server = require('node:http').createServer((req, res) => activeApp(req, res));
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
     t.after(() => new Promise(resolve => server.close(resolve)));
@@ -212,7 +212,7 @@ async function videoRoutes(t, { failSave = false, failFirstFlush = false } = {})
     };
     return {
         calls, startJob, getStatus, request, mp4,
-        restart() { activeApp = express(); mount(activeApp); }
+        restart(paused = generationPaused) { activeApp = express(); mount(activeApp, paused); }
     };
 }
 
@@ -250,4 +250,22 @@ test('an unconfirmed debit never starts a paid provider request', async t => {
     const failed = await getStatus(result => result.creditStatus === 'returned');
     assert.match(failed.error, /was not sent to the provider/);
     assert.deepEqual(calls, { render: 0, save: 0, debit: 1, refund: 1, flush: 2 });
+});
+
+test('pausing video generation blocks new requests before debiting and keeps saved videos accessible', async t => {
+    const { calls, startJob, getStatus, request, restart, mp4 } = await videoRoutes(t);
+    const available = await request('/api/studio/video-availability');
+    assert.deepEqual(await available.json(), { paused: false });
+    assert.ok((await startJob()).ok);
+    const completed = await getStatus(result => result.status === 'completed');
+    restart(true);
+    const availability = await request('/api/studio/video-availability');
+    assert.equal(availability.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(await availability.json(), { paused: true });
+    const paused = await startJob();
+    assert.equal(paused.status, 503);
+    assert.equal((await paused.json()).code, 'video_generation_paused');
+    assert.deepEqual(calls, { render: 1, save: 2, debit: 1, refund: 0, flush: 1 });
+    const playback = await request(completed.videoUrl);
+    assert.deepEqual(Buffer.from(await playback.arrayBuffer()), mp4);
 });

@@ -56,6 +56,8 @@ button,input,textarea{font:inherit}.app{height:100dvh;display:grid;grid-template
 <script src="/presentation-composer.js?v=3"></script>
 <link rel="stylesheet" href="/presentation-composer.css?v=1">
 <script src="/language.js?v=20261120" defer></script>
+<link rel="stylesheet" href="/video-availability.css?v=1">
+<script src="/video-availability.js?v=1" defer></script>
 <link rel="stylesheet" href="/studio-workspace.css?v=1">
 <script src="/studio-workspace.js?v=2" defer></script>
 <link rel="stylesheet" href="/studio-publishing.css?v=2"><script src="/studio-publishing.js?v=3" defer></script>
@@ -277,7 +279,7 @@ document.body.classList.add(studioPhone?'studio-lite':'studio-full');
      <button class="starter feature-document" data-tool="document"><span class="feature-icon">▤</span><span class="feature-copy"><strong>Document</strong><small>Reports, PDFs, essays, and editable Word files</small></span><span class="feature-cta">Create</span></button>
      <button class="starter feature-code" data-tool="code"><span class="feature-icon">⌘</span><span class="feature-copy"><strong>Game or code</strong><small>Build, run, edit, download, and publish a project</small></span><span class="feature-cta">Build</span></button>
      <button class="starter feature-image" data-tool="image"><span class="feature-icon">✦</span><span class="feature-copy"><strong>AI image</strong><small>Generate an original visual and refine it in chat</small></span><span class="feature-cta">Generate</span></button>
-     <button class="starter feature-video" data-tool="video"><span class="feature-icon">▶</span><span class="feature-copy"><strong>AI video</strong><small>Plan and generate a video with clear cost and progress</small></span><span class="feature-cta">Generate</span></button>
+     <button class="starter feature-video" data-tool="video"><span class="feature-icon">▶</span><span class="feature-copy"><strong>AI video</strong><small data-video-state-copy="Video generation is temporarily paused">Plan and generate a video with clear cost and progress</small></span><span class="feature-cta" data-video-state-copy="Details">Generate</span></button>
      <button class="starter feature-search" data-tool="search"><span class="feature-icon">⌕</span><span class="feature-copy"><strong>Find media</strong><small>Search Pexels for useful photos and video clips</small></span><span class="feature-cta">Search</span></button>
     </div>
     <div class="studio-start-note"><span>1</span><p><strong>Choose a tool</strong><small>or type naturally below</small></p><i></i><span>2</span><p><strong>Answer a few details</strong><small>only when needed</small></p><i></i><span>3</span><p><strong>Preview and refine</strong><small>then download or publish</small></p></div>
@@ -293,7 +295,7 @@ document.body.classList.add(studioPhone?'studio-lite':'studio-full');
    <button class="tool" data-tool="image"><span class="tool-icon">✦</span><span><strong>Generate image</strong><small>Original AI image</small></span></button>
    <button class="tool" data-tool="search"><span class="tool-icon">⌕</span><span><strong>Search images</strong><small>Photos from Pexels</small></span></button>
    <button class="tool" data-tool="code"><span class="tool-icon">⌘</span><span><strong>Build game or code</strong><small>Runnable games, apps, and HTML</small></span></button>
-   <button class="tool" data-tool="video"><span class="tool-icon">▶</span><span><strong>Generate video</strong><small>5–8 second video with audio</small></span></button>
+   <button class="tool" data-tool="video"><span class="tool-icon">▶</span><span><strong>Generate video</strong><small data-video-state-copy="Temporarily paused">Video with audio</small></span></button>
   <div class="studio-attachment-options"><button type="button" id="studioPhotoBtn">▧ <span><strong>Photos</strong><small>Choose from your device</small></span></button><button type="button" id="studioCameraBtn">◉ <span><strong>Camera</strong><small>Take a new photo</small></span></button><button type="button" id="studioDocumentBtn">▤ <span><strong>Document</strong><small>PDF, Word, or text</small></span></button><button type="button" id="studioGmailBtn" hidden>✉ <span><strong>Gmail</strong><small>Import an email thread</small></span></button></div>
   </div>
   <input id="studioPhotoInput" type="file" accept="image/*" multiple hidden><input id="studioCameraInput" type="file" accept="image/*" capture="environment" hidden><input id="studioDocumentInput" type="file" accept=".pdf,.doc,.docx,.txt,.md,application/pdf" multiple hidden>
@@ -616,6 +618,7 @@ function reportStudioStop(){
 function studioSourcesHtml(sources){if(!Array.isArray(sources)||!sources.length)return '';return '<details class="studio-sources"><summary>'+(document.documentElement.lang==='ar'?'المصادر':'Sources')+'</summary><ul>'+sources.filter(x=>/^https?:\/\//i.test(x.url||'')).map(x=>'<li><a href="'+esc(x.url)+'" target="_blank" rel="noopener noreferrer">'+esc(x.title||x.url)+'</a></li>').join('')+'</ul></details>';}
 
 function selectTool(tool){
+ if(tool==='video'&&window.GoldenoVideo?.openIfPaused()){$('plusMenu').classList.remove('open');return}
  selectedTool=tool;$('taskName').textContent=toolLabels[tool];$('taskChip').classList.add('on');$('plusMenu').classList.remove('open');
  const prompts={document:'What is the document about?',presentation:'What should the presentation explain?',image:'What image would you like to create?',search:'What images should I find?',code:'What should I build?',video:'Describe the video you want to generate'};
  $('input').placeholder=prompts[tool];$('input').focus()
@@ -647,6 +650,7 @@ async function sendMessage(){
  }
  if(!busy)window.consumeStudioCommand?.();
  const text=$('input').value.trim();if((!text&&!studioAttachments.length)||busy)return;
+ if((selectedTool==='video'||!selectedTool&&window.GoldenoVideo?.isRequest(text))&&window.GoldenoVideo?.openIfPaused())return;
  const textOnly=studioRequestsText(text)||/^(?:hi|hello|hey|thanks|thank you|thx|yay|ok(?:ay)?)[!. ]*$/i.test(text);
  if(textOnly){pending=null;clearTool()}
  const outgoing=studioAttachments.splice(0,3);studioActiveAttachments=outgoing;renderStudioAttachments();const sentMode=selectedTool;startStudioResponse();studioLastSources=[];$('input').value='';autoSize();add('user',text||'Please review the attached files.',[],null,sentMode);messages[messages.length-1].attachments=outgoing.map(a=>({kind:a.kind,name:a.name}));renderMessages();
@@ -973,6 +977,7 @@ async function checkStudioVideo(message,button){
  save();
 }
 async function createVideo(topic,details){
+ if(window.GoldenoVideo?.openIfPaused())return;
  showStudioStop(false);
  const prompt=[topic,details].filter(Boolean).join('. ');
  add('assistant','Choose your video settings.');const videoMessage=messages[messages.length-1];const videoPanel=()=>$('messages').children[messages.indexOf(videoMessage)]?.querySelector('.message-body');const videoCard=document.createElement('div');const setVideoStatus=value=>{videoMessage.text=value;const label=videoPanel()?.querySelector('.message-copy');if(label)label.textContent=value;save()};videoCard.className='video-inline-card';videoPanel().appendChild(videoCard);
@@ -1046,6 +1051,15 @@ async function createVideo(topic,details){
  try{
   const response=await fetch('/api/studio/generate-video',{method:'POST',headers:studioHeaders(),signal:AbortSignal.timeout(20000),body:JSON.stringify({prompt,quality,duration,format,model,quotedCredits:cost,jobId})}).catch(()=>null);
   const result=await response?.json().catch(()=>({}));
+  if(result?.code==='video_generation_paused'){
+   delete videoMessage.videoJob;
+   videoMessage.text=result.error;
+   renderMessages();
+   save();
+   if(window.GoldenoVideo)window.GoldenoVideo.openNotice();
+   else location.assign('/video-paused');
+   return;
+  }
   if(response&&(result?.started===false||response.status>=400&&response.status<500)){
    delete videoMessage.videoJob;
    videoMessage.text=result?.error||'Could not start video generation.';

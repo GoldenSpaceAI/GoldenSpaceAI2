@@ -5327,7 +5327,7 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
                     <section class="settings-card" id="settingsMemoryCard" aria-labelledby="accountMemoryTitle" hidden>
                         <h3 id="accountMemoryTitle">Memory</h3>
                         <p class="settings-instr-hint">Read, edit, or manage what GoldenoAI remembers across your devices.</p>
-                        <div class="settings-instr-actions"><a class="settings-theme-btn" href="/memory">Open memory summary</a></div>
+                        <div class="settings-instr-actions"><a class="settings-theme-btn" href="/memory">Open memory summary</a><a class="settings-theme-btn" href="/dashboard">Practice dashboard</a></div>
                     </section>
                     <div class="settings-card" aria-label="Plan usage">
                         <h3>Plan usage</h3>
@@ -7237,9 +7237,24 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
         window.addEventListener('load',()=>{if(location.hash==='#account-settings')openSettingsPanel();});
         function syncStudyUi(){const study=!!(currentChatId&&chats[currentChatId]&&chats[currentChatId].mode==='study');document.body.classList.toggle('study-active',study);document.querySelectorAll('[data-study-only]').forEach(function(el){el.hidden=!study;});const sub=document.getElementById('topBarSub');if(sub){const cfg=MODELS[currentModel]||MODELS.normal;sub.textContent=cfg.label+(cfg.desc&&cfg.desc!==cfg.label?' · '+cfg.desc.replace(/^Expert - /,''):'');}}
         const studyToolLabels = { sheet:'Guided study sheet', flashcards:'Flashcards', notes:'Sticky notes', graph:'Graph', exam:'Interactive exam' };
+        window.addEventListener('load', () => {
+            try {
+                const draft = sessionStorage.getItem('goldeno_exam_draft');
+                if (!draft) return;
+                sessionStorage.removeItem('goldeno_exam_draft');
+                const input = document.getElementById('messageInput');
+                if (input.value) return;
+                input.value = draft;
+                autoGrow(input);
+            } catch (_) {}
+        });
         function studyTool(tool){
             if(isSending)return;
             if (!Object.hasOwn(studyToolLabels, tool)) return;
+            if (tool === 'exam' && isLoggedIn() && !isPrivateChat()) {
+                location.assign('/dashboard#examSetup');
+                return;
+            }
             clearComposerTool();
             const input = document.getElementById('messageInput');
             document.getElementById('requestTool').value = 'study';
@@ -7343,7 +7358,7 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
                     const correctIndex = question.correctIndex ?? (letter ? letter[1].toLowerCase().charCodeAt(0) - 97 : null);
                     answer = actual || (Number.isInteger(correctIndex) ? options[correctIndex] : '') || '';
                 }
-                return prompt && answer ? { id: 'q' + (index + 1), type, prompt, options, answer, points: Number(question.points) || 1 } : null;
+                return prompt && answer ? { id: 'q' + (index + 1), type, prompt, options, answer, objective: question.objective, explanation: question.explanation, points: Number(question.points) || 1 } : null;
             });
             const invalid = questions.indexOf(null);
             if (invalid >= 0) throw new Error('Question ' + (invalid + 1) + ' came back incomplete. Retry to generate a complete exam.');
@@ -7367,7 +7382,7 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
                 const chatId = currentChatId;
                 const createExam = () => apiFetch('/api/study/exams', {
                     method: 'POST',
-                    body: JSON.stringify({ chatId, title: data.title || 'Interactive exam', questions: questions, durationMinutes: data.durationMinutes })
+                    body: JSON.stringify({ chatId, title: data.title || 'Interactive exam', questions: questions, durationMinutes: data.durationMinutes, classification: data.classification })
                 });
                 let res = await createExam();
                 if (res.status === 404) {
@@ -7383,7 +7398,7 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
                     return { front: String(card.front || card.question || '').slice(0, 800), back: String(card.back || card.answer || '').slice(0, 1600), mastered: false };
                 }).filter(function(card) { return card.front && card.back; }).slice(0, 60);
                 if (!cards.length) throw new Error('The flashcard deck was empty. Ask me to generate it again.');
-                return { text: visible, artifact: { type: 'flashcards', cards: cards, active: 0, flipped: false } };
+                return { text: visible, artifact: { type: 'flashcards', title: data.title, classification: data.classification, cards: cards, active: 0, flipped: false } };
             }
             if (data.type === 'notes') {
                 const notes = (Array.isArray(data.notes) ? data.notes : []).map(function(note, index) {
@@ -7411,7 +7426,14 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
             if (action === 'flip') artifact.flipped = !artifact.flipped;
             else if (action === 'prev') { artifact.active = (Number(artifact.active || 0) - 1 + artifact.cards.length) % artifact.cards.length; artifact.flipped = false; }
             else if (action === 'next') { artifact.active = (Number(artifact.active || 0) + 1) % artifact.cards.length; artifact.flipped = false; }
-            else if (action === 'master') { const card = artifact.cards[Number(artifact.active || 0)]; if (card) card.mastered = !card.mastered; }
+            else if (action === 'master') {
+                const card = artifact.cards[Number(artifact.active || 0)];
+                if (card) {
+                    card.mastered = !card.mastered;
+                    msg.practiceUpdatedAt = new Date().toISOString();
+                    void syncChatToServer(currentChatId);
+                }
+            }
             saveStudyState(); loadChat();
         }
         function setStudyNoteColor(index, position, color) {
@@ -9772,13 +9794,13 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
                     const index = item.correctIndex;
                     const correctIndex = typeof index === 'number' || (typeof index === 'string' && /^\d+$/.test(index.trim())) ? Number(index) : -1;
                     if (!question || options.some(option => !option) || !Number.isInteger(correctIndex) || correctIndex < 0 || correctIndex >= options.length) continue;
-                    questions.push({ question, options, correctIndex, explanation: String(item.explanation || '').trim() });
+                    questions.push({ question, options, correctIndex, objective: item.objective, explanation: String(item.explanation || '').trim() });
                     if (questions.length >= expectedCount) break;
                 }
                 if (!questions.length) continue;
                 const explanation = typeof data.explanation === 'string' ? data.explanation.trim() : candidate.prose;
                 return {
-                    quiz: { title: String(data.title || 'Knowledge check').trim(), questions, currentIndex: 0, answers: new Array(questions.length).fill(null) },
+                    quiz: { title: String(data.title || 'Knowledge check').trim(), classification: data.classification, questions, currentIndex: 0, answers: new Array(questions.length).fill(null) },
                     text: [explanation, 'Your quiz has ' + questions.length + (questions.length === 1 ? ' question.' : ' questions.') + ' Choose an answer to begin.'].filter(Boolean).join('\n\n')
                 };
             }
@@ -10155,6 +10177,10 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
             const quiz = msg.quiz, idx = Number(quiz.currentIndex) || 0;
             if (quiz.answers[idx] !== null && quiz.answers[idx] !== undefined) return;
             quiz.answers[idx] = Number(optionIndex);
+            if (quiz.questions.every((_, index) => Number.isInteger(quiz.answers[index]))) {
+                msg.practiceUpdatedAt = new Date().toISOString();
+                void syncChatToServer(currentChatId);
+            }
             saveChats();
             const card = button.closest('.quiz-card');
             if (card) card.outerHTML = renderQuizHtml(quiz, messageIndex);

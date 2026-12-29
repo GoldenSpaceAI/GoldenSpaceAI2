@@ -31,7 +31,7 @@ const { mountPublications } = require('./studioPublications');
 const { createAuth } = require('./auth');
 const { createConversationMemory } = require('./conversationMemory');
 const { createSmartMemory, explicitMemoryRequest } = require('./smartMemory');
-const { createStudyStore } = require('./study');
+const { createStudyStore, ASSESSMENT_QUALITY } = require('./study');
 const contextPack = require('./contextPack');
 const {
     RECENT_WINDOW,
@@ -1626,7 +1626,7 @@ function hasCompleteGameHtml(text) {
 }
 
 const STUDY_RESPONSE_SHAPES = {
-    exam: '{"type":"exam","title":"topic","durationMinutes":15,"questions":[{"type":"multiple_choice","prompt":"question","options":["first","second"],"answer":"first","points":1}]}',
+    exam: '{"type":"exam","title":"topic","durationMinutes":15,"questions":[{"type":"multiple_choice","prompt":"question","options":["option A","option B","option C","option D"],"answer":"exact keyed option text","points":1}]}',
     flashcards: '{"type":"flashcards","cards":[{"front":"question","back":"answer"}]}',
     notes: '{"type":"notes","notes":[{"text":"important point","color":"gold"}]}',
     graph: '{"type":"graph","title":"topic","expression":"2*x+1"}'
@@ -1640,7 +1640,10 @@ function requestedStudyOutput(body) {
 function studyResponseInstruction(type) {
     return 'Return exactly one valid JSON object with this shape: ' + STUDY_RESPONSE_SHAPES[type] +
         '. Use no Markdown fences or outside prose. An optional text property can introduce the result.' +
-        (type === 'exam' ? ' Default to 8 concise questions. Multiple choice and true_false answers must exactly match an option. Use True and False for true_false. For written questions provide a concise answer or rubric.' : '');
+        (type === 'exam' ? ' ' + ASSESSMENT_QUALITY +
+            ' Default to eight questions. Unless the student requests a specific format, use a mix of multiple choice and two short written tasks that ask for reasoning or evidence. ' +
+            'Respect the requested question count and time. Choose durationMinutes from 5 to 180, allowing enough time to read, solve, and write. ' +
+            'Use true_false sparingly with exactly True and False. For each written question use open_answer, paragraph_answer, or long_answer, with a specific scoring rubric in answer and points reflecting the effort.' : '');
 }
 
 function requestedPdfDocument(body) {
@@ -1855,6 +1858,7 @@ async function resolveContextPack(req) {
             'If no topic or relevant study material is available, return {"clarification":"What topic would you like to be quizzed on?"}. ' +
             'Otherwise return {"title":"topic","explanation":"short lesson if requested, otherwise empty","questions":[{"question":"...","options":["...","...","...","..."],"correctIndex":0,"explanation":"why the answer is correct"}]}. ' +
             'Include exactly ' + count + ' questions and four distinct options per question. correctIndex is zero based. ' +
+            ASSESSMENT_QUALITY + ' In each question’s explanation, address the mistake behind the most plausible wrong answer. ' +
             'The explanation field is where you teach the topic before the quiz. Do not add Markdown fences or prose outside JSON.';
     }
     if (documentIntent && !quizIntent && !isStudioDocumentRequest(body) && !effectiveInstructions.includes('"slides":')) {

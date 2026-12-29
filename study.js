@@ -4,6 +4,48 @@ const crypto = require('crypto');
 
 const QUESTION_TYPES = new Set(['true_false', 'multiple_choice', 'open_answer', 'paragraph_answer', 'long_answer']);
 const MAX_QUESTIONS = 100;
+const ASSESSMENT_QUALITY = [
+    'Match the requested difficulty, grade and curriculum. Without an explicit level, infer it from the topic or study material and make the assessment moderately challenging.',
+    'Keep basic recall to a short warm-up. Most questions should require applying a concept, interpreting evidence, comparing explanations or identifying the mistake in a worked example. Increase the reasoning demand across the assessment, using new examples instead of repeating the same exercise.',
+    'For multiple choice, write one unambiguously correct answer and three plausible distractors unless the student requests a different number. Base each distractor on a realistic mistake or misconception.',
+    'Keep choices parallel in category, units, format, precision, and approximate detail. For calculations, derive wrong values from plausible steps such as a sign error, inverted ratio, or missing conversion. Never use jokes, unrelated terms, absurd quantities, or filler as distractors.',
+    'Do not reveal the answer through wording, length, grammar, or repeated position. Vary the position of correct choices. Check the key, resolve any equivalent choices, and include all facts or data needed to solve each question.'
+].join(' ');
+
+const arithmeticExpression = /^(?:(?:what is|calculate|compute|evaluate|find)\s+)?(-?\d+(?:\.\d+)?)\s*(\+|[-−]|[×*]|[÷/]|plus|minus|times|divided by)\s*(-?\d+(?:\.\d+)?)\s*[?=.]?$/i;
+
+function numericChoice(value) {
+    const text = value.replace(/−/g, '-').replace(/(?<=\d),(?=\d{3}(?:\D|$))/g, '');
+    const match = /^([+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?)(?:\s*(thousand|million|billion|%))?$/i.exec(text);
+    if (!match) return NaN;
+    const units = { thousand: 1000, million: 1000000, billion: 1000000000, '%': 0.01 };
+    return Number(match[1]) * (units[match[2]?.toLowerCase()] ?? 1);
+}
+
+function checkArithmetic(question) {
+    const expression = arithmeticExpression.exec(question.prompt);
+    if (!expression) return '';
+    const [, first, operator, second] = expression;
+    const a = Number(first), b = Number(second);
+    const operation = { '+': a + b, plus: a + b, '-': a - b, '−': a - b, minus: a - b, '×': a * b, '*': a * b, times: a * b, '÷': a / b, '/': a / b, 'divided by': a / b };
+    const expected = operation[operator.toLowerCase()];
+    if (!Number.isFinite(expected)) return '';
+    const options = question.options.map(numericChoice);
+    if (options.some(value => !Number.isFinite(value))) return 'needs numeric choices that each represent a possible calculation result.';
+    if (new Set(options).size !== options.length) return 'has mathematically equivalent choices.';
+    const keyed = numericChoice(question.answer);
+    if (Math.abs(keyed - expected) > 1e-10 * Math.max(1, Math.abs(expected))) return 'has an incorrect calculation in its answer key.';
+    const scale = Math.max(1, Math.abs(a), Math.abs(b), Math.abs(expected));
+    if (options.some(value => Math.abs(value) > 1000 * scale)) return 'has a choice far outside the scale of the calculation.';
+    return '';
+}
+
+function keyedOption(options, answer) {
+    if (typeof answer !== 'string' || !answer) return '';
+    if (options.includes(answer)) return answer;
+    const matches = options.filter(option => option.toLowerCase() === answer.toLowerCase());
+    return matches.length === 1 ? matches[0] : '';
+}
 
 function createStudyStore(dataDir) {
     const file = path.join(dataDir, 'study-exams.json');
@@ -31,6 +73,27 @@ function createStudyStore(dataDir) {
         if (!Array.isArray(input) || input.length < 1 || input.length > MAX_QUESTIONS) return { ok: false, error: 'Provide between 1 and 100 questions.' };
         const questions = input.map(cleanQuestion).filter(Boolean);
         if (questions.length !== input.length) return { ok: false, error: 'Every question needs a supported type and prompt.' };
+        const prompts = new Set();
+        for (const [index, question] of questions.entries()) {
+            const issue = detail => ({ ok: false, error: `Question ${index + 1} ${detail}` });
+            const prompt = question.prompt.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ');
+            if (prompts.has(prompt)) return issue('repeats an earlier question.');
+            prompts.add(prompt);
+            if (!question.answer) return issue('needs an answer key or grading rubric.');
+            if (question.type !== 'multiple_choice' && question.type !== 'true_false') continue;
+            const options = question.options.map(option => option.normalize('NFKC').replace(/\s+/g, ' '));
+            if (options.length < 2 || new Set(options).size !== options.length) return issue('needs distinct answer choices.');
+            question.answer = keyedOption(question.options, question.answer);
+            if (!question.answer) return issue('needs one correct answer that matches a choice.');
+            if (question.type === 'true_false' && (options.length !== 2 ||
+                !['true', 'false'].every(value => options.some(option => option.toLowerCase() === value)))) {
+                return issue('needs both True and False choices.');
+            }
+            if (question.type === 'multiple_choice') {
+                const error = checkArithmetic(question);
+                if (error) return issue(error);
+            }
+        }
         return { ok: true, questions };
     }
     function create({ ownerKey, chatId, questions, title, durationMinutes }) {
@@ -61,7 +124,10 @@ function createStudyStore(dataDir) {
             const answer = raw == null ? '' : String(raw).trim();
             let earned = 0; let note = 'Keep reviewing this question.';
             if (q.type === 'true_false' || q.type === 'multiple_choice') {
-                const correct = q.answer && answer.toLowerCase() === q.answer.toLowerCase();
+                const expected = keyedOption(q.options || [], q.answer);
+                const correct = expected
+                    ? keyedOption(q.options || [], answer) === expected
+                    : q.answer && answer.toLowerCase() === q.answer.toLowerCase();
                 earned = correct ? q.points : 0; note = correct ? 'Correct.' : `Expected: ${q.answer || 'the keyed answer'}.`;
             } else {
                 const ai = rubric[q.id];
@@ -90,4 +156,4 @@ function createStudyStore(dataDir) {
     return { create, get, save, expireIfNeeded, grade, validateQuestions, latestResult };
 }
 
-module.exports = { createStudyStore, QUESTION_TYPES };
+module.exports = { createStudyStore, QUESTION_TYPES, ASSESSMENT_QUALITY };

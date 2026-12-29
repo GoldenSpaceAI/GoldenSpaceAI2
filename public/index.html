@@ -7473,23 +7473,28 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
         function normalizeStudyExamQuestions(data) {
             const source = Array.isArray(data.questions) ? data.questions :
                 Array.isArray(data.sections) ? data.sections.flatMap(section => Array.isArray(section?.questions) ? section.questions : []) : [];
-            return source.slice(0, 100).map((question, index) => {
+            const questions = source.slice(0, 100).map((question, index) => {
                 if (!question || typeof question !== 'object') return null;
-                let options = Array.isArray(question.options) ? [...new Set(question.options.filter(option => typeof option === 'string').map(option => option.trim()).filter(Boolean))] : [];
+                let options = Array.isArray(question.options) ? question.options.map(option =>
+                    typeof option === 'string' || Number.isFinite(option) ? String(option).trim() : '') : [];
                 let type = String(question.type || '').toLowerCase().replace(/[ -]/g, '_');
                 if (type === 'true_false' && !options.length) options = ['True', 'False'];
                 if (!['true_false', 'multiple_choice', 'open_answer', 'paragraph_answer', 'long_answer'].includes(type)) type = options.length ? 'multiple_choice' : 'open_answer';
                 const prompt = String(question.prompt || question.q || question.question || '').trim();
                 let answer = String(question.answer ?? question.correctAnswer ?? question.rubric ?? '').trim();
                 if (type === 'true_false' || type === 'multiple_choice') {
-                    if (options.length < 2) return null;
-                    const actual = options.find(option => option.toLowerCase() === answer.toLowerCase());
+                    if (options.length < 2 || options.includes('')) return null;
+                    const actual = options.find(option => option === answer) ||
+                        options.find(option => option.toLowerCase() === answer.toLowerCase());
                     const letter = answer.match(/^(?:option )?([a-h])$/i);
                     const correctIndex = question.correctIndex ?? (letter ? letter[1].toLowerCase().charCodeAt(0) - 97 : null);
                     answer = actual || (Number.isInteger(correctIndex) ? options[correctIndex] : '') || '';
                 }
                 return prompt && answer ? { id: 'q' + (index + 1), type, prompt, options, answer, points: Number(question.points) || 1 } : null;
-            }).filter(Boolean);
+            });
+            const invalid = questions.indexOf(null);
+            if (invalid >= 0) throw new Error('Question ' + (invalid + 1) + ' came back incomplete. Retry to generate a complete exam.');
+            return questions;
         }
         async function materializeStudyArtifact(text, expectedType, examRequested) {
             const parsed = studyArtifactPayload(text, expectedType);

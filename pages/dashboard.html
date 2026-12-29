@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Practice dashboard · GoldenoAI</title>
+  <link rel="icon" href="/icon-192.png">
+  <link rel="stylesheet" href="/memory-summary.css?v=1">
+  <link rel="stylesheet" href="/academic.css?v=1">
+  <script src="/theme.js" defer></script>
+  <script src="/academic-dashboard.js?v=1" defer></script>
+</head>
+<body>
+  <header class="academic-header">
+    <a class="document-back" href="/">‹ Chat</a>
+    <a class="primary document-back" href="#examSetup">Build a practice exam</a>
+  </header>
+  <main class="academic-main">
+    <div class="page-title"><h1>Practice dashboard</h1><p class="muted">Results from your GoldenoAI practice. Official school grades aren’t included.</p></div>
+    <form class="period"><label for="period">Reporting period</label><select id="period"><option value="all">All time</option><option value="week">Last 7 days</option><option value="month">Last 30 days</option></select></form>
+    <p id="dashboardStatus" class="muted" role="status">Loading practice results…</p>
+    <section class="summary-metrics" aria-label="Practice overview">
+      <article><span>Overall practice score</span><strong id="practiceScore">—</strong><small id="practiceNotes"></small></article>
+      <article><span>Completed exams</span><strong id="examsCount">—</strong></article>
+      <article><span>Flashcard mastery</span><strong id="mastery">—</strong><small id="flashcardNotes"></small></article>
+    </section>
+    <section class="academic-panel"><h2>Practice over time</h2><p class="muted" id="chartStatus"></p><div id="trend" class="chart" aria-label="Practice performance over time"></div><p class="muted" id="chartDetail" role="status"></p></section>
+    <div class="panel-grid">
+      <section class="academic-panel"><h2>Subjects</h2><ul class="results" id="subjects"></ul></section>
+      <section class="academic-panel"><h2>Topics to practise</h2><ul class="results" id="weakTopics"></ul></section>
+      <section class="academic-panel"><h2>Strongest topics</h2><ul class="results" id="strongTopics"></ul></section>
+      <section class="academic-panel"><h2>Repeated mistakes</h2><ul class="results" id="mistakes"></ul></section>
+    </div>
+    <section class="academic-panel"><h2>Exam history</h2><p class="muted">Shows up to 100 exams for the selected period.</p><ul class="results" id="examHistory"></ul></section>
+    <section class="academic-panel" id="examSetup">
+      <h2>Build a practice exam</h2>
+      <form id="examForm">
+        <div class="form-grid">
+          <label>Subject <input name="subject" maxlength="70" placeholder="Auto-detect if empty"></label>
+          <label>Topic <input name="topic" maxlength="120" required></label>
+          <label>Academic level <input name="level" maxlength="55" placeholder="e.g. Grade 9"></label>
+          <label>Difficulty <select name="difficulty"><option>Foundation</option><option selected>Standard</option><option>Advanced</option><option>Challenge</option></select></label>
+          <label>Questions <input name="count" type="number" min="1" max="30" value="8" required></label>
+          <label>Duration (minutes) <input name="time" type="number" min="5" max="180" value="20" required></label>
+        </div>
+        <fieldset><legend>Question types</legend>
+          <label><input type="checkbox" name="types" value="multiple-choice questions" checked> Multiple choice</label>
+          <label><input type="checkbox" name="types" value="short written responses" checked> Short written</label>
+          <label><input type="checkbox" name="types" value="extended written responses"> Extended written</label>
+          <label><input type="checkbox" name="types" value="calculations and problem-solving"> Calculations and problem-solving</label>
+          <label><input type="checkbox" name="types" value="source-based analysis with excerpts or data included"> Source analysis</label>
+        </fieldset>
+        <div class="button-row"><button type="submit" class="primary">Open exam draft in Chat</button></div>
+      </form>
+    </section>
+    <section class="academic-panel"><h2>Learning preferences</h2>
+      <form id="preferences"><label><input type="checkbox" id="personalization"> Use my practice results to tailor future exams</label>
+      <label class="goal">Learning goals <textarea id="goals" maxlength="500" rows="2"></textarea></label>
+      <div class="button-row"><button type="submit">Save preferences</button></div></form>
+      <form id="renameSubject" class="form-grid"><label>Subject to rename or merge <select id="renameFrom" required></select></label><label>New or existing subject name <input id="renameTo" maxlength="70" required></label><button type="submit">Apply subject name</button></form>
+      <div class="button-row"><button type="button" class="danger" id="clearPractice">Delete practice records</button></div>
+    </section>
+  </main>
+  <dialog id="clearDialog" aria-labelledby="clearTitle"><h2 id="clearTitle">Delete practice records?</h2><p>Your conversations remain. The dashboard’s scores, history, and goals are cleared.</p><form method="dialog" class="button-row"><button value="cancel">Cancel</button><button class="danger" value="confirm">Delete records</button></form></dialog>
+</body>
+</html>

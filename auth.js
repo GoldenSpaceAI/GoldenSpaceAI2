@@ -298,6 +298,18 @@ function createAuth(options = {}) {
                     ALTER TABLE user_memory ADD COLUMN IF NOT EXISTS summary_due TIMESTAMPTZ;
                     CREATE INDEX IF NOT EXISTS idx_user_memory_summary_due
                         ON user_memory(summary_due) WHERE summary_due IS NOT NULL;
+                    CREATE TABLE IF NOT EXISTS academic_preferences (
+                        owner_key TEXT PRIMARY KEY, preferences JSONB NOT NULL DEFAULT '{}'::jsonb,
+                        cleared_at TIMESTAMPTZ
+                    );
+                    CREATE TABLE IF NOT EXISTS academic_activity (
+                        owner_key TEXT NOT NULL, activity_key TEXT NOT NULL,
+                        kind TEXT NOT NULL CHECK (kind IN ('exam','quiz','flashcards')),
+                        happened_at TIMESTAMPTZ NOT NULL, data JSONB NOT NULL, exam JSONB,
+                        PRIMARY KEY (owner_key, activity_key)
+                    );
+                    CREATE INDEX IF NOT EXISTS idx_academic_activity_account_date
+                        ON academic_activity(owner_key, happened_at DESC);
                 `);
                 // Additive migrations for existing DBs
                 try { await client.query(`ALTER TABLE chats ADD COLUMN IF NOT EXISTS rolling_summary TEXT DEFAULT ''`); } catch (_) {}

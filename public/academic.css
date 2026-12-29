@@ -1,0 +1,26 @@
+.academic-header { display: flex; justify-content: space-between; gap: 12px; padding: 14px clamp(12px,4vw,36px); border-bottom: 1px solid var(--border) }
+.academic-main { max-width: 1030px; margin: auto; padding: clamp(15px,4vw,32px); display: grid; gap: 16px }
+.page-title h1 { font-size: clamp(1.7rem,5vw,2.4rem); line-height: 1.15; margin-block-end: 6px }
+.period { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; justify-content: space-between }
+.summary-metrics { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(150px,100%),1fr)); gap: 12px }
+.summary-metrics article, .academic-panel { padding: clamp(14px,3vw,23px); background: var(--paper); border: 1px solid var(--border); border-radius: 15px; min-width: 0 }
+.summary-metrics span,.summary-metrics small { display: block; color: var(--muted) }
+.summary-metrics strong { display: block; font-size: clamp(1.4rem,4vw,2rem); color: var(--gold); line-height: 1.22 }
+.panel-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,320px),1fr)); gap: 14px }
+.academic-panel h2 { font-size: 1.2rem; margin-block-end: 10px }
+.results { list-style: none; padding: 0; margin: 0; overflow-wrap: anywhere }
+.results li { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding-block: 9px }
+.results li + li { border-top: 1px solid var(--border) }
+.results small { color: var(--muted) }
+.chart { display: flex; align-items: flex-end; gap: 8px; overflow-x: auto; padding: 5px 3px }
+.chart div { display: grid; gap: 4px; place-items: center; min-width: 54px }
+.chart button { display: flex; align-items: flex-end; padding: 4px; justify-content: center; color: var(--gold); width: 48px; height: 110px }
+.chart .bar { width: 24px; background: var(--gold); min-height: 2px; border-radius: 4px }
+.form-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,200px),1fr)); gap: 12px }
+.form-grid label,.goal { display: grid; gap: 5px }
+select { font: inherit; color: inherit; min-height: 44px; border: 1px solid var(--border); border-radius: 12px; padding: 8px 11px; background: var(--paper) }
+input:not([type=checkbox]),textarea { width: 100%; min-width: 0 }
+input[type=checkbox] { accent-color: var(--gold) }
+fieldset { margin: 14px 0 0; border: 1px solid var(--border); border-radius: 12px; display: flex; gap: 8px 18px; flex-wrap: wrap }
+.goal { margin-block-start: 10px }
+#renameSubject { margin-block-start: 18px; align-items: end }

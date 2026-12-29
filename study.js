@@ -67,7 +67,10 @@ function createStudyStore(dataDir) {
         if (!prompt) return null;
         const options = Array.isArray(q.options) ? q.options.map(v => String(v).trim().slice(0, 500)).filter(Boolean).slice(0, 8) : [];
         const answer = q.answer == null ? '' : String(q.answer).trim().slice(0, 1000);
-        return { id: String(q.id || `q${index + 1}`).slice(0, 80), type, prompt, options, answer, points: Math.max(1, Math.min(20, Number(q.points) || 1)) };
+        return { id: String(q.id || `q${index + 1}`).slice(0, 80), type, prompt, options, answer,
+            explanation: typeof q.explanation === 'string' ? q.explanation.trim().slice(0, 1200) : '',
+            objective: typeof q.objective === 'string' ? q.objective.trim().slice(0, 120) : '',
+            points: Math.max(1, Math.min(20, Number(q.points) || 1)) };
     }
     function validateQuestions(input) {
         if (!Array.isArray(input) || input.length < 1 || input.length > MAX_QUESTIONS) return { ok: false, error: 'Provide between 1 and 100 questions.' };
@@ -96,7 +99,7 @@ function createStudyStore(dataDir) {
         }
         return { ok: true, questions };
     }
-    function create({ ownerKey, chatId, questions, title, durationMinutes }) {
+    function create({ ownerKey, chatId, questions, title, durationMinutes, classification }) {
         const checked = validateQuestions(questions);
         if (!checked.ok) return checked;
         const token = crypto.randomBytes(24).toString('base64url');
@@ -105,7 +108,7 @@ function createStudyStore(dataDir) {
         const proposedMinutes = Number(durationMinutes);
         const minutes = Math.max(5, Math.min(180, Math.round(Number.isFinite(proposedMinutes) && proposedMinutes > 0 ? proposedMinutes : estimatedMinutes)));
         const createdAt = new Date();
-        const exam = { token, ownerKey, chatId: String(chatId), title: String(title || 'Interactive exam').slice(0, 160), createdAt: createdAt.toISOString(), expiresAt: new Date(createdAt.getTime() + minutes * 60 * 1000).toISOString(), status: 'issued', questions: checked.questions, userAnswers: null, score: null, maxScore: checked.questions.reduce((sum, q) => sum + q.points, 0), perQuestionFeedback: null, submittedAt: null };
+        const exam = { token, ownerKey, chatId: String(chatId), classification, title: String(title || 'Interactive exam').slice(0, 160), createdAt: createdAt.toISOString(), expiresAt: new Date(createdAt.getTime() + minutes * 60 * 1000).toISOString(), status: 'issued', questions: checked.questions, userAnswers: null, score: null, maxScore: checked.questions.reduce((sum, q) => sum + q.points, 0), perQuestionFeedback: null, submittedAt: null };
         const all = read(); all[token] = exam; write(all); return { ok: true, exam };
     }
     function get(token) { return read()[String(token)] || null; }
@@ -129,6 +132,7 @@ function createStudyStore(dataDir) {
                     ? keyedOption(q.options || [], answer) === expected
                     : q.answer && answer.toLowerCase() === q.answer.toLowerCase();
                 earned = correct ? q.points : 0; note = correct ? 'Correct.' : `Expected: ${q.answer || 'the keyed answer'}.`;
+                if (q.explanation) note += ' ' + q.explanation;
             } else {
                 const ai = rubric[q.id];
                 if (ai && Number.isFinite(Number(ai.score))) {
@@ -153,7 +157,17 @@ function createStudyStore(dataDir) {
             .filter(exam => exam && exam.ownerKey === ownerKey && exam.chatId === chatId && exam.status === 'submitted')
             .sort((a, b) => Date.parse(b.submittedAt) - Date.parse(a.submittedAt))[0] || null;
     }
-    return { create, get, save, expireIfNeeded, grade, validateQuestions, latestResult };
+    function completed(ownerKey) {
+        return Object.values(read()).filter(exam => exam?.ownerKey === ownerKey && exam.status === 'submitted');
+    }
+    function clearCompleted(ownerKey) {
+        const all = read();
+        for (const [id, exam] of Object.entries(all)) {
+            if (exam?.ownerKey === ownerKey && exam.status === 'submitted') delete all[id];
+        }
+        write(all);
+    }
+    return { create, get, save, expireIfNeeded, grade, validateQuestions, latestResult, completed, clearCompleted };
 }
 
 module.exports = { createStudyStore, QUESTION_TYPES, ASSESSMENT_QUALITY };

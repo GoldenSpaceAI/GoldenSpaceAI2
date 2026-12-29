@@ -156,13 +156,13 @@ function applyOperations(state, output, sources, now) {
     }
 }
 
-function priceUsage(usage, started, ended, holidays) {
+function priceUsage(usage, started, ended, holidays, maxOutput = MAX_OUTPUT) {
     const output = usage?.completion_tokens;
     const prompt = usage?.prompt_tokens;
     const cached = usage?.prompt_cache_hit_tokens ?? usage?.prompt_tokens_details?.cached_tokens;
     const miss = usage?.prompt_cache_miss_tokens ?? (Number.isSafeInteger(cached) ? prompt - cached : NaN);
     if (![output, prompt, cached, miss].every(value => Number.isSafeInteger(value) && value >= 0) ||
-        cached + miss !== prompt || output > MAX_OUTPUT || prompt > 16000) return null;
+        cached + miss !== prompt || output > maxOutput || prompt > 16000) return null;
     const peak = date => {
         const weekday = date.getUTCDay();
         const hour = date.getUTCHours();
@@ -450,4 +450,7 @@ function bad(message, status = 400) {
     return Object.assign(new Error(message), { status });
 }
 
-module.exports = { createSmartMemory, applyOperations, retrieve, priceUsage, datesFor, initialState, explicitMemoryRequest, CONSENT };
+module.exports = {
+    createSmartMemory, applyOperations, retrieve, priceUsage, datesFor, initialState,
+    explicitMemoryRequest, containsPrivateText, expired, hasMemorySignal, MODEL, CONSENT
+};

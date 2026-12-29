@@ -18,3 +18,16 @@ The existing wallet has one writer backed by a Postgres snapshot. Keep paid extr
 The worker reserves one Media credit before each bounded request. It reconciles only reported usage and retains exact fractional costs in integer nano-USD. Whole credits flow through the existing Media wallet and appear under My Plan. The settings deletion action removes extracted facts, queued excerpts, and conversation notes while retaining original chats and billing history.
 
 Run `npm run test:memory` using the repository's existing PGlite development dependency. Tests mock every provider call.
+
+## Account memory summary
+
+The authenticated /memory page replaces the old settings list. It reads legacy facts from the same account row, keeps them available during migration, and writes the document into the existing smart_state field. An additive summary_due column and partial index let the worker find pending work. There is no separate assistant chat, account, or credit wallet.
+
+The document, versions, batch checkpoint, controls, and outstanding job state synchronize across devices. A direct edit checks the active version. Background jobs discard changes if the document or consent changed, and intermediate jobs contain only bounded excerpts or explicit requests. Deleting the summary clears saved notes and prevents replay of historical messages while keeping the original conversations.
+
+AI processing still requires the existing verified account approval, current pricing calendar, available Media credit, and a separate consent on the memory page. Earlier history is an additional opt-in. The existing worker drains prior queued jobs. New eligible chat turns go to the summary worker. No request is sent for routine eligibility checks and there is no provider fallback.
+
+- MEMORY_SUMMARY_INTERVAL_HOURS defaults to 12.
+- MEMORY_SUMMARY_REQUEST_THRESHOLD defaults to 400 qualifying account chat replies.
+- The worker uses DeepSeek Flash with thinking disabled and strict token bounds. A confirmed rate-limit response is retried up to twice. An unconfirmed dispatch is never automatically repeated.
+- The Settings menu links to /memory. Direct edits and export remain usable when the AI provider is unavailable.

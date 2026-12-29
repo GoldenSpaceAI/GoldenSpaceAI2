@@ -31,6 +31,7 @@ const { mountPublications } = require('./studioPublications');
 const { createAuth } = require('./auth');
 const { createConversationMemory } = require('./conversationMemory');
 const { createSmartMemory, explicitMemoryRequest } = require('./smartMemory');
+const { createMemorySummary } = require('./memorySummary');
 const { createStudyStore, ASSESSMENT_QUALITY } = require('./study');
 const contextPack = require('./contextPack');
 const {
@@ -1806,7 +1807,7 @@ async function resolveContextPack(req) {
                 }
                 const state = await smartMemory.read(user.id);
                 accountMemoryEnabled = state.enabled;
-                accountMemory = smartMemory.context(state, latestUserPromptText(body));
+                accountMemory = memorySummary.context(state, latestUserPromptText(body));
             } catch (error) {
                 console.warn('Account memory could not be loaded:', error.code || error.name);
             }
@@ -2012,13 +2013,11 @@ function buildConversationMessages(body) {
  */
 function afterChatPackMaintenance(pack, reqBody, reply) {
     if (!pack || !auth || pack.incognito || reqBody?.incognito === true) return;
-    if (pack.user?.id && !isAutoTitleRequest(reqBody || {})) {
+    if (pack.user?.id && !isAutoTitleRequest(reqBody || {}) && !isStudioHtmlRequest(reqBody) && !isOfficeDocumentPrompt(reqBody)) {
         const latest = Array.isArray(reqBody?.messages)
             ? reqBody.messages.findLast(turn => turn?.role === 'user') : null;
-        if (!explicitMemoryRequest(latest?.content)) {
-            void smartMemory.capture(pack.user.id, latest, pack.chatId, pack.memoryTimezone)
-                .catch(error => console.warn('Smart memory capture failed:', error.code || error.name));
-        }
+        void memorySummary.countReply(pack.user.id, pack.chatId, latest)
+            .catch(error => console.warn('Memory summary capture failed:', error.code || error.name));
     }
     setImmediate(async () => {
         try {
@@ -3426,6 +3425,7 @@ require('./studioGmail').mountGmailConnector(app, {
 });
 
 const smartMemory = createSmartMemory({ auth, plans: plansStore, getProvider: () => deepseekClient });
+const memorySummary = createMemorySummary({ auth, plans: plansStore, legacy: smartMemory, getProvider: () => deepseekClient });
 const conversationMemory = createConversationMemory({
     getPool: auth.getPool,
     ensureSchema: auth.ensureSchema
@@ -4208,6 +4208,10 @@ async function handleAccountMemory(req, res) {
         if (req.method === 'DELETE') {
             const itemId = typeof req.query.id === 'string' ? req.query.id : null;
             if (!itemId && req.query.key !== undefined) return res.status(400).json({ error: 'Refresh memory settings before deleting.' });
+            if (!itemId) {
+                await memorySummary.controls(id, { clear: true, version: (await smartMemory.read(id)).revision });
+                return res.json(smartMemory.view(id, await smartMemory.read(id)));
+            }
             return res.json(await smartMemory.controls(id, { itemId, remove: !!itemId, clear: !itemId }));
         }
         const { enabled, automatic, consent, itemId, pinned, content } = req.body || {};
@@ -4225,6 +4229,36 @@ async function handleAccountMemory(req, res) {
 app.get('/api/memory', handleAccountMemory);
 app.patch('/api/memory', handleAccountMemory);
 app.delete('/api/memory', handleAccountMemory);
+
+app.get('/memory', (req, res) => {
+    res.set({ 'Cache-Control': 'private, no-store', 'X-Robots-Tag': 'noindex' });
+    if (!auth.readUserFromReq(req)?.id) return res.redirect('/login?next=%2Fmemory');
+    res.sendFile(path.join(__dirname, 'pages', 'memory.html'));
+});
+
+async function handleMemorySummary(req, res) {
+    res.set('Cache-Control', 'private, no-store');
+    const user = auth.readUserFromReq(req);
+    if (!user?.id) return res.status(401).json({ error: 'Sign in to open your memory summary.' });
+    const site = req.get('Sec-Fetch-Site'), origin = req.get('Origin');
+    if ((site && !['same-origin', 'none'].includes(site)) || (origin && origin !== req.protocol + '://' + req.get('host'))) {
+        return res.status(403).json({ error: 'Open memory settings from GoldenoAI.' });
+    }
+    try {
+        const id = String(user.id);
+        const data = req.method === 'GET' ? await memorySummary.get(id)
+            : req.method === 'POST' ? await memorySummary.enqueue(id, req.body || {})
+                : await memorySummary.controls(id, req.body || {});
+        if (req.method === 'POST') void memorySummary.tick().catch(error => console.warn('Memory summary queue:', error.code || error.name));
+        return res.json(data);
+    } catch (error) {
+        if (!error.status) console.warn('Memory summary request failed:', error.code || error.name);
+        return res.status(error.status || 503).json({ error: error.status ? error.message : 'Memory is temporarily unavailable.' });
+    }
+}
+app.get('/api/memory/summary', handleMemorySummary);
+app.patch('/api/memory/summary', handleMemorySummary);
+app.post('/api/memory/summary', handleMemorySummary);
 
 app.get('/api/plan', (req, res) => {
     const ownerKey = resolvePlanOwnerKey(req);
@@ -6303,7 +6337,10 @@ async function startServer() {
         console.error('Plans persistence init failed (JSON fallback):', e.message);
     }
 
-    if (plansPersist.pg) smartMemory.start();
+    if (plansPersist.pg) {
+        smartMemory.start();
+        memorySummary.start();
+    }
     app.listen(PORT, () => {
         const pi = plansStore.getPersistenceInfo ? plansStore.getPersistenceInfo() : {};
         console.log('═══════════════════════════════');

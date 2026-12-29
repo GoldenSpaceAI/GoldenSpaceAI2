@@ -7473,7 +7473,7 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
         function normalizeStudyExamQuestions(data) {
             const source = Array.isArray(data.questions) ? data.questions :
                 Array.isArray(data.sections) ? data.sections.flatMap(section => Array.isArray(section?.questions) ? section.questions : []) : [];
-            const questions = source.slice(0, 100).map((question, index) => {
+            const questions = source.filter(question => question != null).slice(0, 100).map((question, index) => {
                 if (!question || typeof question !== 'object') return null;
                 let options = Array.isArray(question.options) ? question.options.map(option =>
                     typeof option === 'string' || Number.isFinite(option) ? String(option).trim() : '') : [];

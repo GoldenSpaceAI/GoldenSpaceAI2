@@ -23,6 +23,7 @@ function nativeWorkCards(){
 function chooseWorkTool(tool){
     const card=workCards.find(item=>item[0]===tool);
     if(!card||isSending)return;
+    if(tool==='video'&&window.GoldenoVideo?.openIfPaused())return;
     if(tool==='flashcards'||tool==='exam'){studyTool(tool);return;}
     clearComposerTool(true);
     nativeWorkTool=tool;
@@ -34,7 +35,8 @@ function chooseWorkTool(tool){
 function workToolFor(text){
     if(/^(?:please )?(?:edit|revise|retouch)\s+(?:the|this|that|my)\s+image\b/i.test(text))return 'edit-image';
     if(/^(?:please )?(?:find|search for|look up)\s+.{0,60}\b(?:photos?|images?|videos?|clips?)\b/i.test(text))return 'search';
-    return /^(?:please )?(?:generate|create|make|draw)\s+(?:me\s+)?(?:an?\s+)?(?:AI\s+)?(image|video)\b/i.exec(text)?.[1]?.toLowerCase();
+    if(window.GoldenoVideo?.isRequest(text))return 'video';
+    return /^(?:please )?(?:generate|create|make|draw)\s+(?:me\s+)?(?:an?\s+)?(?:AI\s+)?(image)\b/i.exec(text)?.[1]?.toLowerCase();
 }
 function safeMediaUrl(value,kind){
     if (typeof value !== 'string' || !value.trim()) return '';
@@ -140,6 +142,7 @@ async function workRequest(path,signal,body){
         const error=new Error(data.message||data.error||'Work is temporarily unavailable. Please try again.');
         error.status=response.status;
         error.started=data.started;
+        error.code=data.code;
         throw error;
     }
     return data;
@@ -278,6 +281,12 @@ async function sendWorkMedia(tool,text){
                 result=await workRequest('/api/studio/generate-video',AbortSignal.any([controller.signal,AbortSignal.timeout(20000)]),{prompt:text,...options,duration,jobId});
             }catch(error){
                 if(controller.signal.aborted)throw error;
+                if(error.code==='video_generation_paused'){
+                    updateWorkVideo(id,videoMessage,error.message,null);
+                    if(window.GoldenoVideo)window.GoldenoVideo.openNotice();
+                    else location.assign('/video-paused');
+                    return;
+                }
                 if(error.started===false||error.status>=400&&error.status<500){
                     updateWorkVideo(id,videoMessage,error.message,null);
                     return;

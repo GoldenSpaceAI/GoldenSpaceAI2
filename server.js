@@ -5497,6 +5497,9 @@ app.get('/features', (req, res) => {
 app.get('/studio-info', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'studio-info.html'));
 });
+app.get('/video-paused', (req, res) => {
+    res.set('Cache-Control', 'no-store').sendFile(path.join(__dirname, 'public', 'video-paused.html'));
+});
 app.get('/studio', (req, res) => {
     if (!requireStudioPage(req, res)) return;
     res.sendFile(path.join(__dirname, 'public', 'studio.html'));
@@ -5599,6 +5602,10 @@ app.get('/api/studio/usage', async (req, res) => {
 });
 
 const { VIDEO_MODEL_COSTS, renderStudioVideo, videoAssemblerAvailable, videoWaitBudgetMs } = require('./studioVideo');
+const videoGenerationPaused = String(process.env.VIDEO_GENERATION_PAUSED ?? 'true').trim().toLowerCase() !== 'false';
+app.get('/api/studio/video-availability', (req, res) => {
+    res.set('Cache-Control', 'no-store').json({ paused: videoGenerationPaused });
+});
 function studioVideoQuotes(quote) {
     return Object.fromEntries(Object.entries(VIDEO_MODEL_COSTS).map(([tier, prices]) => [
         tier, Object.fromEntries(Object.entries(prices).map(([key, cost]) => [key, quote(cost)]))
@@ -5726,6 +5733,11 @@ function sendStudioMediaDebitError(res, debit, action) {
     });
 }
 app.post('/api/studio/generate-video', async (req, res) => {
+    if (videoGenerationPaused) {
+        return res.status(503).set('Cache-Control', 'no-store').json({
+            code: 'video_generation_paused', error: 'Video generation is currently paused.'
+        });
+    }
     const account = studioAccount(req);
     if (!account) return res.status(401).json({ error: 'Sign in to generate videos.', loginUrl: '/login' });
     const prompt = String(req.body?.prompt || '').trim().replace(/\s+/g, ' ');

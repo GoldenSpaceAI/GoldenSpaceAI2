@@ -51,6 +51,8 @@
     fetch('/api/studio/video-availability', { cache: 'no-store' }).then(async response => {
         if (response.ok && (await response.json()).paused === false) paused = false;
         if (paused) {
+            // CSS shows a Paused badge on video buttons, including ones drawn later.
+            if (response.ok) document.documentElement.dataset.videoPaused = 'true';
             for (const label of document.querySelectorAll('[data-video-state-copy]')) {
                 label.textContent = label.dataset.videoStateCopy;
             }

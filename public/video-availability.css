@@ -130,3 +130,29 @@ p.video-pause-team {
     outline: 2px solid var(--pause-gold);
     outline-offset: 3px;
 }
+
+/* Paused badge on the home card and the tools menu */
+html[data-video-paused] body.gsa-chat #messagesContainer .native-work-cards button[data-tool="video"]::after,
+html[data-video-paused] #workMenuItems [data-tool="video"] strong::after {
+    content: "Paused";
+    padding: 2px 9px;
+    border: 1px solid color-mix(in srgb, var(--product-accent) 45%, transparent);
+    border-radius: 999px;
+    color: var(--product-accent);
+    background: var(--product-accent-wash);
+    font-size: .72rem;
+    font-weight: 650;
+    line-height: 1.5;
+    transform: none;
+}
+
+html[data-video-paused] #workMenuItems [data-tool="video"] strong::after {
+    display: block;
+    width: fit-content;
+    margin-block-start: 3px;
+}
+
+html[lang="ar"][data-video-paused] body.gsa-chat #messagesContainer .native-work-cards button[data-tool="video"]::after,
+html[lang="ar"][data-video-paused] #workMenuItems [data-tool="video"] strong::after {
+    content: "متوقف مؤقتًا";
+}

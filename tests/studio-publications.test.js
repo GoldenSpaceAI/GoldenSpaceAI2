@@ -192,3 +192,27 @@ test('an account can have at most ten live games', async () => {
         assert.equal((await env.publicationStore.list(B)).length, 0);
     } finally { await env.close(); }
 });
+
+test('gallery previews run the reviewed game in the same sandbox without counting a play', async () => {
+    const env = await setup();
+    try {
+        const created = await env.api('/api/studio/publications', 'POST', A, game);
+        assert.equal(created.res.status, 201, JSON.stringify(created.data));
+        const link = created.data.publication.path;
+        const gallery = await env.api('/games', 'GET', null);
+        assert.ok(gallery.data.includes(`data-preview="${link}/content?preview=1&amp;v=1"`));
+        assert.match(gallery.res.headers.get('content-security-policy'), /frame-src 'self'/);
+
+        const preview = await env.api(link + '/content?preview=1&v=1', 'GET', null, undefined, frameHeaders);
+        assert.equal(preview.res.status, 200);
+        assert.match(preview.res.headers.get('content-security-policy'), /^sandbox allow-scripts;/);
+        assert.ok(preview.data.includes('goldeno-preview-ready') && preview.data.includes(html));
+        assert.equal((await env.api(link + '/content?preview=1&v=1', 'GET', null)).res.status, 403);
+
+        const normal = await env.api(link + '/content?v=1', 'GET', null, undefined, frameHeaders);
+        assert.ok(!normal.data.includes('goldeno-preview-ready'));
+        assert.match(normal.res.headers.get('cache-control'), /no-store/);
+        const listed = await env.api('/api/studio/publications');
+        assert.equal(listed.data.publications[0].plays, 0);
+    } finally { await env.close(); }
+});

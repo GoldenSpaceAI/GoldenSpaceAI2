@@ -249,7 +249,7 @@ function createPublicationsStore({ getPool, getSecret, review, charge, ensureUse
 
     async function browse(page, query = '', category = 'New', sort = 'newest') {
         const pool = await ready();
-        const { rows } = await pool.query(`SELECT p.slug,CASE WHEN d.show_creator THEN p.creator_name END AS creator_name,d.title,d.description,d.plays
+        const { rows } = await pool.query(`SELECT p.slug,CASE WHEN d.show_creator THEN p.creator_name END AS creator_name,d.title,d.description,d.plays,d.revision
             FROM studio_game_links p JOIN studio_publications d ON d.id=p.game_id
             WHERE p.expires_at>clock_timestamp()
                 AND ($3 = '' OR strpos(lower(d.title), lower($3)) > 0
@@ -399,6 +399,39 @@ const gamePrelude = `<!doctype html><meta charset="utf-8"><script>
     })();
 </script>`;
 
+// Gallery cards show the game's own opening screen. It runs briefly in the same
+// sandbox, then stops so a page of cards costs nothing after it has drawn.
+const PREVIEW_MS = 2000;
+const previewPrelude = `<script>
+    (() => {
+        let frozen = false;
+        const later = window.setTimeout.bind(window), parentWindow = window.parent;
+        const report = parentWindow.postMessage.bind(parentWindow);
+        for (const key of ['setTimeout', 'setInterval', 'requestAnimationFrame']) {
+            const native = window[key].bind(window);
+            window[key] = (callback, ...rest) => frozen ? 0 : native(typeof callback === 'function'
+                ? (...args) => { if (!frozen) callback(...args); } : () => {}, ...rest);
+        }
+        // A new frame can briefly report no size, which would give games an empty canvas.
+        for (const [key, size] of [['innerWidth', 960], ['innerHeight', 600]]) {
+            const native = Object.getOwnPropertyDescriptor(window, key)?.get;
+            Object.defineProperty(window, key, { configurable: true, get: () => (native && native.call(window)) || size });
+        }
+        for (const key of ['AudioContext', 'webkitAudioContext']) {
+            Object.defineProperty(window, key, { value: undefined, configurable: false });
+        }
+        HTMLElement.prototype.focus = () => {};
+        HTMLMediaElement.prototype.play = () => Promise.reject(new DOMException('Preview', 'NotAllowedError'));
+        later(() => {
+            frozen = true;
+            const style = document.createElement('style');
+            style.textContent = '*,*::before,*::after{animation-play-state:paused!important;transition:none!important}html{overflow:hidden!important}';
+            document.documentElement.append(style);
+            report('goldeno-preview-ready', '*');
+        }, ${PREVIEW_MS});
+    })();
+</script>`;
+
 function publicPage(res, title, body, status = 200) {
     res.set('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
     return res.status(status).type('html').send(`<!doctype html><html lang="en"><meta charset="utf-8">
@@ -455,8 +488,15 @@ const galleryStyles = `
     .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(255px,100%),1fr));gap:16px}
     .card{min-width:0;display:flex;flex-direction:column;overflow:hidden;background:var(--surface);border:1px solid var(--line);border-radius:18px}
     .card:hover{border-color:#7c7051}
-    .cover{display:grid;place-items:center;min-height:138px;background:radial-gradient(circle at 75% 15%,var(--accent),transparent 65%),linear-gradient(130deg,var(--base),#191d29)}
+    .cover{position:relative;overflow:hidden;display:grid;place-items:center;aspect-ratio:16/10;background:radial-gradient(circle at 75% 15%,var(--accent),transparent 65%),linear-gradient(130deg,var(--base),#191d29)}
     .cover span{display:grid;place-items:center;width:68px;aspect-ratio:1;border:1px solid #ffffff3b;border-radius:20px;background:#10131c54;color:#fffadc;font-size:2rem;font-weight:750}
+    [data-preview] iframe{position:absolute;inset:0 auto auto 0;width:960px;height:600px;border:0;transform-origin:0 0;pointer-events:none;opacity:0;transition:opacity .35s}
+    [data-preview].ready iframe{opacity:1}
+    .hero-shot{position:absolute;right:clamp(24px,4vw,56px);top:50%;transform:translateY(-50%);width:min(44%,480px);aspect-ratio:16/10;overflow:hidden;display:grid;place-items:center;border:1px solid #edc66666;border-radius:18px;background:linear-gradient(140deg,#ffe09a,#b07f22);box-shadow:0 22px 60px #0009}
+    .hero-shot>span{font-size:clamp(60px,8vw,110px);color:#201805}
+    .hero:has(.hero-shot) .hero-copy{max-width:min(48%,560px)}
+    @media(max-width:740px){.hero-shot{display:none}.hero:has(.hero-shot) .hero-copy{max-width:none}}
+    @media(prefers-reduced-motion:reduce){[data-preview] iframe{transition:none}}
     .card-copy{display:flex;flex-direction:column;flex:1;gap:10px;padding:17px}
     h3{margin:0;line-height:1.25;font-size:1.16rem;overflow-wrap:anywhere}
     .byline{font-size:.87rem;margin:0}
@@ -472,7 +512,7 @@ const galleryStyles = `
     .pager{display:flex;gap:12px;margin-top:24px}
     .skip{position:absolute;left:12px;top:-100px;z-index:2}.skip:focus{top:12px}
     @media(max-width:740px){.art{right:-10%;opacity:.36}.hero-copy{max-width:420px}.hero{min-height:300px}.toolbar{align-items:stretch;flex-direction:column;gap:14px}}
-    @media(max-width:440px){.top .shell{gap:16px;min-height:64px}.hero{border-radius:20px}.grid{grid-template-columns:1fr}.card{flex-direction:row}.cover{width:82px;min-height:0;flex-shrink:0}.cover span{width:47px;border-radius:14px;font-size:1.5rem}}
+    @media(max-width:440px){.top .shell{gap:16px;min-height:64px}.hero{border-radius:20px}.grid{grid-template-columns:1fr}}
 `;
 
 const galleryPalettes = [
@@ -495,11 +535,15 @@ function galleryDescription(description) {
     return `<details class="game-details"><summary><span class="show-label">Show description</span><span class="hide-label">Hide description</span></summary><p class="description">${escape(description)}</p></details>`;
 }
 
+function previewAttribute(game) {
+    return `data-preview="/play/${escape(game.slug)}/content?preview=1&amp;v=${Number(game.revision) || 1}"`;
+}
+
 function galleryCard(game) {
     const [accent, base] = galleryPalettes[parseInt(game.slug.slice(0, 2), 16) % galleryPalettes.length] || galleryPalettes[0];
     const initial = Array.from(game.title.trim())[0] || '◆';
     return `<article class="card">
-        <div class="cover" style="--accent:${accent};--base:${base}" aria-hidden="true"><span>${escape(initial.toUpperCase())}</span></div>
+        <div class="cover" ${previewAttribute(game)} style="--accent:${accent};--base:${base}" aria-hidden="true"><span>${escape(initial.toUpperCase())}</span></div>
         <div class="card-copy">
             <div><h3>${escape(game.title)}</h3><p class="byline">${game.creator_name ? 'By '+escape(game.creator_name)+' · ' : ''}${Number(game.plays)||0} plays</p></div>
             ${galleryDescription(game.description)}
@@ -515,7 +559,7 @@ function gamesPage(res, { page, query, rows, category = 'New', sort = 'newest', 
         <h1 id="hero-title">${escape(featured.title)}</h1>${featured.creator_name ? `<p>By ${escape(featured.creator_name)}</p>` : ''}
         ${galleryDescription(featured.description)}
         <a class="button primary" href="/play/${escape(featured.slug)}">Play featured game ↗</a></div>
-        <div class="art" aria-hidden="true"><span>✦</span></div></section>` :
+        <div class="hero-shot" ${previewAttribute(featured)} aria-hidden="true"><span>✦</span></div></section>` :
         `<section class="hero" aria-labelledby="hero-title"><div class="hero-copy">
         <span class="eyebrow">Made in GoldenoAI Studio</span><h1 id="hero-title">GoldenoAI Games</h1>
         <p>Discover games made by the community and play right in your browser.</p>
@@ -529,13 +573,13 @@ function gamesPage(res, { page, query, rows, category = 'New', sort = 'newest', 
     const previous = !unavailable && page > 1;
     const next = !unavailable && page < 1000 && rows.length > GALLERY_PAGE_SIZE;
     const nonce = crypto.randomBytes(18).toString('base64');
-    res.set('Content-Security-Policy', `default-src 'none'; script-src 'nonce-${nonce}'; connect-src 'self'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`);
+    res.set('Content-Security-Policy', `default-src 'none'; script-src 'nonce-${nonce}'; connect-src 'self'; style-src 'unsafe-inline'; img-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`);
     return res.status(unavailable ? 503 : 200).type('html').send(`<!doctype html>
         <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
         <meta name="description" content="Discover and play games made in GoldenoAI Studio.">
         <title>GoldenoAI Games</title><link rel="icon" href="/favicon.ico"><style>${galleryStyles}
 html.light{color-scheme:light;--bg:#faf9f6;--surface:#fff;--text:#202226;--line:#e2e1db;--muted:#60636b;--gold:#835906}
-html.light .search :is(input,select,button),html.light .pager a{border-color:var(--line)}html.light .top,html.light .card{background:var(--surface)}html.light .primary{background:#edc666;color:#201805}html.light .play{background:#fbf1d9;border-color:#e6d3a3}html.light .hero .primary{color:#201805}html.light .hero{color:white}
+html.light .search :is(input,select,button),html.light .pager a{border-color:var(--line)}html.light .top,html.light .card{background:var(--surface)}html.light .primary{background:#edc666;color:#201805}html.light .play{background:#fbf1d9;border-color:#e6d3a3}html.light .hero .primary{color:#201805}html.light .hero .game-details summary{color:#ffdc94}html.light .hero .description{color:#dcd8cd}html.light .hero{color:white}
 #galleryTheme{color:var(--text);background:var(--surface);border-color:var(--line)}#galleryCredits{font-size:.875rem;font-weight:600;border:1px solid var(--line);border-radius:999px;padding:6px 13px;white-space:nowrap}
 .top .shell{gap:14px}.site-nav{display:flex;gap:4px;margin-inline-start:auto}.site-nav a{padding:8px 11px;border-radius:9px;color:var(--muted);font-size:.875rem;font-weight:600}.site-nav a:hover,.site-nav [aria-current]{color:var(--text);background:var(--surface)}
 @media(max-width:640px){.top .shell{gap:8px;flex-wrap:wrap;padding-block:8px}.top .brand{margin-inline-end:auto}.site-nav{order:1;width:100%;margin:0;overflow-x:auto}.site-nav a{min-height:40px;box-sizing:border-box;display:inline-flex;align-items:center}.search{width:100%}.filters{flex-wrap:nowrap!important;overflow-x:auto}.filters .button{flex:none;padding-inline:14px}}
@@ -557,6 +601,31 @@ html.light .search :is(input,select,button),html.light .pager a{border-color:var
         ${previous ? `<a class="button" href="${escape(galleryHref(page - 1, query,category,sort))}">← Previous</a>` : ''}
         ${next ? `<a class="button" href="${escape(galleryHref(page + 1, query,category,sort))}">Next →</a>` : ''}</nav>` : ''}
         </section></main><footer class="build-bar"><a class="button primary" href="/?mode=game">Build yours now ↗</a></footer><script nonce="${nonce}">
+        // Load previews one at a time, only as cards come into view.
+        (()=>{
+            if(navigator.connection&&navigator.connection.saveData||!('IntersectionObserver' in window))return;
+            const waiting=[];let current=null,timer=0;
+            const fit=box=>{const frame=box.querySelector('iframe');if(frame)frame.style.transform='scale('+box.clientWidth/960+')'};
+            const next=()=>{
+                clearTimeout(timer);current=waiting.shift()||null;
+                if(!current)return;
+                const frame=document.createElement('iframe');
+                frame.setAttribute('sandbox','allow-scripts');frame.setAttribute('credentialless','');
+                frame.referrerPolicy='no-referrer';frame.tabIndex=-1;frame.inert=true;frame.title='';
+                // Lay the frame out first, so the game reads its real size at startup.
+                const source=current.dataset.preview;current.append(frame);fit(current);
+                requestAnimationFrame(()=>requestAnimationFrame(()=>{frame.src=source}));
+                timer=setTimeout(()=>{current.querySelector('iframe').remove();next()},9000);
+            };
+            addEventListener('message',event=>{
+                if(event.data!=='goldeno-preview-ready'||!current)return;
+                if(event.source!==current.querySelector('iframe').contentWindow)return;
+                current.classList.add('ready');next();
+            });
+            const seen=new IntersectionObserver(entries=>{for(const entry of entries)if(entry.isIntersecting){seen.unobserve(entry.target);waiting.push(entry.target);if(!current)next()}},{rootMargin:'120px'});
+            const resize=new ResizeObserver(entries=>entries.forEach(entry=>fit(entry.target)));
+            document.querySelectorAll('[data-preview]').forEach(box=>{seen.observe(box);resize.observe(box)});
+        })();
         const themeButton=document.getElementById('galleryTheme');
         function setLight(light){document.documentElement.classList.toggle('light',light);themeButton.textContent=light?'Dark':'Light';themeButton.setAttribute('aria-label',light?'Use dark theme':'Use light theme');}
         try{setLight(localStorage.getItem('goldenspaceai2_theme')==='light')}catch(_){setLight(false)}
@@ -701,7 +770,10 @@ function mountPublications(app, options) {
         try {
             const row = await store.read(req.params.id, true);
             if (!row) return res.sendStatus(isExpiredLink(req.params.id, options.getSecret()) ? 410 : 404);
-            return res.type('html').send(gamePrelude + row.html);
+            const preview = req.query.preview === '1';
+            // Previews are pinned to a revision, so a browser may reuse them for a while.
+            if (preview) res.set('Cache-Control', 'private, max-age=3600');
+            return res.type('html').send(gamePrelude + (preview ? previewPrelude : '') + row.html);
         } catch (error) { return res.sendStatus(503); }
     });
 

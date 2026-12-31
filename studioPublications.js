@@ -428,7 +428,7 @@ const galleryStyles = `
     .top{background:#15171b;border-bottom:1px solid var(--line)}
     .top .shell{min-height:72px;display:flex;align-items:center;gap:30px}
     .brand{display:flex;gap:11px;align-items:center;font-weight:760;letter-spacing:-.02em}
-    .mark{display:grid;place-items:center;width:33px;height:33px;border-radius:10px;background:var(--gold);color:#23190c}
+    .mark{display:block;width:36px;height:36px;border-radius:50%}
     .current{align-self:stretch;display:grid;place-items:center;border-bottom:3px solid var(--gold);color:var(--gold);font-weight:650}
     .studio{margin-inline-start:auto;color:var(--muted);font-size:14px;font-weight:650;white-space:nowrap}
     .studio:hover,.clear:hover,.pager a:hover{color:var(--gold)}
@@ -543,7 +543,7 @@ html.light .top,html.light .card{background:var(--surface)}html.light .primary{b
 .search{flex-wrap:wrap}.search select{font:inherit;background:var(--surface);color:var(--text);border:1px solid var(--line);padding:8px;border-radius:10px}.search input[type=search]{min-width:0}
 </style></head>
         <body><a class="button primary skip" href="#catalog">Skip to games</a>
-        <header class="top"><div class="shell"><a class="brand" href="/"><span class="mark" aria-hidden="true">G</span>GoldenoAI</a>
+        <header class="top"><div class="shell"><a class="brand" href="/"><img class="mark" src="/icon-192-round.png" width="36" height="36" alt="">GoldenoAI</a>
         <a id="galleryCredits" href="/my-plan">Credits · —</a><button class="button" id="galleryTheme" type="button">Light</button><a class="current" href="/games" aria-current="page">Games</a><a class="studio" href="/?mode=game">Create a game ↗</a></div></header>
         <main class="shell">${hero}<section class="catalog" id="catalog" aria-labelledby="catalog-title">
         <nav class="filters" aria-label="Game categories">${['Trending','New','Puzzle','Arcade'].map(tab=>'<a class="button" '+(tab===category?'aria-current="page"':'')+' href="'+escape(galleryHref(1,query,tab,tab==='Trending'?'popular':'newest'))+'">'+tab+'</a>').join('')}</nav>
@@ -560,7 +560,7 @@ html.light .top,html.light .card{background:var(--surface)}html.light .primary{b
         function setLight(light){document.documentElement.classList.toggle('light',light);themeButton.textContent=light?'Dark':'Light';themeButton.setAttribute('aria-label',light?'Use dark theme':'Use light theme');}
         try{setLight(localStorage.getItem('goldenspaceai2_theme')==='light')}catch(_){setLight(false)}
         themeButton.onclick=()=>{const light=!document.documentElement.classList.contains('light');setLight(light);try{localStorage.setItem('goldenspaceai2_theme',light?'light':'dark')}catch(_){}};
-        (async()=>{try{const r=await fetch('/api/auth/status',{cache:'no-store'});if(!r.ok||!(await r.json()).user)return;const w=await fetch('/api/credits',{cache:'no-store'});if(!w.ok)return;const v=(await w.json()).credits?.available?.studioAi;if(Number.isFinite(v))document.getElementById('galleryCredits').textContent='Credits · '+v.toLocaleString()}catch(_){}})();
+        (async()=>{try{const r=await fetch('/api/auth/status',{cache:'no-store'});if(!r.ok)return;if(!(await r.json()).user){const c=document.getElementById('galleryCredits');c.textContent='Log in';c.href='/login';return}const w=await fetch('/api/credits',{cache:'no-store'});if(!w.ok)return;const v=(await w.json()).credits?.available?.studioAi;if(Number.isFinite(v))document.getElementById('galleryCredits').textContent='Credits · '+v.toLocaleString()}catch(_){}})();
         </script></body></html>`);
 }
 

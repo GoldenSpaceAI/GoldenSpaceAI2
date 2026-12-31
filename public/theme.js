@@ -102,7 +102,8 @@ document.addEventListener('DOMContentLoaded', async function(){
   header.insertBefore(badge,header.querySelector(':scope > nav, :scope > .compact-site-menu'));
   try{
     const auth=await fetch('/api/auth/status',{cache:'no-store'});
-    if(!auth.ok || !(await auth.json()).user)return;
+    if(!auth.ok)return;
+    if(!(await auth.json()).user){badge.textContent='Log in';badge.href='/login';return;}
     const res=await fetch('/api/credits',{cache:'no-store'});
     if(!res.ok)return;
     const value=(await res.json()).credits?.available?.studioAi;

@@ -652,7 +652,7 @@ html:not(.light) :is(.gsa-chat,.gsa-studio){--experience-shadow:0 22px 62px rgba
 .gsa-chat .top-bar-actions .icon-btn:hover{border-color:var(--product-line);background:var(--product-raised)}
 .gsa-chat .chats-panel{width:276px;min-width:276px;background:var(--product-surface)!important;box-shadow:none}
 .gsa-chat .chats-panel-header{padding:17px 15px}
-.gsa-chat .chat-search{margin:10px 12px;border-radius:11px}
+.gsa-chat .chat-search{margin:0;border-radius:11px}
 .gsa-chat .chat-item{margin:2px 8px;padding:10px 11px;border-radius:10px}
 .gsa-chat .chat-item.active{background:var(--product-accent-wash)}
 .gsa-chat .main-content{background:radial-gradient(760px 380px at 55% -120px,color-mix(in srgb,var(--product-accent) 9%,transparent),transparent 66%),var(--product-canvas)}

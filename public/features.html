@@ -68,6 +68,7 @@ nav a:hover,.feature-link:hover{text-decoration:underline}
 @media(max-width:850px){.card{grid-column:span 6}.card.video,#projects{grid-column:1/-1}}
 @media(max-width:660px){.wrap{width:calc(100% - 32px)}.header-inner{gap:5px 12px}.site-header nav{gap:4px 12px}.hero{grid-template-columns:1fr;gap:27px;padding-top:42px}.hero h1{font-size:clamp(3.15rem,10vw,4.4rem)}.lead{margin-top:18px}.feature-section{padding-block:35px 48px}.catalog{grid-template-columns:1fr}.card{grid-column:1/-1}}
 </style>
+  <script src="/video-availability.js?v=1" defer></script>
 </head>
 <body>
 <header class="site-header">
@@ -94,7 +95,8 @@ nav a:hover,.feature-link:hover{text-decoration:underline}
     <div class="catalog">
       <article class="card video" id="video">
         <h3>AI video generation</h3>
-        <p>Describe a scene in text, choose the duration and aspect ratio, then preview and download the video. Supported configurations can generate up to 60 seconds. Sign in to see the Media credit quote before generating.</p>
+        <p>Describe a scene in text, choose the duration and aspect ratio, then preview and download the video. Pick 5, 8, 15, 30 or 60 seconds in 480p, 720p or 1080p, and see the exact price in Media credits before you generate.</p>
+        <p data-video-state-copy="Video generation is temporarily paused. Saved videos are still available."></p>
         <ul class="tags" aria-label="Video options"><li>Text-to-video</li><li>Preview and download</li></ul>
         <a class="feature-link" href="/studio-info#video">See how video generation works →</a>
       </article>

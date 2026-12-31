@@ -4423,7 +4423,7 @@ html:not(.light) .quiz-card{color:#f4f0e7}html.light .quiz-card{color:#201b12;ba
   <link rel="stylesheet" href="/studio-publishing.css?v=2">
   <script defer src="/studio-publishing.js?v=3"></script>
   <script defer src="/chat-work.js?v=5"></script>
-  <link rel="stylesheet" href="/product.css?v=20261123-2">
+  <link rel="stylesheet" href="/product.css?v=20261231-1">
 <style id="live-professional-polish">
 .live-page{background:radial-gradient(900px 520px at 50% 8%,rgba(212,175,55,.09),transparent 62%),var(--bg,#0a0a0a)}
 .live-page-top{padding:20px clamp(22px,5vw,64px);border-bottom:1px solid rgba(255,255,255,.08)}
@@ -4752,6 +4752,7 @@ html[data-reply-appearance="reader"] :is(#messageInput, #writingDraft, .message.
     font-family: Georgia, serif;
     font-size: 1rem;
 }
+html[data-reply-appearance="reader"] #messageInput::placeholder { font-family: Inter, ui-sans-serif, system-ui, sans-serif; }
 html[data-reply-appearance="reader"] .message.ai :is(pre,code) { font-family:monospace; }
 </style>
 <style>
@@ -5022,6 +5023,7 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
                 <span class="top-bar-sub" id="topBarSub">AI assistant</span>
             </div>
             <a class="hub-balance" id="hubBalance" hidden href="/my-plan" aria-label="View credit balance">Credits · —</a><button type="button" class="page-phone-menu mobile-nav-toggle" aria-controls="phone-page-links-0" aria-expanded="false">Menu</button><div class="top-bar-actions page-phone-links" id="phone-page-links-0">
+                <a class="icon-btn" href="/upgrade">Pricing</a>
                 <a class="icon-btn" href="/features">Features</a>
                 <button class="icon-btn" onclick="exportCurrentChat()" title="Export chat" aria-label="Export">Export</button><button type="button" class="icon-btn header-install" id="installAppBtn" aria-label="Install app" hidden>Install App</button>
                 <button class="icon-btn" id="themeBtn" onclick="toggleTheme()" title="Toggle theme" aria-label="Theme">Theme</button>
@@ -12159,7 +12161,8 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
                 forceNextChatScroll = false;
                 const messages = document.getElementById('messagesContainer');
                 if (!messages || (!shouldForce && !stickToBottom)) return;
-                messages.scrollTop = Number.MAX_SAFE_INTEGER;
+                // An empty chat shows the welcome screen, which starts at the top.
+                messages.scrollTop = messages.querySelector('.workspace-welcome') ? 0 : Number.MAX_SAFE_INTEGER;
                 stickToBottom = true;
                 updateJumpLatestBtn();
             });

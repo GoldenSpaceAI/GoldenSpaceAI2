@@ -21,3 +21,16 @@ test('advertised image counts match the charged price', () => {
     assert.equal(plans.length, 3);
     for (const [, credits, images] of plans) assert.equal(Number(credits) / cost, Number(images));
 });
+
+test('the offline page loads nothing from the network', () => {
+    assert.doesNotMatch(read('public/offline.html'), /<link\b|<script[^>]*\bsrc=|<img\b/);
+});
+
+test('standalone public pages use the shared GoldenoAI brand shell', () => {
+    for (const page of ['features', 'studio-info', 'contact']) {
+        const html = read(`public/${page}.html`);
+        assert.match(html, /<body class="[^"]*\bgsa-brand\b/, page);
+        assert.match(html, /href="\/brand\.css/, page);
+        assert.match(html, /<header class="topnav">/, page);
+    }
+});

@@ -1,0 +1,30 @@
+/* Shared GoldenoAI shell for standalone public pages.
+   Colors come from the product tokens in product.css, so both themes follow the app. */
+body.gsa-brand{margin:0;font:1rem/1.6 var(--product-font);color:var(--product-ink)}
+.gsa-brand .topnav{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:14px;min-height:62px;box-sizing:border-box;padding:9px clamp(16px,4vw,48px);background:color-mix(in srgb,var(--product-rail) 92%,transparent);border-bottom:1px solid var(--product-line)}
+.gsa-brand .topnav .brand{display:inline-flex;align-items:center;margin-inline-end:auto;text-decoration:none}
+.gsa-brand .topnav nav{display:flex;align-items:center;flex-wrap:wrap}
+.gsa-brand .topnav nav a,.gsa-brand .topnav [data-site-credits]{text-decoration:none;font-size:.875rem;font-weight:600}
+.gsa-brand .topnav [data-site-credits]{color:var(--product-ink);border:1px solid var(--product-line);border-radius:999px;padding:6px 13px;white-space:nowrap}
+.gsa-brand .topnav .theme-toggle{background:var(--product-raised);color:var(--product-ink);cursor:pointer;font-size:.875rem;font-weight:600}
+.gsa-brand a{color:var(--product-accent)}
+.gsa-brand .button{display:inline-flex;align-items:center;justify-content:center;min-height:46px;box-sizing:border-box;padding:10px 19px;border-radius:12px;background:var(--product-accent);color:var(--product-accent-ink);font-weight:700;text-decoration:none}
+.gsa-brand .button:hover{filter:brightness(1.07)}
+.gsa-brand .button.secondary{background:transparent;color:var(--product-ink);border:1px solid var(--product-line)}
+.gsa-brand .button.secondary:hover{background:var(--product-raised)}
+.gsa-brand .eyebrow{color:var(--product-accent);font-size:.75rem;font-weight:750;letter-spacing:.1em;text-transform:uppercase}
+.gsa-brand .site-footer{border-top:1px solid var(--product-line);padding:22px clamp(16px,4vw,48px);display:flex;flex-wrap:wrap;gap:8px 22px;justify-content:space-between;color:var(--product-muted);font-size:.875rem}
+.gsa-brand .site-footer nav{display:flex;flex-wrap:wrap;gap:4px 20px}
+.gsa-brand .site-footer a{display:inline-flex;align-items:center;min-height:40px;color:var(--product-muted);text-decoration:none}
+.gsa-brand .site-footer a:hover{color:var(--product-ink)}
+/* theme.js adds the Menu button; these rules collapse the links on every narrow screen, touch or not. */
+.gsa-brand .topnav .compact-site-menu{display:none}
+@media(max-width:600px){
+.gsa-brand .topnav.phone-site-header{position:sticky!important;flex-wrap:nowrap;gap:8px;padding:8px 14px!important}
+.gsa-brand .topnav .compact-site-menu{display:inline-flex;align-items:center;min-height:42px;padding:0 14px;border:1px solid var(--product-line);border-radius:10px;background:var(--product-surface);color:var(--product-ink);font:inherit;font-size:.9rem;cursor:pointer}
+.gsa-brand .topnav [data-site-credits]{min-height:42px;box-sizing:border-box}
+.gsa-brand .topnav .compact-site-links{display:none}
+.gsa-brand .topnav.phone-menu-open .compact-site-links{display:flex;position:absolute;inset-inline:auto 14px;top:calc(100% + 5px);width:min(260px,calc(100vw - 28px));box-sizing:border-box;flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:3px;padding:8px;border:1px solid var(--product-line);border-radius:14px;background:var(--product-surface);box-shadow:0 14px 34px #0005}
+.gsa-brand .topnav .compact-site-links>.theme-toggle{align-self:flex-start;order:1}
+.gsa-brand .topnav .compact-site-links>.site-language{align-self:flex-start;order:2}
+}

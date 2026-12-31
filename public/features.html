@@ -17,29 +17,15 @@
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","@id":"https://www.goldenoai.com/#application","name":"GoldenoAI","url":"https://www.goldenoai.com/","applicationCategory":"ProductivityApplication","operatingSystem":"Web","description":"GoldenoAI combines AI chat and Live voice with study tools, AI video and image generation, presentations, Word, PDF, coding, games, and 3D models.","featureList":["AI chat and Live voice","Interactive study tools","AI video generation","AI image generation, editing, and media search","Presentations, Word documents, and PDFs","Coding, simulations, and playable games","Text-to-3D models","Projects and account memory"]}</script>
 
 <style>
-:root{color-scheme:light;--paper:#f8f5ee;--white:#fffdf8;--ink:#24201a;--muted:#5f574a;--line:#e3dbcb;--gold:#735215;--wash:#f2e6cb}
+body{--paper:var(--product-canvas);--white:var(--product-surface);--ink:var(--product-ink);--muted:var(--product-muted);--line:var(--product-line);--gold:var(--product-accent);--wash:var(--product-accent-wash)}
 *,*::before,*::after{box-sizing:border-box}
-body{margin:0;background:var(--paper);color:var(--ink);font:1rem/1.6 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
-a{color:var(--gold);text-underline-offset:4px}
-a:focus-visible{outline:3px solid #96712d;outline-offset:4px;border-radius:4px}
 h1,h2,h3,p,figure{margin:0}
 h1,h2,h3{line-height:1.13;text-wrap:balance}
 .wrap{width:min(1120px,calc(100% - 48px));margin-inline:auto}
-.site-header{border-bottom:1px solid var(--line)}
-.header-inner,.footer-inner{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
-.header-inner{min-height:76px;padding-block:10px}
-.brand{display:inline-flex;align-items:center;gap:10px;color:var(--ink);font-size:1.05rem;font-weight:760;text-decoration:none}
-.brand img{border-radius:10px;display:block}
-nav{display:flex;align-items:center;gap:4px 20px;flex-wrap:wrap}
-nav a{display:inline-flex;align-items:center;min-height:44px;color:var(--muted);text-decoration:none;font-size:.9rem;font-weight:600}
-nav a:hover,.feature-link:hover{text-decoration:underline}
-.button{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:10px 19px;border-radius:9px;background:var(--ink);color:var(--white);font-weight:690;text-decoration:none}
-.button:hover{background:#473727}
-.button.secondary{background:transparent;color:var(--ink);border:1px solid #b2a68e}
-.button.secondary:hover{background:var(--white)}
+.feature-link:hover{text-decoration:underline}
 .hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:clamp(26px,5vw,70px);padding-block:clamp(48px,7vw,100px) 38px}
-.hero h1{font:400 clamp(3.4rem,6vw,5.85rem)/.94 Georgia,serif;letter-spacing:-.066em}
-.hero h1 em{font-weight:400;color:var(--gold)}
+body.gsa-brand .hero h1{font-size:clamp(2.5rem,5.4vw,4.4rem);font-weight:750;line-height:1.04;letter-spacing:-.045em}
+.hero h1 em{font-style:normal;color:var(--gold)}
 .lead{margin-top:24px;max-width:48ch;color:var(--muted);font-size:clamp(1rem,1.4vw,1.2rem)}
 .ctas{display:flex;flex-wrap:wrap;gap:10px;margin-top:24px}
 .sample{overflow:hidden;min-width:0;border-radius:18px;background:#251e18;color:#fff9eb;border:1px solid #503e2f;box-shadow:0 24px 44px #593c1920}
@@ -50,32 +36,42 @@ nav a:hover,.feature-link:hover{text-decoration:underline}
 .sample-caption{padding:16px 19px 18px;border-top:1px solid #735d4c}
 .sample-caption strong{display:block;color:#e7bd75;font-size:.79rem;letter-spacing:.02em}
 .sample-caption p{font-size:.93rem;margin-top:3px}
-.jump{border-block:1px solid var(--line);padding-block:6px;gap:2px 22px}
+html body .sample-caption strong{color:#e7bd75!important}html body .sample-caption p{color:#fff9eb!important}
+.jump{display:flex;flex-wrap:wrap;gap:8px;padding-block:4px}
+.jump a{display:inline-flex;align-items:center;min-height:40px;padding:0 14px;border:1px solid var(--line);border-radius:999px;color:var(--muted);text-decoration:none;font-size:.875rem;font-weight:600}
+.jump a:hover{color:var(--ink);border-color:var(--gold)}
 .feature-section{padding-block:46px 70px}
-.section-title{font:400 clamp(2.25rem,4vw,3.5rem)/1 Georgia,serif;letter-spacing:-.045em;margin-bottom:22px}
+.section-title{font-size:clamp(1.7rem,3vw,2.4rem);line-height:1.1;letter-spacing:-.035em;margin-bottom:22px}
 .catalog{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:14px}
 .card{grid-column:span 4;display:flex;flex-direction:column;align-items:flex-start;gap:10px;min-width:0;padding:clamp(20px,2.5vw,32px);border:1px solid var(--line);border-radius:15px;background:var(--white);scroll-margin-top:18px}
 .card h3{font-size:clamp(1.3rem,2vw,1.65rem);letter-spacing:-.025em}
 .card p{color:var(--muted);font-size:.95rem}
-.card.video{grid-column:span 8;background:#29231d;border-color:#29231d;color:#fff9ef}
-.card.video h3{font:400 clamp(1.9rem,3vw,2.65rem)/1.05 Georgia,serif;letter-spacing:-.035em}
-.card.video p{max-width:67ch;color:#e1d3c1}.card.video a{color:#f1ce86}
+.card.video{grid-column:span 8;background:radial-gradient(ellipse at right top,var(--product-accent-wash),transparent 70%),var(--product-surface)}
+.card.video h3{font-size:clamp(1.6rem,2.6vw,2.1rem)}
+.card.video p{max-width:67ch}.card.video [data-video-state-copy]:not(:empty){color:var(--gold);font-weight:650}.card.video [data-video-state-copy]:empty{display:none}
 .tags{display:flex;flex-wrap:wrap;gap:6px;list-style:none;padding:0;margin:3px 0 0}
-.tags li{border:1px solid var(--line);border-radius:999px;padding:3px 9px;font-size:.78rem;color:var(--gold);background:#faf4e6}
-.video .tags li{border-color:#705b42;color:#ffdda1;background:#3a2f24}
+.tags li{border:1px solid var(--line);border-radius:999px;padding:3px 9px;font-size:.78rem;color:var(--gold);background:var(--wash)}
 .feature-link{display:inline-flex;align-items:center;min-height:44px;text-decoration:none;font-size:.91rem;font-weight:700}
-.footer{border-top:1px solid var(--line);padding-block:18px 28px}
 @media(max-width:850px){.card{grid-column:span 6}.card.video,#projects{grid-column:1/-1}}
-@media(max-width:660px){.wrap{width:calc(100% - 32px)}.header-inner{gap:5px 12px}.site-header nav{gap:4px 12px}.hero{grid-template-columns:1fr;gap:27px;padding-top:42px}.hero h1{font-size:clamp(3.15rem,10vw,4.4rem)}.lead{margin-top:18px}.feature-section{padding-block:35px 48px}.catalog{grid-template-columns:1fr}.card{grid-column:1/-1}}
+@media(max-width:660px){.wrap{width:calc(100% - 32px)}.hero{grid-template-columns:1fr;gap:27px;padding-top:42px}body.gsa-brand .hero h1{font-size:clamp(2.4rem,11vw,3.4rem)}.lead{margin-top:18px}.feature-section{padding-block:35px 48px}.catalog{grid-template-columns:1fr}.card{grid-column:1/-1}}
 </style>
+  <link rel="stylesheet" href="/theme.css">
+  <link rel="stylesheet" href="/product.css?v=20261231-1">
+  <link rel="stylesheet" href="/brand.css?v=1">
+  <script src="/theme.js" defer></script>
   <script src="/video-availability.js?v=1" defer></script>
 </head>
-<body>
-<header class="site-header">
-  <div class="wrap header-inner">
-    <a class="brand" href="/"><img src="/icon-192.png" alt="" width="38" height="38"> GoldenoAI</a>
-    <nav aria-label="Site"><a href="/studio-info">Studio</a><a href="/games">Games</a><a href="/upgrade">Plans</a></nav>
-  </div>
+<body class="gsa-polished gsa-site-page gsa-brand">
+<header class="topnav">
+  <a class="brand" href="/"><img src="/icon-192-round.png" alt="" width="34" height="34"><span>GoldenoAI</span></a>
+  <nav aria-label="Site">
+    <button type="button" class="theme-toggle" data-theme-toggle aria-label="Toggle color theme">Light</button>
+    <a href="/">Chat</a>
+    <a href="/features" class="active" aria-current="page">Features</a>
+    <a href="/games">Games</a>
+    <a href="/upgrade">Pricing</a>
+    <a href="/contact">Contact us</a>
+  </nav>
 </header>
 <main class="wrap">
   <section class="hero" aria-labelledby="headline">
@@ -134,11 +130,6 @@ nav a:hover,.feature-link:hover{text-decoration:underline}
     </div>
   </section>
 </main>
-<footer class="footer">
-  <div class="wrap footer-inner">
-    <a class="brand" href="/">GoldenoAI</a>
-    <nav aria-label="Footer"><a href="/studio-info">Studio overview</a><a href="/upgrade">Compare plans</a><a href="/privacy">Privacy</a></nav>
-  </div>
-</footer>
+<footer class="site-footer"><span>GoldenoAI · Chat, study, create, and build with AI</span><nav aria-label="Footer"><a href="/studio-info">Studio</a><a href="/upgrade">Pricing</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/refund">Refund</a><a href="/contact">Contact us</a></nav></footer>
 </body>
 </html>

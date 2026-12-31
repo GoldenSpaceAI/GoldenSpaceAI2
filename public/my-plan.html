@@ -172,12 +172,18 @@
 
   .note { margin-top: 10px; font-size: 12px; color: var(--muted); }
   .err { color: var(--bad); font-size: 14px; }
+  .guest-card { padding: clamp(20px, 4vw, 32px); }
+  .guest-card h2 { margin: 0 0 6px; color: var(--text); font-size: 1.35rem; letter-spacing: -.025em; text-transform: none; }
+  .guest-card p { margin: 0; color: var(--muted); }
+  .guest-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+  .guest-actions .btn { display: inline-flex; align-items: center; min-height: 46px; box-sizing: border-box; padding: 10px 19px; border-radius: 12px; text-decoration: none; }
+  .guest-actions .btn:not(.primary) { border: 1px solid var(--border); color: var(--text); background: transparent; }
   .loading { color: var(--muted); font-size: 14px; }
 </style>
 <link rel="stylesheet" href="/theme.css">
 <script src="/theme.js" defer></script>
   <link rel="stylesheet" href="/polish.css?v=1">
-  <link rel="stylesheet" href="/product.css?v=20261123-2">
+  <link rel="stylesheet" href="/product.css?v=20261231-1">
 <style>
 .page-phone-menu{display:none}
 @media(max-width:700px){
@@ -214,7 +220,7 @@
 <body class="gsa-polished gsa-site-page gsa-my-plan">
 <header class="topnav page-phone-header">
   <a class="brand" href="/">
-    <img src="/icon-192.png" alt="" width="26" height="26">
+    <img src="/icon-192-round.png" alt="" width="26" height="26">
     <span>GoldenoAI</span>
   </a>
   <button type="button" class="page-phone-menu mobile-nav-toggle" aria-controls="phone-page-links-0" aria-expanded="false">Menu</button><nav class="page-phone-links" id="phone-page-links-0">
@@ -360,6 +366,12 @@
     }).join('');
   }
 
+  function showGuestCard(err) {
+    err.className = 'card guest-card';
+    err.innerHTML = '<h2>Log in to see your plan</h2><p>Your plan, credits and payment requests are saved to your account.</p>' +
+      '<div class="guest-actions"><a class="btn primary" href="/login?next=%2Fmy-plan">Log in</a><a class="btn" href="/upgrade">See plans and prices</a></div>';
+  }
+
   async function load() {
     var loading = document.getElementById('loading');
     var err = document.getElementById('error');
@@ -376,7 +388,7 @@
         loading.hidden = true;
         content.hidden = true;
         err.hidden = false;
-        err.innerHTML = 'Sign in to view your plan and payment requests. <a href="/login?next=%2Fmy-plan">Sign in</a>';
+        showGuestCard(err);
         return;
       }
       if (!res.ok) throw new Error((data && data.error) || 'Could not load plan status.');
@@ -419,7 +431,7 @@
       err.hidden = false;
       var message = e && e.message ? e.message : '';
       if (/Unexpected end of JSON|json|401|Unauthorized/i.test(message)) {
-        err.innerHTML = 'Sign in to view your plan and payment requests. <a href="/login?next=%2Fmy-plan">Sign in</a>';
+        showGuestCard(err);
       } else {
         err.textContent = message || 'Could not load plan status.';
       }

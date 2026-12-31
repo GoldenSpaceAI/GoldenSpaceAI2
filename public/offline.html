@@ -1,31 +1,35 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>GoldenoAI - Offline</title>
-    <style>
-        body {
-            background: #0a0a0a;
-            color: #D4AF37;
-            font-family: sans-serif;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            height: 100vh;
-            text-align: center;
-            margin: 0;
-        }
-        h1 { font-size: 24px; }
-        p { color: #888; }
-    </style>
-  <link rel="stylesheet" href="/product.css?v=20261123-2">
-  <script src="/theme.js" defer></script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Offline · GoldenoAI</title>
+  <!-- Only this file is cached for offline use, so it must not load anything else. -->
+  <style>
+    :root{color-scheme:dark;--canvas:#101113;--surface:#1b1d21;--line:#363941;--ink:#f8f7f3;--muted:#b6bac3;--gold:#edc666;--gold-ink:#201805;--wash:#352e20}
+    :root.light{color-scheme:light;--canvas:#faf9f6;--surface:#fff;--line:#e2e1db;--ink:#202226;--muted:#60636b;--gold:#835906;--gold-ink:#fff;--wash:#fbf1d9}
+    *{box-sizing:border-box}
+    body{margin:0;min-height:100vh;min-height:100dvh;display:grid;place-items:center;padding:20px;background:var(--canvas);color:var(--ink);font:1rem/1.6 Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
+    main{width:min(100%,27rem);padding:clamp(26px,7vw,42px);border:1px solid var(--line);border-radius:20px;background:var(--surface);text-align:center}
+    svg{box-sizing:content-box;width:30px;height:30px;padding:13px;border-radius:15px;color:var(--gold);background:var(--wash)}
+    h1{margin:18px 0 8px;font-size:1.7rem;line-height:1.15;letter-spacing:-.035em}
+    p{margin:0 0 22px;color:var(--muted)}
+    button{min-height:46px;padding:0 22px;border:0;border-radius:12px;background:var(--gold);color:var(--gold-ink);font:inherit;font-weight:700;cursor:pointer}
+    button:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+  </style>
+  <script>try{if(localStorage.getItem('goldenspaceai2_theme')==='light')document.documentElement.classList.add('light')}catch(_){}</script>
 </head>
-<body class="gsa-polished gsa-site-page gsa-status">
-    <div>
-        <h1>📡 You're Offline</h1>
-        <p>Please connect to the internet to use GoldenoAI</p>
-    </div>
+<body>
+  <main>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18M8.5 16.4a5 5 0 0 1 7 0M5 12.9a10 10 0 0 1 5.2-2.8M19 12.9a10 10 0 0 0-2-1.5M2 8.8a15 15 0 0 1 4.2-2.6M22 8.8A15 15 0 0 0 10.7 5M12 20h.01"/></svg>
+    <h1 id="title">You’re offline</h1>
+    <p id="copy">Check your internet connection, then try again. GoldenoAI will reopen when you’re back online.</p>
+    <button type="button" id="retry">Try again</button>
+  </main>
+  <script>
+    try{if(localStorage.getItem('goldenspaceai_language')==='ar'){document.documentElement.lang='ar';document.documentElement.dir='rtl';document.getElementById('title').textContent='أنت غير متصل بالإنترنت';document.getElementById('copy').textContent='تحقق من اتصالك بالإنترنت ثم حاول مرة أخرى.';document.getElementById('retry').textContent='إعادة المحاولة'}}catch(_){}
+    document.getElementById('retry').addEventListener('click',function(){location.reload()});
+    window.addEventListener('online',function(){location.reload()});
+  </script>
 </body>
 </html>

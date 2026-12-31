@@ -419,13 +419,13 @@ function publicPage(res, title, body, status = 200) {
 
 
 const galleryStyles = `
-    :root{color-scheme:dark;--bg:#101216;--surface:#191c22;--line:#2b3039;--text:#f5f4ee;--muted:#b7bdc8;--gold:#f9d679}
+    :root{color-scheme:dark;--bg:#101113;--surface:#1b1d21;--line:#363941;--text:#f8f7f3;--muted:#b6bac3;--gold:#edc666}
     *{box-sizing:border-box}
-    body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 system-ui,sans-serif}
+    body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 Inter,system-ui,sans-serif}
     a{color:inherit;text-decoration:none}
     a:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-offset:4px}
     .shell{max-width:1320px;padding-inline:clamp(18px,4vw,56px);margin-inline:auto}
-    .top{background:#15171b;border-bottom:1px solid var(--line)}
+    .top{background:#151619;border-bottom:1px solid var(--line)}
     .top .shell{min-height:72px;display:flex;align-items:center;gap:30px}
     .brand{display:flex;gap:11px;align-items:center;font-weight:760;letter-spacing:-.02em}
     .mark{display:block;width:36px;height:36px;border-radius:50%}
@@ -433,17 +433,17 @@ const galleryStyles = `
     .studio{margin-inline-start:auto;color:var(--muted);font-size:14px;font-weight:650;white-space:nowrap}
     .studio:hover,.clear:hover,.pager a:hover{color:var(--gold)}
     main{padding-block:30px 54px}
-    .hero{position:relative;overflow:hidden;isolation:isolate;display:grid;align-items:center;min-height:335px;padding:clamp(24px,5vw,62px);border:1px solid #493d2e;border-radius:28px;background:radial-gradient(ellipse at 91% 7%,#856148 0,transparent 49%),linear-gradient(120deg,#211b29,#352435 68%,#563625)}
+    .hero{position:relative;overflow:hidden;isolation:isolate;display:grid;align-items:center;min-height:335px;padding:clamp(24px,5vw,62px);border:1px solid #493d2e;border-radius:28px;background:radial-gradient(ellipse at 91% 7%,#6d5324 0,transparent 52%),linear-gradient(120deg,#17181b,#221f1a 62%,#3a2e18)}
     .hero-copy{position:relative;z-index:1;max-width:560px}
     .eyebrow{color:#ffdc94;font-size:.75rem;font-weight:750;letter-spacing:.12em;text-transform:uppercase}
     h1{font-size:clamp(2.4rem,6vw,4.8rem);line-height:1.02;letter-spacing:-.064em;margin:.15em 0 .22em;overflow-wrap:anywhere}
-    .hero p{font-size:clamp(1rem,2vw,1.13rem);color:#e2d9df;max-width:44ch;margin:0 0 25px;overflow-wrap:anywhere}
+    .hero p{font-size:clamp(1rem,2vw,1.13rem);color:#dcd8cd;max-width:44ch;margin:0 0 25px;overflow-wrap:anywhere}
     .button{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:9px 18px;border-radius:12px;border:1px solid transparent;font:inherit;font-weight:700;cursor:pointer}
     .primary{background:var(--gold);color:#23190c}.primary:hover{background:#ffe5a1}
     .art{position:absolute;width:clamp(240px,31vw,425px);aspect-ratio:1;right:6%;top:50%;transform:translateY(-50%);pointer-events:none}
-    .art::before,.art::after{content:"";position:absolute;inset:12%;border-radius:22%;transform:rotate(-18deg);border:1px solid #f6d08e63;background:linear-gradient(135deg,#f8b66c55,#733c8d4d);box-shadow:0 24px 80px #1b0b2970}
-    .art::after{inset:24%;transform:rotate(17deg);background:linear-gradient(140deg,#ffda84,#9e5796);box-shadow:0 18px 55px #2b123485}
-    .art span{position:absolute;inset:0;z-index:1;display:grid;place-items:center;font-size:clamp(68px,9vw,126px);color:#22182e;text-shadow:0 3px #fff2}
+    .art::before,.art::after{content:"";position:absolute;inset:12%;border-radius:22%;transform:rotate(-18deg);border:1px solid #f6d08e63;background:linear-gradient(135deg,#edc66655,#8359064d);box-shadow:0 24px 80px #0007}
+    .art::after{inset:24%;transform:rotate(17deg);background:linear-gradient(140deg,#ffe09a,#b07f22);box-shadow:0 18px 55px #0008}
+    .art span{position:absolute;inset:0;z-index:1;display:grid;place-items:center;font-size:clamp(68px,9vw,126px);color:#201805;text-shadow:0 3px #fff2}
     .catalog{margin-top:36px;scroll-margin-top:20px}
     .toolbar{display:flex;align-items:center;justify-content:space-between;gap:20px;margin-bottom:22px}
     h2{font-size:clamp(1.5rem,3vw,2rem);letter-spacing:-.035em;margin:0;line-height:1.2}
@@ -534,17 +534,18 @@ function gamesPage(res, { page, query, rows, category = 'New', sort = 'newest', 
         <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
         <meta name="description" content="Discover and play games made in GoldenoAI Studio.">
         <title>GoldenoAI Games</title><link rel="icon" href="/favicon.ico"><style>${galleryStyles}
-html.light{color-scheme:light;--bg:#f7f5ef;--surface:#fff;--text:#24251f;--line:#dedbd0;--muted:#57584e;--gold:#89681c}
-html.light .top,html.light .card{background:var(--surface)}html.light .primary{background:#d4af37;color:#191609}html.light .hero{color:white}
-#galleryTheme{color:var(--text);background:var(--surface);border-color:var(--line)}#galleryCredits{margin-inline-start:auto;font-size:.85rem}
-@media(max-width:640px){.top .shell{gap:8px;flex-wrap:wrap;padding-block:8px}.top .studio,.top .current{display:none}.search{width:100%}}
+html.light{color-scheme:light;--bg:#faf9f6;--surface:#fff;--text:#202226;--line:#e2e1db;--muted:#60636b;--gold:#835906}
+html.light .search :is(input,select,button),html.light .pager a{border-color:var(--line)}html.light .top,html.light .card{background:var(--surface)}html.light .primary{background:#edc666;color:#201805}html.light .play{background:#fbf1d9;border-color:#e6d3a3}html.light .hero .primary{color:#201805}html.light .hero{color:white}
+#galleryTheme{color:var(--text);background:var(--surface);border-color:var(--line)}#galleryCredits{font-size:.875rem;font-weight:600;border:1px solid var(--line);border-radius:999px;padding:6px 13px;white-space:nowrap}
+.top .shell{gap:14px}.site-nav{display:flex;gap:4px;margin-inline-start:auto}.site-nav a{padding:8px 11px;border-radius:9px;color:var(--muted);font-size:.875rem;font-weight:600}.site-nav a:hover,.site-nav [aria-current]{color:var(--text);background:var(--surface)}
+@media(max-width:640px){.top .shell{gap:8px;flex-wrap:wrap;padding-block:8px}.top .brand{margin-inline-end:auto}.site-nav{order:1;width:100%;margin:0;overflow-x:auto}.site-nav a{min-height:40px;box-sizing:border-box;display:inline-flex;align-items:center}.search{width:100%}.filters{flex-wrap:nowrap!important;overflow-x:auto}.filters .button{flex:none;padding-inline:14px}}
 .filters,.build-bar{display:flex;flex-wrap:wrap;gap:8px;padding-block:14px}.filters [aria-current]{border-color:var(--gold);color:var(--gold)}
 .build-bar{position:sticky;bottom:0;justify-content:center;background:var(--bg);border-top:1px solid var(--line);padding-bottom:max(10px,env(safe-area-inset-bottom))}
 .search{flex-wrap:wrap}.search select{font:inherit;background:var(--surface);color:var(--text);border:1px solid var(--line);padding:8px;border-radius:10px}.search input[type=search]{min-width:0}
 </style></head>
         <body><a class="button primary skip" href="#catalog">Skip to games</a>
         <header class="top"><div class="shell"><a class="brand" href="/"><img class="mark" src="/icon-192-round.png" width="36" height="36" alt="">GoldenoAI</a>
-        <a id="galleryCredits" href="/my-plan">Credits · —</a><button class="button" id="galleryTheme" type="button">Light</button><a class="current" href="/games" aria-current="page">Games</a><a class="studio" href="/?mode=game">Create a game ↗</a></div></header>
+        <nav class="site-nav" aria-label="Site"><a href="/">Chat</a><a href="/features">Features</a><a href="/games" aria-current="page">Games</a><a href="/upgrade">Pricing</a></nav><button class="button" id="galleryTheme" type="button">Light</button><a id="galleryCredits" href="/my-plan">Credits · —</a></div></header>
         <main class="shell">${hero}<section class="catalog" id="catalog" aria-labelledby="catalog-title">
         <nav class="filters" aria-label="Game categories">${['Trending','New','Puzzle','Arcade'].map(tab=>'<a class="button" '+(tab===category?'aria-current="page"':'')+' href="'+escape(galleryHref(1,query,tab,tab==='Trending'?'popular':'newest'))+'">'+tab+'</a>').join('')}</nav>
         <div class="toolbar"><div><h2 id="catalog-title">${query ? 'Search results' : category+' games'}</h2>

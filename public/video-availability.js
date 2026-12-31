@@ -24,7 +24,7 @@
                 if (theme === 'light' || theme === 'dark') dialog.dataset.videoTheme = theme;
             } catch (_) {}
             dialog.innerHTML = `
-                <div class="video-pause-brand"><img src="/icon-192.png" alt="" width="34" height="34"> GoldenoAI</div>
+                <div class="video-pause-brand"><img src="/icon-192-round.png" alt="" width="34" height="34"> GoldenoAI</div>
                 <h2 id="video-pause-dialog-title">Video generation is currently paused</h2>
                 <p>We’ve paused new video requests while we work on the service. Saved videos are still available.</p>
                 <p class="video-pause-credit">No Media credits were used for this request.</p>

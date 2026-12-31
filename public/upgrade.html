@@ -346,7 +346,7 @@
 <link rel="stylesheet" href="/theme.css">
 <script src="/theme.js" defer></script>
   <link rel="stylesheet" href="/polish.css?v=1">
-  <link rel="stylesheet" href="/product.css?v=20261123-2">
+  <link rel="stylesheet" href="/product.css?v=20261231-1">
 
 <style id="organized-plans">
 body.gsa-upgrade main{max-width:1140px;padding-top:48px}
@@ -367,7 +367,7 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
 .gsa-upgrade .plan-card .price{margin-top:18px}
 .gsa-upgrade .plan-card .price .amt{font-size:44px;line-height:1.15;letter-spacing:-.055em}
 .gsa-upgrade .plan-card .billing{font-size:11px;line-height:1.6;min-height:36px;margin:10px 0 18px}
-.gsa-upgrade .plan-card .mode-row{padding-bottom:18px;border-bottom:1px solid var(--border);margin-bottom:8px;min-height:70px}
+.gsa-upgrade .plan-card .mode-row{padding-bottom:18px;border-bottom:1px solid var(--border);margin-bottom:8px;min-height:70px;align-content:flex-start;align-items:flex-start}
 .gsa-upgrade .plan-card ul{margin-top:12px;font-size:13px;line-height:1.65}
 .gsa-upgrade .plan-card li{margin-bottom:11px}
 .gsa-upgrade .cta-row{justify-content:flex-end;margin-top:22px}
@@ -518,7 +518,7 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
 <body class="gsa-polished gsa-site-page gsa-upgrade">
 <header class="topnav">
   <a class="brand" href="/">
-    <img src="/icon-192.png" alt="" width="26" height="26">
+    <img src="/icon-192-round.png" alt="" width="26" height="26">
     <span>GoldenoAI</span>
   </a>
   <button type="button" class="mobile-nav-toggle" id="mobileNavToggle" aria-controls="siteNav" aria-expanded="false">Menu</button>
@@ -745,6 +745,7 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
       bullets: [
         { text: 'Fast + Thinking', ok: true },
         { text: '200 AI credits + 100 Media credits per month', ok: true },
+        { text: 'Media credits cover up to 50 images', ok: true },
         { text: 'Talk (Live / speak-aloud): 5 min / 30 days', ok: true },
       ]
     },
@@ -759,6 +760,7 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
       bullets: [
         { text: 'Fast + Thinking + Expert 4', ok: true },
         { text: '400 AI credits + 300 Media credits per month', ok: true },
+        { text: 'Media credits cover up to 150 images', ok: true },
         { text: 'Talk (Live / speak-aloud): 10 min / 30 days', ok: true },
       ]
     },
@@ -773,6 +775,7 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
       bullets: [
         { text: 'Fast + Thinking + Expert 4 + Expert 16', ok: true },
         { text: '700 AI credits + 500 Media credits per month', ok: true },
+        { text: 'Media credits cover up to 250 images', ok: true },
         { text: 'Talk (Live / speak-aloud): 20 min / 30 days', ok: true },
       ]
     }
@@ -781,6 +784,7 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
     ['AI models', 'Fast', ...PLANS.map(plan => plan.modes.filter(mode => mode.on).map(mode => mode.text).join(', '))],
     ['AI credits', '10 per month', '200 per month', '400 per month', '700 per month'],
     ['Media credits', '10 per month', '100 per month', '300 per month', '500 per month'],
+    ['Images (2 Media credits each)', 'Up to 5 per month', 'Up to 50 per month', 'Up to 150 per month', 'Up to 250 per month'],
     ['Live and speak-aloud', '1 min/week', '5 min/period', '10 min/period', '20 min/period'],
   ];
   const compareButton = document.getElementById('comparePlans');
@@ -1097,7 +1101,7 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
     const root = document.getElementById('plans');
     root.innerHTML = PLANS.map(p => {
       const modes = (p.modes || []).filter(m => m.on).map(m => '<span class="mode-pill">' + m.text + '</span>').join('');
-      const lis = p.bullets.filter(b => b.ok).filter(b => /AI credits|Talk/.test(b.text)).map(b => '<li>' + b.text + '</li>').join('');
+      const lis = p.bullets.filter(b => b.ok).filter(b => /AI credits|images|Talk/.test(b.text)).map(b => '<li>' + b.text + '</li>').join('');
       return '<button type="button" class="plan-card' + (p.featured ? ' featured' : '') + '" data-id="' + p.id + '" aria-label="' + p.label + ' plan $' + priceFor(p) + '">' +
         (p.featured ? '<span class="badge">Most popular</span>' : '') +
         '<div class="head"><h3>' + p.label + '</h3><span class="select-mark">Selected</span></div>' +
@@ -1376,6 +1380,7 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
   renderPlans();
   ensureLoggedIn({ redirect: false }).then(function(ok) {
     if (ok) loadStatus();
+    else document.getElementById('currentPlanText').textContent = 'Free plan';
     if (planFromReturn === 'credits') {
       try {
         const stored = JSON.parse(sessionStorage.getItem('gsa_studio_credit_order') || 'null');

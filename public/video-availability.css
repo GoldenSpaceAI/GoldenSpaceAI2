@@ -1,41 +1,28 @@
+/* Colors mirror the product tokens in product.css. The app is dark unless the visitor picks light. */
 .video-pause-page,
 .video-pause-dialog {
-    --pause-bg: #f7f5ef;
-    --pause-surface: #fffdfa;
-    --pause-ink: #211d16;
-    --pause-muted: #645a4a;
-    --pause-line: #e0d6c1;
-    --pause-gold: #76510d;
-    --pause-wash: #f5ebd2;
+    --pause-bg: #101113;
+    --pause-surface: #1b1d21;
+    --pause-ink: #f8f7f3;
+    --pause-muted: #b6bac3;
+    --pause-line: #363941;
+    --pause-gold: #edc666;
+    --pause-wash: #352e20;
+    color-scheme: dark;
     color: var(--pause-ink);
-    color-scheme: light;
     font: 1rem/1.6 Inter, system-ui, sans-serif;
 }
 
-@media (prefers-color-scheme: dark) {
-    :root:not([data-video-theme="light"]) .video-pause-page,
-    .video-pause-dialog:not([data-video-theme="light"]) {
-        --pause-bg: #15130f;
-        --pause-surface: #211e18;
-        --pause-ink: #fff6e3;
-        --pause-muted: #c9bda8;
-        --pause-line: #494033;
-        --pause-gold: #ebc576;
-        --pause-wash: #3a2f1e;
-        color-scheme: dark;
-    }
-}
-
-:root[data-video-theme="dark"] .video-pause-page,
-.video-pause-dialog[data-video-theme="dark"] {
-    --pause-bg: #15130f;
-    --pause-surface: #211e18;
-    --pause-ink: #fff6e3;
-    --pause-muted: #c9bda8;
-    --pause-line: #494033;
-    --pause-gold: #ebc576;
-    --pause-wash: #3a2f1e;
-    color-scheme: dark;
+:root[data-video-theme="light"] .video-pause-page,
+.video-pause-dialog[data-video-theme="light"] {
+    --pause-bg: #faf9f6;
+    --pause-surface: #fff;
+    --pause-ink: #202226;
+    --pause-muted: #60636b;
+    --pause-line: #e2e1db;
+    --pause-gold: #835906;
+    --pause-wash: #fbf1d9;
+    color-scheme: light;
 }
 
 .video-pause-page {
@@ -131,8 +118,8 @@ p.video-pause-team {
     padding: 0 17px;
     border: 1px solid var(--pause-gold);
     border-radius: 12px;
-    color: var(--pause-ink);
-    background: var(--pause-wash);
+    color: var(--pause-bg);
+    background: var(--pause-gold);
     font: inherit;
     font-weight: 650;
     text-decoration: none;

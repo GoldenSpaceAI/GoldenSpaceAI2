@@ -8,20 +8,18 @@
 <link rel="stylesheet" href="/theme.css">
 <script src="/theme.js" defer></script>
 <style>
-:root{color-scheme:dark;--page:#151411;--panel:#211f19;--text:#f8f3e7;--muted:#c0b9a8;--line:#494431;--accent:#e4bc60}
-html.light{color-scheme:light;--page:#f7f4eb;--panel:#fffdf7;--text:#262119;--muted:#675d4a;--line:#dfd6c4;--accent:#a47115}
-*{box-sizing:border-box}body{margin:0;background:var(--page);color:var(--text);font:16px/1.55 system-ui,sans-serif}
+body{--page:var(--product-canvas);--panel:var(--product-surface);--text:var(--product-ink);--muted:var(--product-muted);--line:var(--product-line);--accent:var(--product-accent)}
+*{box-sizing:border-box}
 main{width:min(100% - 32px,680px);margin:clamp(24px,7vw,80px) auto}
-header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:28px}
-header a{display:inline-flex;align-items:center;gap:8px}a{color:var(--accent)}h1{font-size:clamp(2rem,6vw,3rem);line-height:1.15;margin:0}
+h1{font-size:clamp(2rem,6vw,3rem);line-height:1.15;margin:0}
 .lead,.hint{color:var(--muted)}.hint{font-size:.875rem}
 form{display:grid;gap:16px;border:1px solid var(--line);background:var(--panel);border-radius:20px;padding:clamp(16px,4vw,28px)}
 .fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 label{display:block;font-weight:650;margin-bottom:5px}
 input,textarea,button{font:inherit}input,textarea{display:block;width:100%;min-height:44px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--page);color:var(--text)}
 textarea{resize:vertical;min-height:140px}
-button{min-height:44px;padding:8px 16px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--text);cursor:pointer}
-button[type=submit]{justify-self:start;background:#d6ac51;color:#251a08;font-weight:750}button:disabled{opacity:.65;cursor:wait}
+form button{min-height:46px;padding:8px 20px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--text);cursor:pointer}
+form button[type=submit]{justify-self:start;background:var(--accent);border-color:transparent;color:var(--product-accent-ink);font-weight:750}button:disabled{opacity:.65;cursor:wait}
 :focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 #contactStatus:empty{display:none}#contactStatus[data-error]{color:#e48568}
 @media(max-width:520px){.fields{grid-template-columns:1fr}button[type=submit]{width:100%}}
@@ -30,15 +28,22 @@ select{font:inherit;min-width:0;width:100%;min-height:44px;padding:10px;border:1
 @media(max-width:420px){.phone-fields{grid-template-columns:1fr}}
 </style>
   <script src="/site-analytics.js" defer></script>
-<style>
-body{font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
-body h1{letter-spacing:-.035em;text-wrap:balance}
-body :is(.card,.rail,.compose,form){border-radius:18px;box-shadow:0 10px 32px #0001}
-body :is(.button,button,input,select,textarea):focus-visible{outline:2px solid #c59d40;outline-offset:3px}
-body :is(.card,form){background-image:linear-gradient(140deg,#d4af3712,transparent 60%)}
-</style></head>
-<body><main>
-<header><a href="/"><img width="28" height="28" src="/icon-192.png" alt=""> GoldenoAI</a><button type="button" data-theme-toggle>Switch theme</button></header>
+  <link rel="stylesheet" href="/product.css?v=20261231-1">
+  <link rel="stylesheet" href="/brand.css?v=1">
+</head>
+<body class="gsa-polished gsa-site-page gsa-brand">
+<header class="topnav">
+  <a class="brand" href="/"><img src="/icon-192-round.png" alt="" width="34" height="34"><span>GoldenoAI</span></a>
+  <nav aria-label="Site">
+    <button type="button" class="theme-toggle" data-theme-toggle aria-label="Toggle color theme">Light</button>
+    <a href="/">Chat</a>
+    <a href="/features">Features</a>
+    <a href="/games">Games</a>
+    <a href="/upgrade">Pricing</a>
+    <a href="/contact" class="active" aria-current="page">Contact us</a>
+  </nav>
+</header>
+<main>
 <h1>Contact us</h1>
 <p class="lead">Tell us what you need help with or what you’d like us to improve.</p>
 <form id="contactForm">
@@ -298,6 +303,7 @@ body :is(.card,form){background-image:linear-gradient(140deg,#d4af3712,transpare
 <div class="hint">Your message goes to GoldenoAI support. Keep passwords and payment details private. <a href="/privacy">Privacy policy</a></div>
 <button type="submit">Send message</button><div role="status" id="contactStatus"></div>
 </form></main>
+<footer class="site-footer"><span>GoldenoAI · Chat, study, create, and build with AI</span><nav aria-label="Footer"><a href="/studio-info">Studio</a><a href="/upgrade">Pricing</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/refund">Refund</a><a href="/contact">Contact us</a></nav></footer>
 <script>
 const form = document.getElementById('contactForm');
 const status = document.getElementById('contactStatus');

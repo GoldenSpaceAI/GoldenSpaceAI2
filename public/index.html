@@ -4423,7 +4423,7 @@ html:not(.light) .quiz-card{color:#f4f0e7}html.light .quiz-card{color:#201b12;ba
   <link rel="stylesheet" href="/studio-publishing.css?v=2">
   <script defer src="/studio-publishing.js?v=3"></script>
   <script defer src="/chat-work.js?v=5"></script>
-  <link rel="stylesheet" href="/product.css?v=20261231-1">
+  <link rel="stylesheet" href="/product.css?v=20270101-1">
 <style id="live-professional-polish">
 .live-page{background:radial-gradient(900px 520px at 50% 8%,rgba(212,175,55,.09),transparent 62%),var(--bg,#0a0a0a)}
 .live-page-top{padding:20px clamp(22px,5vw,64px);border-bottom:1px solid rgba(255,255,255,.08)}
@@ -4464,7 +4464,7 @@ html.light .live-transcript{border-color:rgba(0,0,0,.1);background:rgba(255,255,
         .study-widget-actions{display:flex;gap:8px;flex-wrap:wrap}.study-widget-actions button,.study-mini-btn{border:1px solid var(--border);border-radius:9px;background:var(--surface-1);color:var(--text);padding:8px 10px;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
         .study-notes-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:12px}.study-note{position:relative;min-height:86px;padding:14px 28px 14px 12px;border-radius:10px;line-height:1.45;font-size:14px}.study-note.gold{background:#fff2c7}.study-note.mint{background:#dff5ec}.study-note.rose{background:#fde6e7}.study-note.sky{background:#e2f0ff}.study-note button{position:absolute;right:7px;top:6px;border:0;background:transparent;color:#796f5c;font-size:18px;cursor:pointer}.study-graph-plot{margin:12px 0 8px;border-radius:12px;overflow:hidden;background:var(--surface-1)}.study-graph label{display:flex;gap:8px;align-items:center;margin-top:7px;font-size:13px;color:var(--text-muted)}.study-graph input{flex:1;accent-color:var(--gold)}
 .study-widget{padding:18px!important;overflow-wrap:anywhere}.study-widget strong{font-size:1rem}.study-exam-timer{white-space:nowrap}.study-notes-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))}.study-note{color:#292318;padding:14px;border:1px solid #33251822;border-radius:12px;display:flex;flex-direction:column;gap:12px;justify-content:space-between}.study-note.lilac{background:#efe5fa}.study-note-body{white-space:pre-wrap}.study-note-controls{display:flex;align-items:center;justify-content:space-between;gap:5px;font-size:.8rem}.study-note-controls select,.study-note-controls button{position:static;background:#ffffffa0;color:#292318;border:1px solid #33251830;border-radius:7px;padding:3px 6px}</style>
-<script src="/language.js?v=20261231" defer></script>
+<script src="/language.js?v=20270101" defer></script><script src="/text-direction.js?v=1" defer></script>
 <style id="goldeno-chat-refinement">
 /* Chat-only visual layer. Shared pages and Studio are unchanged. */
 .messages-container{padding:28px clamp(16px,4vw,56px)!important;scroll-padding-bottom:24px}
@@ -4627,7 +4627,7 @@ textarea.writing-body { resize:none; border:0; background:transparent; color:inh
 #chatCommandMenu button{display:flex;align-items:center;gap:12px;width:100%;min-height:44px;padding:8px 12px;border:0;border-radius:10px;background:none;color:var(--text);font:inherit;text-align:start;cursor:pointer}
 #chatCommandMenu button[aria-current=true],#chatCommandMenu button:hover{background:var(--surface-2)}
 #chatCommandMenu small{color:var(--text-muted)}
-</style><link rel="stylesheet" href="/writing-drafts.css?v=2"><script defer src="/writing-drafts.js?v=2"></script><link rel="stylesheet" href="/lesson-tools.css?v=5"><script defer src="/study-sheet.js?v=3"></script><script defer src="/lesson-tools.js?v=6"></script>
+</style><link rel="stylesheet" href="/writing-drafts.css?v=2"><script defer src="/writing-drafts.js?v=2"></script><link rel="stylesheet" href="/lesson-tools.css?v=5"><script defer src="/study-sheet.js?v=4"></script><script defer src="/lesson-tools.js?v=7"></script>
 <link rel="stylesheet" href="/notification-center.css?v=1">
 <script defer src="/notification-center.js?v=1"></script>
 <script defer src="/account-restriction.js" data-composer="messageInput"></script>
@@ -7239,15 +7239,20 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
         window.addEventListener('load',()=>{if(location.hash==='#account-settings')openSettingsPanel();});
         function syncStudyUi(){const study=!!(currentChatId&&chats[currentChatId]&&chats[currentChatId].mode==='study');document.body.classList.toggle('study-active',study);document.querySelectorAll('[data-study-only]').forEach(function(el){el.hidden=!study;});const sub=document.getElementById('topBarSub');if(sub){const cfg=MODELS[currentModel]||MODELS.normal;sub.textContent=cfg.label+(cfg.desc&&cfg.desc!==cfg.label?' · '+cfg.desc.replace(/^Expert - /,''):'');}}
         const studyToolLabels = { sheet:'Guided study sheet', flashcards:'Flashcards', notes:'Sticky notes', graph:'Graph', exam:'Interactive exam' };
-        window.addEventListener('load', () => {
+        window.addEventListener('load', async () => {
             try {
                 const draft = sessionStorage.getItem('goldeno_exam_draft');
                 if (!draft) return;
+                const send = sessionStorage.getItem('goldeno_exam_send') === '1';
                 sessionStorage.removeItem('goldeno_exam_draft');
+                sessionStorage.removeItem('goldeno_exam_send');
+                await chatStartup;
                 const input = document.getElementById('messageInput');
                 if (input.value) return;
                 input.value = draft;
                 autoGrow(input);
+                // The Study page's button already says what will be created, so do not ask for a second click.
+                if (send && isLoggedIn()) await sendMessage();
             } catch (_) {}
         });
         function studyTool(tool){
@@ -7520,7 +7525,7 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
             if (artifact.type === 'exam') {
                 const exam = artifact.exam || {};
                 const expires = escapeAttr(exam.expiresAt || '');
-                return '<section class="study-widget study-exam"' + base + '><div style="display:flex;align-items:center;justify-content:space-between;gap:12px"><div><strong>Interactive exam</strong><div style="font-size:13px;color:var(--text-muted);margin-top:3px">' + escapeHtmlRaw(exam.title || 'Timed exam') + ' · ' + (Math.round((Date.parse(exam.expiresAt)-Date.parse(exam.createdAt))/60000) || 60) + ' min · Timer starts when created</div></div><span class="study-exam-timer" data-exam-token="' + escapeAttr(exam.token || '') + '" data-expires="' + expires + '">Checking time…</span></div><a class="study-exam-open" href="' + escapeAttr(artifact.url || ('/exam/' + (exam.token || ''))) + '" target="_blank" rel="noopener">Open exam ↗</a></section>';
+                return '<section class="study-widget study-exam"' + base + '><div style="display:flex;align-items:center;justify-content:space-between;gap:12px"><div><strong>Interactive exam</strong><div style="font-size:13px;color:var(--text-muted);margin-top:3px">' + escapeHtmlRaw(exam.title || 'Timed exam') + ' · ' + (Number(exam.durationMinutes) || Math.round((Date.parse(exam.expiresAt)-Date.parse(exam.createdAt))/60000) || 60) + ' min' + (exam.durationMinutes ? ' · The timer starts when you press Start' : '') + '</div></div><span class="study-exam-timer" data-exam-token="' + escapeAttr(exam.token || '') + '"' + (exam.durationMinutes ? '>Ready' : ' data-expires="' + expires + '">Checking time…') + '</span></div><a class="study-exam-open" href="' + escapeAttr(artifact.url || ('/exam/' + (exam.token || ''))) + '" target="_blank" rel="noopener">Open exam ↗</a></section>';
             }
             if (artifact.type === 'flashcards') {
                 const cards = artifact.cards || [], active = Math.max(0, Math.min(cards.length - 1, Number(artifact.active || 0))), card = cards[active] || {};
@@ -7569,6 +7574,7 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
                             const response = await apiFetch('/api/study/exams/' + token, {cache:'no-store', ...(typeof AbortSignal.timeout === 'function' ? {signal:AbortSignal.timeout(8000)} : {})});
                             if (!response.ok) return;
                             exam = (await response.json()).exam;
+                            if (exam?.status === 'in_progress' && exam.expiresAt) card.setAttribute('data-expires', exam.expiresAt);
                             if (exam?.status !== 'submitted') return;
                             gradedStudyExams.set(token, exam);
                         }
@@ -9268,14 +9274,9 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
             if (/Connection error|Could not reach/i.test(msg)) {
                 return '⚠️ Could not reach the AI provider. Tap Retry or switch mode.';
             }
-            if (/DEEPSEEK_API_KEY|Fast mode needs/i.test(msg)) {
-                return '🔑 Fast mode needs DEEPSEEK_API_KEY. Set it in Render environment variables, then redeploy.';
-            }
-            if (/GROK_API_KEY|Grok API key not configured/i.test(msg)) {
-                return '🔑 Grok API key not configured. Set GROK_API_KEY on Render.';
-            }
-            if (/Invalid or missing|Invalid API key|401|authentication/i.test(msg)) {
-                return first.indexOf('🔑') === 0 ? first : ('🔑 Invalid or missing API key. Check Render environment variables.');
+            // Provider text can name accounts and keys. Never show it to a customer.
+            if (/API_KEY|api key|authentication|\b40[123]\b|your team|available credits|spending limit|quota|billing/i.test(msg)) {
+                return '🔧 This tool is temporarily unavailable, and you weren’t charged. Try Fast mode or come back shortly.';
             }
             if (/Rate limited|429|Too many requests/i.test(msg)) {
                 return '⏳ Rate limited. Please wait a minute and try again.';
@@ -9285,9 +9286,6 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
             }
             if (/empty reply|No response from the model|returned an empty/i.test(msg)) {
                 return '⚠️ The model returned an empty reply. Tap Retry or switch mode.';
-            }
-            if (/Out of credits|quota|billing/i.test(msg)) {
-                return first.indexOf('💰') === 0 ? first : ('💰 Out of credits or quota. Check your provider billing.');
             }
             if (!first) return '⚠️ Something went wrong. Please try again.';
             if (/^[⚠️🔑⏳💰⏰🔧]/.test(first)) return first.length > 220 ? first.slice(0, 220) + '…' : first;
@@ -10322,6 +10320,15 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
         function totalUserMessagesSent() {
             return savedChatIds().map(id => chats[id]).reduce((total, chat) => total + (Array.isArray(chat && chat.messages) ? chat.messages.filter(item => item && item.role === 'user').length : 0), 0);
         }
+        // A small invitation. The reply the person just asked for stays visible.
+        function inviteFeedback(question, action, options) {
+            showToast(escapeHtmlRaw(question) + ' <button type="button" class="toast-action">' + escapeHtmlRaw(action) + '</button>', 'ok', 12000);
+            const button = document.getElementById('toastHost')?.lastElementChild?.querySelector('.toast-action');
+            if (button) button.addEventListener('click', function() {
+                button.closest('.toast')?.querySelector('.toast-dismiss')?.click();
+                openFeedbackModal(options);
+            });
+        }
         function maybeShowMilestoneFeedback() {
             try {
                 const count = totalUserMessagesSent();
@@ -10330,10 +10337,10 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
                 if (count >= 50 && !shown50) {
                     localStorage.setItem('goldenoai-feedback-milestone-50', '1');
                     if (!shown20) localStorage.setItem('goldenoai-feedback-milestone-20', '1');
-                    openFeedbackModal({ type: 'site-comment', surface: 'chat', messageId: 'site-improvement:50' });
+                    inviteFeedback('Have an idea that would make GoldenoAI better?', 'Share it', { type: 'site-comment', surface: 'chat', messageId: 'site-improvement:50' });
                 } else if (count >= 20 && !shown20) {
                     localStorage.setItem('goldenoai-feedback-milestone-20', '1');
-                    openFeedbackModal({ type: 'site-rating', surface: 'chat', messageId: 'site-rating:20' });
+                    inviteFeedback('Enjoying GoldenoAI?', 'Rate it', { type: 'site-rating', surface: 'chat', messageId: 'site-rating:20' });
                 }
             } catch (_) {}
         }

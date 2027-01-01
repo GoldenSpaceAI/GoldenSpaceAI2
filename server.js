@@ -2063,39 +2063,45 @@ function afterChatPackMaintenance(pack, reqBody, reply) {
     });
 }
 
+// Messages written by this app that are safe to show as they are.
+const USER_SAFE_ERROR = /^The model stopped before finishing its reply/;
+
+function isProviderAccountError(error) {
+    const raw = String(error?.message || error || '');
+    return [401, 402, 403].includes(error?.status) || ['missing_deepseek_key', 'missing_grok_key', 'invalid_api_key'].includes(error?.code) ||
+        /insufficient.?(?:quota|balance)|out of credits|used all available credits|spending limit|billing|invalid.?api.?key|incorrect api key/i.test(raw);
+}
+
+/**
+ * Turn a provider failure into something a customer can act on.
+ * Provider text can contain account ids and billing details, so it goes to the log, never to the reply.
+ */
 function mapApiError(error, provider) {
     const cause = String(error?.cause?.code || error?.cause?.message || '');
     const raw = String(error?.message || error || '') + (cause ? ' ' + cause : '');
-    const clean = String(error?.message || error || '').split('\n')[0].replace(/\s+at\s+.*/g, '').substring(0, 160);
+    const clean = String(error?.message || error || '').split('\n')[0].trim();
     const who = provider === 'deepseek' ? 'DeepSeek' : 'Grok';
 
-    if (error?.code === 'missing_deepseek_key') {
-        return '🔑 Fast mode needs DEEPSEEK_API_KEY (or a working GROK_API_KEY fallback). Set it in Render environment variables, then redeploy.';
-    }
-    if (error?.code === 'missing_grok_key') {
-        return '🔑 Grok API key not configured. Set GROK_API_KEY on Render.';
-    }
-    if (error?.status === 401 || /invalid.?api.?key|incorrect api key|authentication/i.test(raw)) {
-        return '🔑 Invalid or missing ' + who + ' API key. Check Render environment variables.';
+    if (isProviderAccountError(error)) {
+        console.error('ACTION NEEDED: ' + who + ' rejected a request. Check the API key, balance and spending limit.',
+            error?.status || error?.code || '', clean.slice(0, 300));
+        return '🔧 This tool is temporarily unavailable, and you weren’t charged. Try Fast mode or come back shortly.';
     }
     if (error?.status === 429 || /rate.?limit|too many requests/i.test(raw)) {
-        return '⏳ Rate limited. Please wait a minute and try again.';
+        return '⏳ GoldenoAI is busy right now. Please wait a minute and try again.';
     }
-    if (error?.status === 402 || /insufficient.?quota|billing|out of credits/i.test(raw)) {
-        return '💰 Out of credits or quota for ' + who + '.';
-    }
-    if (error?.status === 422) return '⚠️ Invalid request. Try a different mode or shorter message.';
-    if (error?.status === 503) return '🔧 ' + who + ' service unavailable. Try again shortly.';
+    if (error?.status === 422) return '⚠️ This request could not be processed. Try a different mode or a shorter message.';
     if (error?.status === 504 || /timeout|timed out/i.test(raw)) {
         return '⏰ Request timed out. Tap Retry.';
     }
-    if (/Connection error|ECONNRESET|ENOTFOUND|ECONNREFUSED|EAI_AGAIN|fetch failed|network|socket/i.test(raw) || error?.name === 'APIConnectionError') {
-        return '⚠️ Could not reach ' + who + '. Tap Retry or switch mode.';
+    if (error?.status >= 500 || error?.name === 'APIConnectionError' ||
+        /Connection error|ECONNRESET|ENOTFOUND|ECONNREFUSED|EAI_AGAIN|fetch failed|network|socket/i.test(raw)) {
+        return '🔧 The AI service is not responding. Tap Retry or switch mode.';
     }
     if (/empty reply|no response/i.test(raw)) {
         return '⚠️ The model returned an empty reply. Tap Retry or switch mode.';
     }
-    if (clean) return '⚠️ ' + clean;
+    if (USER_SAFE_ERROR.test(clean)) return '⚠️ ' + clean;
     return '⚠️ Something went wrong. Please try again.';
 }
 
@@ -3098,12 +3104,22 @@ app.post('/api/chat/stream', async (req, res) => {
                 try {
                     let fb;
                     if(studioHtml&&provider==='deepseek'&&allowGrokFallback){
+                        const primary={provider,config,client};
                         provider='grok';
                         config={...config,model:GROK_FAST_MODEL,provider:'grok'};
                         client=grok;
                         allowGrokFallback=false;
                         usedGrokFallback=true;
-                        fb=await nonStreamCompletion(client,config,'Work empty-stream Grok fallback');
+                        try{
+                            fb=await nonStreamCompletion(client,config,'Work empty-stream Grok fallback');
+                        }catch(grokErr){
+                            // An empty Grok balance must not take website and code building down with it.
+                            if(!isProviderAccountError(grokErr)||isClientClosed())throw grokErr;
+                            console.error('ACTION NEEDED: Grok rejected the backup request. Check its balance.',grokErr.status||'');
+                            ({provider,config,client}=primary);
+                            usedGrokFallback=false;
+                            fb=await nonStreamCompletion(client,config,'Work retry after Grok refusal');
+                        }
                     } else if (isOpenAIGpt5Family(provider, config.model)) {
                         const fallbackArgs = {
                             model: config.model,
@@ -4091,8 +4107,11 @@ function publicExam(exam) {
     }
     return {
         token: exam.token, title: exam.title, chatId: exam.chatId, classification: exam.classification,
-        createdAt: exam.createdAt, expiresAt: exam.expiresAt, status: exam.status,
-        questions: exam.questions.map(q => ({ id: q.id, type: q.type, prompt: q.prompt, options: q.options, points: q.points,
+        createdAt: exam.createdAt, startedAt: exam.startedAt || null, durationMinutes: exam.durationMinutes || null,
+        expiresAt: exam.expiresAt, serverTime: new Date().toISOString(), status: exam.status,
+        questionCount: exam.questions.length,
+        // The questions stay hidden until the timer is running.
+        questions: exam.status === 'issued' ? [] : exam.questions.map(q => ({ id: q.id, type: q.type, prompt: q.prompt, options: q.options, points: q.points,
             ...(submitted ? { answer: q.answer, objective: q.objective } : {}) })),
         score: exam.score, maxScore: exam.maxScore, userAnswers: submitted ? exam.userAnswers : null,
         perQuestionFeedback: submitted ? exam.perQuestionFeedback : null, submittedAt: exam.submittedAt,
@@ -4114,7 +4133,7 @@ app.post('/api/study/exams/:token/start', examRequest(async (req, res) => {
     if (!ownerKey) return res.status(401).json({ error: 'Sign in to start this exam.' });
     const exam = studyStore.expireIfNeeded(await accountExam(ownerKey, req.params.token));
     if (!exam) return res.status(404).json({ error: 'Exam not found.' });
-    if (exam.status === 'issued') { exam.status = 'in_progress'; studyStore.save(exam); await academicStore.putExam(ownerKey, exam); }
+    if (exam.status === 'issued') { studyStore.start(exam); await academicStore.putExam(ownerKey, exam); }
     return res.json({ exam: publicExam(exam) });
 }));
 
@@ -4138,31 +4157,8 @@ app.post('/api/study/exams/:token/submit', examRequest(async (req, res) => {
 
 app.get('/exam/:token', (req, res) => {
     if (!/^[A-Za-z0-9_-]{32}$/.test(req.params.token)) return res.status(404).send('Exam not found.');
-    res.setHeader('Cache-Control', 'no-store');
-    res.type('html').send(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Interactive Exam · GoldenoAI</title><style>body{margin:0;background:#f7f4ec;color:#242018;font-family:system-ui,-apple-system,Segoe UI,sans-serif}.wrap{max-width:820px;margin:40px auto;padding:24px}.card{background:#fff;border:1px solid #e3d9c4;border-radius:20px;padding:26px;box-shadow:0 12px 40px #6b4b1214}.top{display:flex;justify-content:space-between;gap:16px;align-items:center;border-bottom:1px solid #eee4d1;padding-bottom:18px}.timer{font-weight:800;color:#8a5e10}.question{padding:20px 0;border-bottom:1px solid #eee4d1}.question label{display:block;margin:8px 0}.question textarea,.question input{width:100%;box-sizing:border-box;padding:12px;border:1px solid #d9d0bd;border-radius:10px;font:inherit}.btn{margin-top:22px;background:#9a6910;color:#fff;border:0;border-radius:10px;padding:13px 18px;font-weight:700;cursor:pointer}.muted{color:#756f63}.feedback{padding:10px 0}.score{font-size:22px;font-weight:800} .wrap{margin:28px auto;padding:16px}.card{padding:clamp(18px,5vw,46px)}.brand{display:block;margin-bottom:14px;font-size:.8rem;font-weight:800;letter-spacing:.08em;color:#79571d}.top{position:sticky;top:0;background:#fff;z-index:1;padding:12px 0;flex-wrap:wrap}.top h1{font-size:clamp(1.35rem,4vw,2rem);margin:0}.timer,.score{background:#f8efd9;border-radius:999px;padding:8px 13px;font-variant-numeric:tabular-nums}.question{padding:22px 0}.question label{display:flex;align-items:center;gap:10px;border:1px solid #e3d9c4;border-radius:10px;padding:11px}.question input[type=radio]{width:auto;accent-color:#8a5e10}.question small{display:block;margin-bottom:8px;color:#756f63}.question textarea,.question input[type=text]{margin-top:10px}.feedback{border-bottom:1px solid #eee4d1;padding:16px 0;overflow-wrap:anywhere}.btn:disabled{opacity:.65}.submit-status{min-height:1.5em}@media(max-width:700px){.wrap{margin:0 auto;padding:14px}.card{padding:16px;border-radius:14px}.top{gap:8px}.top h1{overflow-wrap:anywhere}.timer{font-size:.85rem}.question{overflow-wrap:anywhere}.question label{min-height:44px;box-sizing:border-box}.question textarea,.question input[type=text]{font-size:16px}.btn{width:100%;min-height:46px}}</style></head><body><main class="wrap"><span class="brand">GOLDENOAI STUDY · PRACTICE EXAM</span><div id="app" class="card">Loading exam…</div></main><script>
-const token=${JSON.stringify(String(req.params.token))};let exam=null,timer=null;
-const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-async function load(){const r=await fetch('/api/study/exams/'+encodeURIComponent(token));const d=await r.json();if(!r.ok)throw Error(d.error||'Could not load exam');exam=d.exam;render();if(exam.status==='issued') await fetch('/api/study/exams/'+encodeURIComponent(token)+'/start',{method:'POST'});if(exam.status!=='submitted'&&exam.status!=='expired')timer=setInterval(renderTimer,1000)}
-function renderTimer(){if(!exam)return;const left=Math.max(0,Date.parse(exam.expiresAt)-Date.now());const el=document.querySelector('#timer');if(el)el.textContent=left?'Time left: '+Math.floor(left/3600000)+':'+String(Math.floor(left/60000)%60).padStart(2,'0')+':'+String(Math.floor(left/1000)%60).padStart(2,'0'):'Expired';if(!left){clearInterval(timer);exam.status='expired';render()}}
-const labels={true_false:'True or false',multiple_choice:'Multiple choice',open_answer:'Short answer',paragraph_answer:'Paragraph',long_answer:'Extended response'};
-function render(){const a=document.querySelector('#app');if(exam.status==='submitted'){
-const review=(exam.perQuestionFeedback||[]).map(f=>{
- const question=exam.questions.find(q=>q.id===f.id);
- const answer=(exam.userAnswers||[]).find(q=>q.id===f.id)?.answer;
- return '<section class="feedback"><b>'+esc(question?.prompt||f.id)+'</b><p>Your answer: '+esc(answer||'Unanswered')+'</p>'+
- (question?.options?.length?'<p>Choices: '+question.options.map(esc).join(' · ')+'</p>':'')+
- '<p>'+esc(question?.options?.length?'Correct answer: ':'Grading guide: ')+esc(question?.answer||'')+'</p>'+
- '<p>'+esc(f.score)+'/'+esc(f.maxScore)+' — '+esc(f.feedback)+'</p></section>';
-}).join('');
-const scores=(exam.topics||[]).map(t=>'<li>'+esc(t.objective)+': '+esc(t.score)+'/'+esc(t.maximum)+'</li>').join('');
-const lowest=(exam.topics||[]).find(t=>t.score<t.maximum);
-a.innerHTML='<div class="top"><h1>'+esc(exam.title)+'</h1><span class="score">'+esc(exam.score)+'/'+esc(exam.maxScore)+'</span></div>'+
- '<p class="muted">Practice result · Submitted and locked</p>'+(scores?'<h2>Topic scores</h2><ul>'+scores+'</ul>':'')+
- (lowest?'<p>For revision, practise '+esc(lowest.objective)+' with a fresh example and explain each step.</p>':'')+
- '<p><a href="/dashboard">Open practice dashboard</a></p>'+review;return}
-if(exam.status==='expired'){a.innerHTML='<h1>'+esc(exam.title)+'</h1><p>This exam has expired and can no longer accept answers.</p>';return}a.innerHTML='<div class="top"><h1>'+esc(exam.title)+'</h1><span class="timer" id="timer"></span></div><p class="muted">Time allowed: '+Math.round((Date.parse(exam.expiresAt)-Date.parse(exam.createdAt))/60000)+' minutes. Complete the questions and submit once. Your answers are saved only when you submit.</p><form id="examForm">'+exam.questions.map((q,i)=>'<section class="question"><small>'+esc(labels[q.type]||'Written response')+' · '+esc(q.points)+' pts</small><b>'+ (i+1)+'. '+esc(q.prompt)+'</b>'+ (q.type==='multiple_choice'?q.options.map(o=>'<label><input type="radio" name="q'+esc(q.id)+'" value="'+esc(o)+'"> '+esc(o)+'</label>').join(''):q.type==='true_false'?'<label><input type="radio" name="q'+esc(q.id)+'" value="true"> True</label><label><input type="radio" name="q'+esc(q.id)+'" value="false"> False</label>':q.type==='open_answer'?'<input type="text" name="q'+esc(q.id)+'" placeholder="Type your answer" maxlength="8000">':'<textarea name="q'+esc(q.id)+'" rows="'+(q.type==='long_answer'?8:4)+'" maxlength="8000" placeholder="Explain your answer"></textarea>')+'</section>').join('')+'<button class="btn" type="submit">Submit exam</button><p class="submit-status" role="status"></p></form>';renderTimer();document.querySelector('#examForm').onsubmit=submit}
-async function submit(e){e.preventDefault();if(!exam||exam.status==='expired')return;const answers=exam.questions.map(q=>{const el=document.querySelector('[name="q'+CSS.escape(q.id)+'"]:checked')||document.querySelector('input[type=text][name="q'+CSS.escape(q.id)+'"],textarea[name="q'+CSS.escape(q.id)+'"]');return{id:q.id,answer:el?el.value:''}});const button=e.currentTarget.querySelector('button');const status=e.currentTarget.querySelector('.submit-status');if(button.disabled)return;button.disabled=true;status.textContent='Grading your answers…';try{const r=await fetch('/api/study/exams/'+encodeURIComponent(token)+'/submit',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({answers})});const d=await r.json();if(!r.ok && r.status!==410)throw Error(d.error||'Could not submit');exam=d.exam;clearInterval(timer);render();if(exam.status==='submitted' && typeof BroadcastChannel==='function'){const channel=new BroadcastChannel('goldeno-study-exams');channel.postMessage('graded');channel.close()}}catch(error){status.textContent=error.message||'Could not submit. Try again.';button.disabled=false}}
-load().catch(e=>{document.querySelector('#app').innerHTML='<h1>Exam unavailable</h1><p>'+esc(e.message)+'</p>'});</script></body></html>`);
+    res.set({ 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' });
+    res.sendFile(path.join(__dirname, 'pages', 'exam.html'));
 });
 
 app.delete('/api/chats/:id', async (req, res) => {

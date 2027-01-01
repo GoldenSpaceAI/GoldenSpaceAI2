@@ -1,26 +1,176 @@
-.academic-header { display: flex; justify-content: space-between; gap: 12px; padding: 14px clamp(12px,4vw,36px); border-bottom: 1px solid var(--border) }
-.academic-main { max-width: 1030px; margin: auto; padding: clamp(15px,4vw,32px); display: grid; gap: 16px }
-.page-title h1 { font-size: clamp(1.7rem,5vw,2.4rem); line-height: 1.15; margin-block-end: 6px }
-.period { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; justify-content: space-between }
-.summary-metrics { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(150px,100%),1fr)); gap: 12px }
-.summary-metrics article, .academic-panel { padding: clamp(14px,3vw,23px); background: var(--paper); border: 1px solid var(--border); border-radius: 15px; min-width: 0 }
-.summary-metrics span,.summary-metrics small { display: block; color: var(--muted) }
-.summary-metrics strong { display: block; font-size: clamp(1.4rem,4vw,2rem); color: var(--gold); line-height: 1.22 }
-.panel-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,320px),1fr)); gap: 14px }
-.academic-panel h2 { font-size: 1.2rem; margin-block-end: 10px }
-.results { list-style: none; padding: 0; margin: 0; overflow-wrap: anywhere }
-.results li { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding-block: 9px }
-.results li + li { border-top: 1px solid var(--border) }
-.results small { color: var(--muted) }
-.chart { display: flex; align-items: flex-end; gap: 8px; overflow-x: auto; padding: 5px 3px }
-.chart div { display: grid; gap: 4px; place-items: center; min-width: 54px }
-.chart button { display: flex; align-items: flex-end; padding: 4px; justify-content: center; color: var(--gold); width: 48px; height: 110px }
-.chart .bar { width: 24px; background: var(--gold); min-height: 2px; border-radius: 4px }
-.form-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,200px),1fr)); gap: 12px }
-.form-grid label,.goal { display: grid; gap: 5px }
-select { font: inherit; color: inherit; min-height: 44px; border: 1px solid var(--border); border-radius: 12px; padding: 8px 11px; background: var(--paper) }
-input:not([type=checkbox]),textarea { width: 100%; min-width: 0 }
-input[type=checkbox] { accent-color: var(--gold) }
-fieldset { margin: 14px 0 0; border: 1px solid var(--border); border-radius: 12px; display: flex; gap: 8px 18px; flex-wrap: wrap }
-.goal { margin-block-start: 10px }
-#renameSubject { margin-block-start: 18px; align-items: end }
+/* Study dashboard and practice exam */
+:root {
+  color-scheme: dark;
+  --bg: #11110f; --paper: #1d1d19; --raised: #25251f; --ink: #f5f3eb; --muted: #b8b6aa;
+  --border: #3b3b32; --gold: #d4af37; --gold-ink: #201805; --wash: #30291b; --grid: #2c2c26;
+  --good: #7fd1a0; --bad: #ffb0a3; --good-wash: #1b2c22; --bad-wash: #35211d;
+  --text: var(--ink); --panel: var(--paper);
+}
+:root.light {
+  color-scheme: light;
+  --bg: #f7f5ef; --paper: #fff; --raised: #f2f0e8; --ink: #24251f; --muted: #5f6156;
+  --border: #dedbd0; --gold: #795619; --gold-ink: #fff; --wash: #f3ead4; --grid: #ebe8de;
+  --good: #1d6b42; --bad: #a12d21; --good-wash: #e6f3ea; --bad-wash: #fbeae7;
+}
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+.study-page { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.55 Inter, "SF Pro Text", system-ui, -apple-system, "Segoe UI", sans-serif; overflow-wrap: anywhere }
+.study-page :is(h1,h2,h3,p,ul,ol) { margin: 0 }
+.study-page h1 { font-size: clamp(1.75rem, 4vw, 2.25rem); line-height: 1.15; letter-spacing: -.025em; font-weight: 720 }
+.study-page h2 { font-size: 1.05rem; line-height: 1.3; font-weight: 680 }
+.study-page a { color: var(--gold) }
+.study-page small { font-size: .82rem; color: var(--muted) }
+:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
+
+.study-page :is(button, .button) { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 9px 16px; border: 1px solid var(--border); border-radius: 11px; background: var(--paper); color: var(--ink); font: inherit; font-weight: 600; text-decoration: none; cursor: pointer }
+.study-page :is(button, .button):hover { background: var(--raised) }
+.study-page :is(button, .button).primary { background: var(--gold); border-color: var(--gold); color: var(--gold-ink) }
+.study-page :is(button, .button).primary:hover { filter: brightness(1.07) }
+.study-page :is(button, .button).small { min-height: 40px; padding: 6px 13px; font-size: .88rem }
+.study-page button.quiet { min-height: 36px; padding: 5px 11px; background: transparent; font-size: .85rem; font-weight: 500; color: var(--muted) }
+.study-page button.danger { color: var(--bad) }
+.study-page button:disabled { opacity: .6; cursor: default }
+.study-page :is(input:not([type=checkbox],[type=radio]), select, textarea) { width: 100%; min-width: 0; min-height: 46px; padding: 10px 13px; border: 1px solid var(--border); border-radius: 11px; background: var(--bg); color: inherit; font: inherit }
+.study-page textarea { resize: vertical }
+.study-page ::placeholder { color: var(--muted); opacity: .85 }
+.study-page input:is([type=checkbox],[type=radio]) { accent-color: var(--gold); width: 18px; height: 18px; margin: 0; flex: none }
+.study-page label { font-size: .9rem; font-weight: 600 }
+
+.study-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px clamp(14px, 4vw, 32px); padding-top: max(10px, env(safe-area-inset-top)); border-bottom: 1px solid var(--border) }
+.study-page .study-brand { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; color: var(--ink); font-weight: 600; text-decoration: none }
+.study-brand img { border-radius: 50% }
+.topnav-actions { display: flex; gap: 8px; align-items: center }
+.study-main { width: min(100%, 1040px); margin: auto; padding: clamp(20px, 4vw, 40px) clamp(14px, 4vw, 32px) 64px; display: grid; gap: 20px }
+.study-main > * { min-width: 0 }
+.page-title p { margin-top: 6px; color: var(--muted) }
+.card { padding: clamp(16px, 2.6vw, 24px); background: var(--paper); border: 1px solid var(--border); border-radius: 16px; min-width: 0 }
+.card > h2 { margin-bottom: 12px }
+.notice { color: var(--muted) }
+.notice:empty { display: none }
+.footnote { color: var(--muted); font-size: .84rem }
+
+.start { display: grid; gap: 12px }
+.start > label { font-size: 1.05rem; font-weight: 680 }
+.study-page .start > input { min-height: 54px; font-size: 1.05rem }
+.start-actions { display: flex; flex-wrap: wrap; gap: 10px }
+
+.next-step { display: flex; align-items: center; justify-content: space-between; gap: 18px; flex-wrap: wrap; padding: clamp(16px, 2.6vw, 24px); border-radius: 16px; background: var(--wash); border: 1px solid color-mix(in srgb, var(--gold) 45%, transparent) }
+.next-step > div:first-child { flex: 1 1 260px; min-width: 0 }
+.study-page .next-step h2 { font-size: 1.3rem; margin: 2px 0 }
+.next-step p { color: var(--muted) }
+
+.how { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 20px; padding: 4px }
+.how b { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--wash); color: var(--gold); margin-bottom: 10px }
+.how p { color: var(--muted); margin-top: 4px; font-size: .93rem }
+
+#results { display: grid; gap: 16px }
+.section-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 8px }
+.study-page .section-head h2 { font-size: 1.3rem }
+.study-page .period select { min-height: 42px; width: auto }
+.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px }
+.stats article { padding: 16px 18px }
+.stats span, .stats small { display: block; color: var(--muted); font-size: .86rem }
+.stats strong { display: block; font-size: clamp(1.6rem, 4vw, 2.1rem); font-weight: 700; line-height: 1.25; letter-spacing: -.02em; font-variant-numeric: tabular-nums }
+.week { display: flex; gap: 5px; margin-top: 6px }
+.week i { width: 9px; height: 9px; border-radius: 50%; border: 1px solid var(--muted) }
+.week i.on { background: var(--gold); border-color: var(--gold) }
+.columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 16px }
+
+.rows { list-style: none; padding: 0 }
+.rows li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 14px; padding: 11px 0 }
+.rows li + li { border-top: 1px solid var(--grid) }
+.rows li:last-child { padding-bottom: 0 }
+.rows .name { font-weight: 600; min-width: 0 }
+.rows .meta { grid-column: 1; color: var(--muted); font-size: .84rem }
+.rows .side { grid-column: 2; grid-row: 1 / span 2; display: flex; align-items: center; gap: 12px; font-weight: 680; font-variant-numeric: tabular-nums }
+.rows .bar { grid-column: 1 / -1; height: 6px; border-radius: 4px; background: var(--grid); overflow: hidden }
+.rows .bar i { display: block; height: 100%; border-radius: 4px; background: var(--gold) }
+.rows .empty { display: block; color: var(--muted); padding: 2px 0 0 }
+
+.chart { position: relative; display: grid; grid-template-columns: 42px minmax(0, 1fr); gap: 6px; direction: ltr }
+.chart .scale { position: relative; height: 180px; color: var(--muted); font-size: .76rem; font-variant-numeric: tabular-nums }
+.chart .scale span { position: absolute; inset-inline-end: 6px; transform: translateY(-50%) }
+.chart .scroll { overflow-x: auto; padding-bottom: 2px }
+.chart .plot { display: flex; align-items: flex-end; gap: 2px; height: 180px; min-width: min-content; background: linear-gradient(var(--grid) 1px, transparent 1px) 0 0 / 100% 50%; border-bottom: 1px solid var(--muted) }
+.study-page .chart button { position: relative; flex: 1 0 26px; max-width: 64px; height: 100%; min-height: 0; padding: 0; border: 0; border-radius: 4px; background: transparent; align-items: flex-end }
+.study-page .chart button:hover, .study-page .chart button[aria-pressed=true] { background: color-mix(in srgb, var(--gold) 12%, transparent) }
+.chart button i { display: block; width: min(24px, 78%); min-height: 2px; border-radius: 4px 4px 0 0; background: var(--gold) }
+.chart .days { display: flex; justify-content: space-between; color: var(--muted); font-size: .78rem; padding-top: 6px }
+.chart-detail { margin-top: 10px !important; color: var(--muted); font-size: .9rem; min-height: 1.5em }
+
+form { display: grid; gap: 16px }
+.fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 14px }
+.fields label, .settings label:not(.check) { display: grid; gap: 6px }
+.study-page fieldset { margin: 0; padding: 0; border: 0; min-width: 0 }
+.study-page legend { padding: 0; margin-bottom: 8px; font-size: .9rem; font-weight: 600 }
+.lengths > label { position: relative }
+.lengths { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px }
+.lengths legend { grid-column: 1 / -1 }
+.lengths label { display: flex; gap: 11px; align-items: center; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; cursor: pointer }
+.lengths label:has(:checked) { border-color: var(--gold); background: var(--wash) }
+.lengths b, .lengths small { display: block }
+.more summary, .settings summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; gap: 8px; list-style: none }
+.more summary::-webkit-details-marker, .settings summary::-webkit-details-marker { display: none }
+.more summary::before, .settings summary::before { content: ""; width: 7px; height: 7px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg) translate(-2px, -2px) }
+details[open] > summary::before { transform: rotate(-135deg) translate(-2px, -2px) }
+.more[open] .fields { margin-bottom: 16px }
+.types { display: flex; flex-wrap: wrap; gap: 6px 20px }
+.types legend { float: left; width: 100% }
+.types label, .check { display: inline-flex; align-items: center; gap: 9px; min-height: 40px; font-weight: 500 !important }
+.form-end { display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap }
+.form-error { color: var(--bad) }
+.settings { padding-block: 10px }
+.settings[open] { padding-bottom: 22px }
+.settings form { margin: 8px 0 22px }
+.study-page dialog { width: min(100% - 28px, 460px); color: var(--ink); background: var(--paper); border: 1px solid var(--border); border-radius: 16px; padding: 22px }
+.study-page dialog p { margin: 8px 0 18px; color: var(--muted) }
+.study-page dialog .form-end { justify-content: flex-end }
+dialog::backdrop { background: #000a }
+
+/* Exam */
+.exam-page .study-main { max-width: 780px }
+.exam-bar { position: sticky; top: 0; z-index: 5; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 16px; padding: 12px 0; background: var(--bg) }
+.exam-bar strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.exam-bar .clock { font-weight: 700; font-variant-numeric: tabular-nums; padding: 5px 13px; border: 1px solid var(--border); border-radius: 999px; background: var(--paper) }
+.exam-bar .clock.low { color: var(--bad); border-color: currentColor }
+.exam-bar progress { grid-column: 1 / -1; width: 100%; height: 6px; border: 0; border-radius: 4px; overflow: hidden; background: var(--grid); accent-color: var(--gold) }
+.exam-bar progress::-webkit-progress-bar { background: var(--grid) }
+.exam-bar progress::-webkit-progress-value { background: var(--gold); border-radius: 4px }
+.exam-bar progress::-moz-progress-bar { background: var(--gold) }
+.facts { display: flex; flex-wrap: wrap; gap: 8px 28px; list-style: none; padding: 0; margin: 18px 0 !important }
+.facts strong { display: block; font-size: 1.4rem }
+.question { display: grid; gap: 12px }
+.question h2 { font-size: 1.08rem; line-height: 1.45; white-space: pre-wrap }
+.question .kind { display: flex; justify-content: space-between; gap: 12px; color: var(--muted); font-size: .84rem }
+.choices { display: grid; gap: 9px }
+.choice { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 11px 14px; border: 1px solid var(--border); border-radius: 12px; font-weight: 500 !important; cursor: pointer }
+.choice:hover { background: var(--raised) }
+.choice:has(:checked) { border-color: var(--gold); background: var(--wash) }
+.result { text-align: center; display: grid; justify-items: center; gap: 8px }
+.result .score { font-size: clamp(2.8rem, 12vw, 4rem); font-weight: 740; line-height: 1; letter-spacing: -.04em }
+.result .form-end { justify-content: center; margin-top: 12px }
+.review-tabs { display: flex; gap: 8px; flex-wrap: wrap }
+.review-tabs button[aria-pressed=true] { background: var(--wash); border-color: var(--gold) }
+.mark { font-weight: 680 }
+.mark.right { color: var(--good) } .mark.partly { color: var(--gold) } .mark.wrong { color: var(--bad) }
+.answer { padding: 11px 14px; border-radius: 12px; background: var(--raised); white-space: pre-wrap }
+.answer.right { background: var(--good-wash) } .answer.wrong { background: var(--bad-wash) }
+.answer b { display: block; font-size: .82rem; color: var(--muted); font-weight: 600 }
+[data-user-content] { unicode-bidi: plaintext; text-align: start }
+.result [data-user-content] { text-align: center }
+
+@media (max-width: 760px) {
+  .stats { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .lengths { grid-template-columns: 1fr }
+  .start-actions > button { flex: 1 1 130px }
+  .start-actions > .primary { flex-basis: 100% }
+  .exam-page .form-end > .primary { width: 100% }
+}
+.study-page :is(input, select, textarea) { font-weight: 400 }
+.study-page label small { font-weight: 400 }
+.study-page .result h1 { font-size: clamp(1.25rem, 3vw, 1.55rem); margin-bottom: 8px }
+/* Names keep their own reading order but line up with the page. */
+.rows .name, .next-step h2 { text-align: left }
+[dir=rtl] .rows .name, [dir=rtl] .next-step h2 { text-align: right }
+#moreExams { margin-top: 14px }

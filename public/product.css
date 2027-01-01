@@ -708,7 +708,6 @@ html:not(.light) :is(.gsa-chat,.gsa-studio){--experience-shadow:0 22px 62px rgba
  .gsa-studio .preview-open .preview{display:flex}
  .gsa-studio .mobile-menu{display:inline-flex!important}
  .gsa-studio .chat{padding-inline:18px}
- .gsa-chat .chats-panel{width:100%;min-width:100%}
  .gsa-chat .empty-state{padding-top:34px}
 }
 @media(max-width:700px){
@@ -927,3 +926,23 @@ body.gsa-legal .legal{max-width:74ch;margin-inline:auto;font-size:1.02rem;line-h
 
 .gsa-legal .toc{margin-block-end:26px}
 @media(max-width:600px){.gsa-legal .topnav .back-app{display:none}}
+
+/* The chat list fills the screen only where it opens as a drawer. */
+@media(max-width:768px){.gsa-chat .chats-panel{width:100%;min-width:100%}}
+@media(min-width:769px) and (max-width:920px){.gsa-chat .chats-panel:not(.closed){width:236px;min-width:236px}}
+/* Collapse the header links when the header itself is narrow, including beside an open preview. */
+.gsa-chat .top-bar.page-phone-header{container:chat-header/inline-size}
+.gsa-chat .top-bar-sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@container chat-header (max-width:920px){
+ .gsa-chat .page-phone-header > .page-phone-menu{display:inline-flex;align-items:center;flex:none;min-height:40px;padding:0 12px;border:1px solid var(--product-line);border-radius:9px;background:var(--product-surface);color:inherit;font:inherit;cursor:pointer}
+ .gsa-chat .page-phone-header > .page-phone-links{display:none}
+ .gsa-chat .page-phone-header.phone-links-open > .page-phone-links{display:flex;position:absolute;inset-inline-end:12px;top:calc(100% + 4px);z-index:2;box-sizing:border-box;width:min(280px,calc(100vw - 24px));max-height:min(60dvh,360px);overflow:auto;flex-direction:column;align-items:stretch;gap:4px;padding:8px;border:1px solid var(--product-line);border-radius:12px;background:var(--product-surface);box-shadow:0 10px 28px #0005}
+ .gsa-chat .page-phone-links > :is(a,button){justify-content:flex-start;text-align:start}
+}
+.gsa-chat .toast-action{margin-inline-start:8px;min-height:32px;padding:4px 12px;border:1px solid currentColor;border-radius:8px;background:transparent;color:inherit;font:inherit;font-weight:650;cursor:pointer}
+/* Arabic and English paragraphs each read from their own side. */
+.gsa-chat .message .ai-content :is(p,li,h1,h2,h3,h4,td,th,blockquote){unicode-bidi:plaintext;text-align:start}
+.gsa-chat .message [dir=rtl] :is(svg,.katex,pre,code){direction:ltr}
+/* Keep the notification prompt clear of the message box and its Send button. */
+.gsa-chat .device-notification-prompt{inset-block:76px auto}
+.gsa-chat:has(.top-bar.phone-links-open) .device-notification-prompt{visibility:hidden}

@@ -4,6 +4,8 @@ const crypto = require('crypto');
 
 const QUESTION_TYPES = new Set(['true_false', 'multiple_choice', 'open_answer', 'paragraph_answer', 'long_answer']);
 const MAX_QUESTIONS = 100;
+// Answers sent as the clock reaches zero still need time to arrive.
+const SUBMIT_GRACE_MS = 30000;
 const ASSESSMENT_QUALITY = [
     'Match the requested difficulty, grade and curriculum. Without an explicit level, infer it from the topic or study material and make the assessment moderately challenging.',
     'Keep basic recall to a short warm-up. Most questions should require applying a concept, interpreting evidence, comparing explanations or identifying the mistake in a worked example. Increase the reasoning demand across the assessment, using new examples instead of repeating the same exercise.',
@@ -108,13 +110,22 @@ function createStudyStore(dataDir) {
         const proposedMinutes = Number(durationMinutes);
         const minutes = Math.max(5, Math.min(180, Math.round(Number.isFinite(proposedMinutes) && proposedMinutes > 0 ? proposedMinutes : estimatedMinutes)));
         const createdAt = new Date();
-        const exam = { token, ownerKey, chatId: String(chatId), classification, title: String(title || 'Interactive exam').slice(0, 160), createdAt: createdAt.toISOString(), expiresAt: new Date(createdAt.getTime() + minutes * 60 * 1000).toISOString(), status: 'issued', questions: checked.questions, userAnswers: null, score: null, maxScore: checked.questions.reduce((sum, q) => sum + q.points, 0), perQuestionFeedback: null, submittedAt: null };
+        const exam = { token, ownerKey, chatId: String(chatId), classification, title: String(title || 'Interactive exam').slice(0, 160), createdAt: createdAt.toISOString(), durationMinutes: minutes, startedAt: null, expiresAt: null, status: 'issued', questions: checked.questions, userAnswers: null, score: null, maxScore: checked.questions.reduce((sum, q) => sum + q.points, 0), perQuestionFeedback: null, submittedAt: null };
         const all = read(); all[token] = exam; write(all); return { ok: true, exam };
     }
     function get(token) { return read()[String(token)] || null; }
     function save(exam) { const all = read(); all[exam.token] = exam; write(all); return exam; }
-    function expireIfNeeded(exam) {
-        if (exam && (exam.status === 'issued' || exam.status === 'in_progress') && Date.now() >= Date.parse(exam.expiresAt)) { exam.status = 'expired'; save(exam); }
+    // The clock belongs to the student: it starts when they press Start, not when the exam is written.
+    function start(exam, now = Date.now()) {
+        if (!exam || exam.status !== 'issued') return exam;
+        exam.status = 'in_progress';
+        exam.startedAt = new Date(now).toISOString();
+        // Exams created before durationMinutes existed keep the deadline they were given.
+        if (exam.durationMinutes) exam.expiresAt = new Date(now + exam.durationMinutes * 60 * 1000).toISOString();
+        return save(exam);
+    }
+    function expireIfNeeded(exam, now = Date.now()) {
+        if (exam && (exam.status === 'issued' || exam.status === 'in_progress') && exam.expiresAt && now >= Date.parse(exam.expiresAt) + SUBMIT_GRACE_MS) { exam.status = 'expired'; save(exam); }
         return exam;
     }
     function grade(exam, answers, rubricGrades) {
@@ -167,7 +178,7 @@ function createStudyStore(dataDir) {
         }
         write(all);
     }
-    return { create, get, save, expireIfNeeded, grade, validateQuestions, latestResult, completed, clearCompleted };
+    return { create, get, save, start, expireIfNeeded, grade, validateQuestions, latestResult, completed, clearCompleted };
 }
 
 module.exports = { createStudyStore, QUESTION_TYPES, ASSESSMENT_QUALITY };

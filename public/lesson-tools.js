@@ -194,7 +194,11 @@
     const jsonFence = /^ {0,3}`{3,}json[ \t]*\r?\n([\s\S]*?)^ {0,3}`{3,}[ \t]*(?=\r?$)/gim;
     const lessonType = /"type"\s*:\s*"interactive_visualization"/;
 
-    const isLessonEnvelope = raw => lessonType.test(raw) ||
+    // Models sometimes omit "type" and return only {"text": ..., "visualizations": [...]}.
+    const isBareEnvelope = raw => /^\{\s*"(?:text|visualizations)"\s*:/.test(raw) &&
+        /"text"\s*:\s*"/.test(raw) && /"visualizations"\s*:\s*\[/.test(raw);
+
+    const isLessonEnvelope = raw => lessonType.test(raw) || isBareEnvelope(raw) ||
         /^\{\s*"type"\s*:\s*"json_object"\s*,\s*"text"\s*:/.test(raw);
 
     function findBlock(source) {
@@ -214,7 +218,8 @@
         try {
             if (raw.length > 128000) return { prose, data: null, reason: 'oversized_payload' };
             const data = JSON.parse(raw);
-            if (!data || !['interactive_visualization', 'json_object'].includes(data.type)) {
+            const bare = data && data.type === undefined && typeof data.text === 'string' && Array.isArray(data.visualizations);
+            if (!data || (!bare && !['interactive_visualization', 'json_object'].includes(data.type))) {
                 return { prose, data: null, reason: 'invalid_envelope' };
             }
             return { prose: block ? prose : '', data };

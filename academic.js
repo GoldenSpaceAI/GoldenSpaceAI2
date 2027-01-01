@@ -104,6 +104,8 @@ function tabulate(rows, aliases, period = 'all', time = new Date()) {
         mistakes.set(key, (mistakes.get(key) || 0) + 1);
     }
     return {
+        // Every day with practice, whatever period is selected, so a streak does not change with the filter.
+        activity: [...new Set(rows.map(row => row.at).filter(at => Date.parse(at) >= +time - 400 * day))].sort().slice(-400),
         totals: tally(practice), exams: practice.filter(row => row.kind === 'exam').length,
         flashcards: tally(entries.filter(row => row.kind === 'flashcards')),
         subjects, topics, repeatedMistakes: [...mistakes.entries()].sort((a, b) => b[1] - a[1]).slice(0, 12).map(([key, count]) => {
@@ -187,7 +189,20 @@ function createAcademicStore(auth) {
         const current = rows.map(row => row.data);
         const keys = new Set(current.filter(item => item.kind === 'exam').map(item => item.key));
         if (!prefs.clearedAt) current.push(...previousExams.filter(exam => !keys.has(exam.token)).map(examResult));
-        return { stats: tabulate(current, prefs.aliases, period), preferences: prefs };
+        return { stats: tabulate(current, prefs.aliases, period), preferences: prefs, openExams: await openExams(owner) };
+    }
+
+    async function openExams(owner) {
+        const { rows } = await (await database()).query([
+            "SELECT exam->>'token' AS token, exam->>'title' AS title, exam->>'status' AS status, exam->>'expiresAt' AS expires_at,",
+            "exam->>'durationMinutes' AS minutes, jsonb_array_length(exam->'questions') AS questions",
+            "FROM academic_activity WHERE owner_key=$1 AND kind='exam' AND exam->>'status' IN ('issued','in_progress')",
+            'ORDER BY happened_at DESC LIMIT 20'
+        ].join(' '), [owner]);
+        return rows.filter(row => !row.expires_at || Date.parse(row.expires_at) > Date.now()).slice(0, 3).map(row => ({
+            token: row.token, title: label(row.title) || 'Practice exam', started: row.status === 'in_progress',
+            expiresAt: row.expires_at || null, minutes: Number(row.minutes) || null, questions: Number(row.questions) || 0
+        }));
     }
 
     async function update(owner, input) {

@@ -4418,7 +4418,7 @@ app.get('/api/feature-usage', async (req, res) => {
     if (account) {
         try {
             const images = await readStudioUsage(owner);
-            usage.images = { today: images.used, limit: account.limit, remaining: Math.max(0, account.limit - images.used) };
+            usage.images = { today: images.used, unlimited: true };
         } catch (_) { usage.images = { today: null, unavailable: true }; }
     } else usage.images = { today: 0, limit: 0, requiresLogin: true };
     sendFreshJson(res, { ok: true, usage });
@@ -5683,7 +5683,7 @@ app.get('/imagine.html', (req, res) => {
 const STUDIO_IMAGE_MODEL = 'grok-imagine-image';
 const STUDIO_IMAGE_COST_USD = 0.02;
 const STUDIO_IMAGE_EDIT_COST_USD = 0.022;
-const STUDIO_IMAGE_LIMITS = { free: 1, plus: 5, pro: 12, max: 25 };
+const mediaAccess = require('./mediaAccess');
 
 async function ensureStudioUsageTable() {
     const pool = auth && typeof auth.getPool === 'function' ? auth.getPool() : null;
@@ -5707,7 +5707,7 @@ function studioAccount(req) {
     const ownerKey = 'u_' + String(user.id);
     const status = plansStore.getStatus(ownerKey) || {};
     const plan = String(status.plan || 'free').toLowerCase();
-    return { user, ownerKey, plan, limit: STUDIO_IMAGE_LIMITS[plan] || STUDIO_IMAGE_LIMITS.free };
+    return { user, ownerKey, plan, mediaLevel: mediaAccess.mediaLevel(plan, plansStore.hasBoughtMediaCredits(ownerKey)) };
 }
 
 async function readStudioUsage(ownerKey) {
@@ -5748,7 +5748,6 @@ app.get('/api/studio/usage', async (req, res) => {
             loggedIn: true,
             plan: account.plan,
             used: usage.used,
-            limit: account.limit,
             remaining: Math.floor(plansStore.getCredits(account.ownerKey).available.media / 2),
             model: STUDIO_IMAGE_MODEL
         });
@@ -5867,11 +5866,21 @@ app.get('/api/studio/credits', (req,res) => {
         const result = plansStore.consumeCredits(account.ownerKey,'mediaUsd',cost,{quoteOnly:true});
         return { credits:result.requiredCredits, affordable:result.ok };
     };
-    const videoModels = studioVideoQuotes(quote);
+    // A locked option keeps its price, so people can see what an upgrade would cost to use.
+    const gated = (price, requiredPlan) => {
+        const locked = !mediaAccess.includes(account.mediaLevel, requiredPlan);
+        return { ...price, requiredPlan, locked, affordable: price.affordable && !locked };
+    };
+    const videoModels = Object.fromEntries(Object.entries(studioVideoQuotes(quote)).map(([model, prices]) => [
+        model, Object.fromEntries(Object.entries(prices).map(([option, price]) => {
+            const [quality, duration] = option.split(':');
+            return [option, gated(price, mediaAccess.videoPlan(model, quality, Number(duration)))];
+        }))
+    ]));
     const video = videoModels.lite;
     const {rateUsd: internalRate, ...credits}=plansStore.getCredits(account.ownerKey);
     const model3dTiers = process.env.TRIPO_API_KEY?.trim()
-        ? Object.fromEntries(Object.entries(studioModel.TIERS).map(([tier, settings]) => [tier, quote(settings.costUsd)]))
+        ? Object.fromEntries(Object.entries(studioModel.TIERS).map(([tier, settings]) => [tier, gated(quote(settings.costUsd), mediaAccess.modelPlan(tier))]))
         : null;
     return res.json({ ...credits, mediaQuotes: {video, videoModels, model3d: model3dTiers?.lite ?? null, model3dTiers, image:quote(STUDIO_IMAGE_COST_USD), imageEdit:quote(STUDIO_IMAGE_EDIT_COST_USD)} });
 });
@@ -5904,6 +5913,12 @@ app.post('/api/studio/generate-video', async (req, res) => {
     const model = String(req.body?.model ?? 'lite');
     const costUsd = Object.hasOwn(VIDEO_MODEL_COSTS, model) ? VIDEO_MODEL_COSTS[model][quality + ':' + duration] : null;
     if (!costUsd || !['9:16', '16:9'].includes(format)) return res.status(400).json({ error: 'Choose a supported video model, length, quality, and format.' });
+    const requiredPlan = mediaAccess.videoPlan(model, quality, duration);
+    if (!mediaAccess.includes(account.mediaLevel, requiredPlan)) {
+        return res.status(403).json(mediaAccess.lockedError(requiredPlan, duration > 30 ? 'A one-minute video'
+            : model === 'heavy' ? 'The Heavy video model' : quality === '1080p' ? '1080p video'
+            : duration > 15 ? 'A 30-second video' : 'Video generation'));
+    }
     if (prompt.length < 3 || prompt.length > 1200) return res.status(400).json({ error: 'Describe the video in 3 to 1200 characters.' });
     if (isBlockedStudioMediaPrompt(prompt)) return res.status(400).json({ error: 'This description is blocked by Studio’s media safety rules. Try a safe subject.' });
     const apiKey = process.env.XAI_API_KEY?.trim() || process.env.GROK_API_KEY?.trim();
@@ -6077,11 +6092,8 @@ app.post('/api/studio/generate-image', async (req, res) => {
             RETURNING images_used, cost_usd
         `, [account.ownerKey, STUDIO_IMAGE_COST_USD]);
         if (!reserved.rows.length) {
-            notifyAccountQuota(req, 'Studio image limit reached',
-                'You have used all ' + account.limit + ' Studio AI images available today on your ' + account.plan + ' plan.',
-                'studio-images:' + new Date().toISOString().slice(0, 10), 'usage_limit');
             plansStore.refundCredits(account.ownerKey,'mediaUsd',STUDIO_IMAGE_COST_USD,imageCharge); imageCharge=null;
-            return res.status(429).json({ error: 'You have reached today\'s Studio image limit.', used: account.limit, limit: account.limit, remaining: 0 });
+            return res.status(503).json({ error: 'Studio usage storage is unavailable.' });
         }
 
         reservedUsage = true;
@@ -6110,7 +6122,6 @@ app.post('/api/studio/generate-image', async (req, res) => {
         return res.json({
             image: { url, mimeType: payload.data[0].mime_type || 'image/jpeg' },
             used,
-            limit: account.limit,
             remaining: Math.floor(plansStore.getCredits(account.ownerKey).available.media / 2),
             model: STUDIO_IMAGE_MODEL
         });
@@ -6165,10 +6176,7 @@ app.post('/api/studio/edit-image', async (req, res) => {
         `, [account.ownerKey, editCostUsd]);
         if (!reserved.rows.length) {
             plansStore.refundCredits(account.ownerKey,'mediaUsd',editCostUsd,imageCharge);
-            notifyAccountQuota(req, 'Studio image limit reached',
-                'You have used all ' + account.limit + ' Studio AI images available today on your ' + account.plan + ' plan.',
-                'studio-images:' + new Date().toISOString().slice(0, 10), 'usage_limit');
-            return res.status(429).json({ error: 'You have reached today\'s Studio image limit.', used: account.limit, limit: account.limit, remaining: 0 });
+            return res.status(503).json({ error: 'Studio usage storage is unavailable.' });
         }
 
         reservedUsage=true;
@@ -6201,7 +6209,6 @@ app.post('/api/studio/edit-image', async (req, res) => {
         return res.json({
             image: { url, mimeType: payload.data[0].mime_type || 'image/jpeg' },
             used,
-            limit: account.limit,
             remaining: Math.floor(plansStore.getCredits(account.ownerKey).available.media / 2),
             model: STUDIO_IMAGE_MODEL,
             edited: true

@@ -206,9 +206,28 @@ function confirmWorkMedia(tool,wallet,signal){
         const prices=wallet.mediaQuotes?.videoModels?.[model]||(model==='lite'?wallet.mediaQuotes?.video:null);
         return prices?.[quality+':'+duration];
     };
+    const planName=value=>({plus:'Plus',pro:'Pro',max:'Max'})[value?.requiredPlan]||'';
+    // Mark what an upgrade would unlock.
+    const markLocked=()=>{
+        if(tool!=='video'&&tool!=='model3d')return;
+        for(const select of form.querySelectorAll('select:not([name=format])'))for(const option of select.options){
+            option.dataset.label??=option.textContent;
+            option.value=option.value;
+            // Judge each option by itself, so choosing Heavy does not relabel every length.
+            const chosen={model:'lite',quality:'480p',duration:'5',[select.name]:option.value};
+            const value=tool==='model3d'?wallet.mediaQuotes?.model3dTiers?.[chosen.tier]:wallet.mediaQuotes?.videoModels?.[chosen.model]?.[chosen.quality+':'+chosen.duration];
+            option.textContent=option.dataset.label+(value?.locked?' · '+planName(value):'');
+        }
+    };
     const update=()=>{
         const value=quote();
-        form.querySelector('p').textContent=value?value.credits+' Media credits · '+wallet.available.media+' available':tool==='model3d'?'This 3D option is currently unavailable.':'Price unavailable';
+        markLocked();
+        if(value?.locked){
+            const link=document.createElement('a');
+            link.href='/upgrade';
+            link.textContent='See plans';
+            form.querySelector('p').replaceChildren(value.requiredPlan==='max'?'Included with Max. ':'Included with '+planName(value)+' and above. ',link);
+        }else form.querySelector('p').textContent=value?value.credits+' Media credits · '+wallet.available.media+' available':tool==='model3d'?'This 3D option is currently unavailable.':'Price unavailable';
         form.querySelector('[value=generate]').disabled=!value?.affordable;
     };
     form.onchange=update;

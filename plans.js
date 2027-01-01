@@ -161,6 +161,7 @@ const PLAN_DEFS = {
     }
 };
 
+const FREE_MEDIA_WELCOME_CREDITS = 20;
 const SHARED_AI_CREDITS_CUTOFF = Date.parse('2026-12-12T17:15:00Z');
 const SHARED_AI_CREDITS_ENABLED = process.env.SHARED_AI_CREDITS !== 'false';
 
@@ -318,6 +319,13 @@ function modesForPlan(planId, customPlan) {
 
 function getProductPricingContext() {
     return {
+        mediaTools: {
+            freeCredits: 'Free: 10 AI credits every month and ' + FREE_MEDIA_WELCOME_CREDITS + ' Media credits once, which do not renew. Images only.',
+            Plus: 'Video with the Lite model up to 720p and 15 seconds. 3D models without texture.',
+            Pro: 'Everything in Plus, 1080p video up to 30 seconds, and 3D models with texture.',
+            Max: 'Everything in Pro, the Heavy video model, and videos up to 60 seconds.',
+            note: 'Media credits are the only limit on how many images and videos can be made.'
+        },
         plans: Object.fromEntries(['plus', 'pro', 'max'].map(id => [PLAN_DEFS[id].label, {
             usdPer30Days: PLAN_DEFS[id].priceUsd,
             usdPerYear: YEARLY_PRICES[id]
@@ -2560,7 +2568,8 @@ function createPlansStore(dataDir, options = {}) {
 
     function ensureStudioWallet(ownerKey) {
         const store=read(), effective=getEffectivePlan(ownerKey);
-        const grants={free:[10,10],plus:[200,100],pro:[400,300],max:[700,500],custom:[0,0]};
+        // Free AI credits renew every month. Free Media credits are a one-time welcome gift.
+        const grants={free:[10,FREE_MEDIA_WELCOME_CREDITS],plus:[200,100],pro:[400,300],max:[700,500],custom:[0,0]};
         const legacyGrants={plus:[50,50],pro:[150,150],max:[250,250]};
         const now=Date.now();
         const started=Date.parse(effective.startsAt||'');
@@ -2575,11 +2584,14 @@ function createPlansStore(dataDir, options = {}) {
         let changed = firstMonthlyGrant;
         if (effective.plan === 'free' && (firstMonthlyGrant || c.freeCreditWeek !== month)) {
             c.freeStudioAi = grants.free[0];
-            c.freeMedia = grants.free[1];
+            // Accounts that already received free Media credits keep what is left of them.
+            if (firstMonthlyGrant && !c.freeMediaGranted) c.freeMedia = grants.free[1];
+            c.freeMediaGranted = true;
             c.freeCreditWeek = month;
             changed = true;
         } else if (effective.plan !== 'free' && (firstMonthlyGrant || c.freeCreditWeek !== month)) {
-            if (!firstMonthlyGrant) { c.freeStudioAi = 0; c.freeMedia = 0; }
+            if (!firstMonthlyGrant) c.freeStudioAi = 0;
+            c.freeMediaGranted = true;
             c.freeCreditWeek = month;
             changed = true;
         }
@@ -2726,7 +2738,7 @@ function createPlansStore(dataDir, options = {}) {
         }
         const freeCents = Math.max(0, Number(receipt?.fromFree) || 0);
         const freeKey = monthlyKey === 'monthlyMedia' ? 'freeMedia' : monthlyKey ? 'freeStudioAi' : null;
-        if (freeKey && freeCents && receipt.freeWeek === c.freeCreditWeek) c[freeKey] = (Number(c[freeKey]) || 0) + freeCents;
+        if (freeKey && freeCents && (freeKey === 'freeMedia' || receipt.freeWeek === c.freeCreditWeek)) c[freeKey] = (Number(c[freeKey]) || 0) + freeCents;
         const topupCents=Math.max(0,amount-monthly-customCents-freeCents);
         c[key]=roundUsd((Number(c[key])||0)+topupCents/100);read().credits[ownerKey]=c;save();flushSync();return c;
     }
@@ -2771,6 +2783,12 @@ function createPlansStore(dataDir, options = {}) {
             totalNanoUsd: ledger?.total || 0, carriedNanoUsd: ledger?.remainder || 0,
             credits: ledger?.credits || 0, entries: ledger?.entries.filter(entry => entry.usage) || []
         };
+    }
+
+    /** True while the account still holds Media credits that were bought or granted, not included in a plan. */
+    function hasBoughtMediaCredits(ownerKey) {
+        const c = ensureStudioWallet(ownerKey);
+        return Number(c.mediaUsd) > 0 || pruneCustomCreditLots(c, 'mediaCustomLots').some(lot => lot.amountUsd > 0);
     }
 
     function getCredits(ownerKey){
@@ -3882,6 +3900,7 @@ function createPlansStore(dataDir, options = {}) {
         getMyPlan,
         getPayment,
         getCredits,
+        hasBoughtMediaCredits,
         accountRestriction, updateAccountRestriction, flagExcessivePayments, listAccountRestrictions,
         consumeCredits,
         debitAiModelUsage,

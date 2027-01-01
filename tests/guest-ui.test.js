@@ -17,9 +17,14 @@ test('guests see a settled plan and a log in link instead of loading placeholder
 test('advertised image counts match the charged price', () => {
     const cost = Number(read('server.js').match(/STUDIO_IMAGE_COST_USD = ([\d.]+)/)[1]) * 100;
     const upgrade = read('public/upgrade.html');
-    const plans = [...upgrade.matchAll(/\+ (\d+) Media credits per month', ok: true \},\s*\{ text: 'Media credits cover up to (\d+) images'/g)];
+    const plans = [...upgrade.matchAll(/\+ (\d+) Media credits per month', ok: true \},\s*\{ text: 'Up to (\d+) images or (\d+) short videos'/g)];
     assert.equal(plans.length, 3);
-    for (const [, credits, images] of plans) assert.equal(Number(credits) / cost, Number(images));
+    // A short video is the cheapest HD clip: five seconds at 720p.
+    const video = Math.round(require('../studioVideo').VIDEO_MODEL_COSTS.lite['720p:5'] * 100);
+    for (const [, credits, images, videos] of plans) {
+        assert.equal(Number(credits) / cost, Number(images));
+        assert.equal(Math.floor(Number(credits) / video), Number(videos));
+    }
 });
 
 test('the offline page loads nothing from the network', () => {

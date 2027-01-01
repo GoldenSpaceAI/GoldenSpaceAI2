@@ -544,7 +544,7 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
     </div>
     <div class="free-strip" id="freeRef" aria-label="Free plan">
       <strong>Free</strong>
-      <span>Fast · 10 AI credits/month · 10 Media credits/month · Talk 1 min/week</span>
+      <span>Fast · 10 AI credits every month · 20 Media credits once · Talk 1 min/week</span>
     </div>
   </section>
 
@@ -584,6 +584,7 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
 
       <div class="custom-wizard-panel" id="customStep2" hidden>
         <h4>2. AI and Media credits</h4>
+        <p class="custom-step-help">Custom plans and bought Media credits also unlock Full HD video up to 30 seconds and textured 3D models.</p>
         <p class="custom-step-help">Choose separate credit balances and how long they stay available.</p>
         <div class="custom-grid">
           <div class="custom-field"><label for="customStudioCredits">AI credits</label><input type="number" id="customStudioCredits" min="0" max="10000" step="1" placeholder="0"></div>
@@ -745,7 +746,10 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
       bullets: [
         { text: 'Fast + Thinking', ok: true },
         { text: '200 AI credits + 100 Media credits per month', ok: true },
-        { text: 'Media credits cover up to 50 images', ok: true },
+        { text: 'Up to 50 images or 6 short videos', ok: true },
+        { text: 'AI video in HD, up to 15 seconds', ok: true },
+        { text: '3D models', ok: true },
+        { text: '5 Word, PowerPoint or PDF files every 3 days', ok: true },
         { text: 'Talk (Live / speak-aloud): 5 min / 30 days', ok: true },
       ]
     },
@@ -760,7 +764,10 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
       bullets: [
         { text: 'Fast + Thinking + Expert 4', ok: true },
         { text: '400 AI credits + 300 Media credits per month', ok: true },
-        { text: 'Media credits cover up to 150 images', ok: true },
+        { text: 'Up to 150 images or 20 short videos', ok: true },
+        { text: 'AI video in Full HD, up to 30 seconds', ok: true },
+        { text: '3D models with color and texture', ok: true },
+        { text: '10 Word, PowerPoint or PDF files every 3 days', ok: true },
         { text: 'Talk (Live / speak-aloud): 10 min / 30 days', ok: true },
       ]
     },
@@ -775,7 +782,10 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
       bullets: [
         { text: 'Fast + Thinking + Expert 4 + Expert 16', ok: true },
         { text: '700 AI credits + 500 Media credits per month', ok: true },
-        { text: 'Media credits cover up to 250 images', ok: true },
+        { text: 'Up to 250 images or 33 short videos', ok: true },
+        { text: 'Heavy video model, up to 60 seconds', ok: true },
+        { text: '3D models with color and texture', ok: true },
+        { text: 'Unlimited Word, PowerPoint and PDF files', ok: true },
         { text: 'Talk (Live / speak-aloud): 20 min / 30 days', ok: true },
       ]
     }
@@ -783,17 +793,28 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
   const comparisonRows = [
     ['AI models', 'Fast', ...PLANS.map(plan => plan.modes.filter(mode => mode.on).map(mode => mode.text).join(', '))],
     ['AI credits', '10 per month', '200 per month', '400 per month', '700 per month'],
-    ['Media credits', '10 per month', '100 per month', '300 per month', '500 per month'],
-    ['Images (2 Media credits each)', 'Up to 5 per month', 'Up to 50 per month', 'Up to 150 per month', 'Up to 250 per month'],
+    ['Media credits', '20 once', '100 per month', '300 per month', '500 per month'],
+    ['Images (2 Media credits each)', 'Yes', 'Yes', 'Yes', 'Yes'],
+    ['AI video', 'No', 'Lite model', 'Lite model', 'Lite and Heavy models'],
+    ['Video quality', 'No', 'Up to 720p', 'Up to 1080p', 'Up to 1080p'],
+    ['Video length', 'No', 'Up to 15 seconds', 'Up to 30 seconds', 'Up to 60 seconds'],
+    ['3D models', 'No', 'Without texture', 'With texture', 'With texture'],
+    ['Word, PowerPoint and PDF files', '2 every 3 days', '5 every 3 days', '10 every 3 days', 'Unlimited'],
     ['Live and speak-aloud', '1 min/week', '5 min/period', '10 min/period', '20 min/period'],
   ];
   const compareButton = document.getElementById('comparePlans');
+  const comparisonSection = document.getElementById('planComparison');
+  function labelCompareButton() {
+    compareButton.setAttribute('aria-expanded', String(!comparisonSection.hidden));
+    compareButton.textContent = comparisonSection.hidden ? 'Compare plans & details' : 'Hide plan comparison';
+  }
   compareButton.onclick = () => {
-    const comparison = document.getElementById('planComparison');
-    comparison.hidden = !comparison.hidden;
-    compareButton.setAttribute('aria-expanded', String(!comparison.hidden));
-    compareButton.textContent = comparison.hidden ? 'Compare plans & details' : 'Hide plan comparison';
+    comparisonSection.hidden = !comparisonSection.hidden;
+    labelCompareButton();
   };
+  // Other scripts on this page can open the table too.
+  new MutationObserver(labelCompareButton).observe(comparisonSection, { attributes: true, attributeFilter: ['hidden'] });
+  labelCompareButton();
   function renderComparison() {
     const prices = ['Price (USD)', 'Free', ...PLANS.map(plan => '$' + priceFor(plan) + (billingPeriod === 'yearly' ? '/year' : '/30 days'))];
     const rows = [prices, ...comparisonRows];
@@ -1101,7 +1122,7 @@ body.gsa-upgrade main{max-width:1140px;padding-top:48px}
     const root = document.getElementById('plans');
     root.innerHTML = PLANS.map(p => {
       const modes = (p.modes || []).filter(m => m.on).map(m => '<span class="mode-pill">' + m.text + '</span>').join('');
-      const lis = p.bullets.filter(b => b.ok).filter(b => /AI credits|images|Talk/.test(b.text)).map(b => '<li>' + b.text + '</li>').join('');
+      const lis = p.bullets.filter(b => b.ok).filter((_, index) => index > 0).map(b => '<li>' + b.text + '</li>').join('');
       return '<button type="button" class="plan-card' + (p.featured ? ' featured' : '') + '" data-id="' + p.id + '" aria-label="' + p.label + ' plan $' + priceFor(p) + '">' +
         (p.featured ? '<span class="badge">Most popular</span>' : '') +
         '<div class="head"><h3>' + p.label + '</h3><span class="select-mark">Selected</span></div>' +

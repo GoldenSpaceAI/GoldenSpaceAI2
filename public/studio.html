@@ -55,7 +55,7 @@ button,input,textarea{font:inherit}.app{height:100dvh;display:grid;grid-template
 <script src="/presentation-design.js?v=2"></script>
 <script src="/presentation-composer.js?v=3"></script>
 <link rel="stylesheet" href="/presentation-composer.css?v=1">
-<script src="/language.js?v=20270101" defer></script>
+<script src="/language.js?v=20270101-2" defer></script>
 <link rel="stylesheet" href="/video-availability.css?v=3">
 <script src="/video-availability.js?v=2" defer></script>
 <link rel="stylesheet" href="/studio-workspace.css?v=1">
@@ -996,7 +996,7 @@ async function createVideo(topic,details){
  const selectedQuote=()=>quotes[modelInput.value]?.[qualityInput.value+':'+durationInput.value];
  const update=()=>{
   const quote=selectedQuote(),cost=quote?.credits;
-  costLabel.textContent=cost==null?'Price unavailable':cost+' credits';
+  costLabel.textContent=cost==null?'Price unavailable':quote.locked?'Included with '+{plus:'Plus and above',pro:'Pro and above',max:'Max'}[quote.requiredPlan]:cost+' credits';
   confirm.disabled=closed||!quote?.affordable;
   if(awaitingConfirmation&&busy)$('send').disabled=!confirm.disabled;
   balanceLabel.textContent=Number.isFinite(balance)
@@ -1023,7 +1023,7 @@ async function createVideo(topic,details){
   quotes=credits.mediaQuotes?.videoModels||{lite:credits.mediaQuotes?.video||{}};
   balance=Number(credits.available?.media??0);
  }catch(e){}
- if(!Number.isFinite(balance)||!Object.values(quotes).some(quote=>quote.affordable)){
+ if(!Number.isFinite(balance)||!Object.values(quotes).some(options=>Object.values(options).some(quote=>quote.affordable||quote.locked))){
   showUnavailable();
   return;
  }

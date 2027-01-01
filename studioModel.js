@@ -7,6 +7,8 @@ const { Readable } = require('node:stream');
 const { randomUUID } = require('node:crypto');
 const { setTimeout: delay } = require('node:timers/promises');
 
+const { modelPlan, includes, lockedError } = require('./mediaAccess');
+
 const TIERS = Object.freeze({
     lite: Object.freeze({ texture: false, costUsd: 0.10 }),
     heavy: Object.freeze({ texture: true, costUsd: 0.20 })
@@ -209,6 +211,10 @@ function mount(app, { getPool, studioAccount, plansStore, debitStudioMedia, send
         const tier = req.body?.tier ?? 'lite';
         if (typeof tier !== 'string' || !Object.hasOwn(TIERS, tier)) {
             return res.status(400).json({ error: 'Choose with or without texture.' });
+        }
+        const requiredPlan = modelPlan(tier);
+        if (!includes(account.mediaLevel, requiredPlan)) {
+            return res.status(403).json(lockedError(requiredPlan, tier === 'heavy' ? 'A 3D model with texture' : '3D model generation'));
         }
         const { texture, costUsd } = TIERS[tier];
         const key = process.env.TRIPO_API_KEY?.trim();

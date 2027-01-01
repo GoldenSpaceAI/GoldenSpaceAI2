@@ -175,7 +175,8 @@ async function videoRoutes(t, { failSave = false, failFirstFlush = false, genera
         app: target, crypto, console: { info() {}, error() {} },
         process: { env: paused ? { XAI_API_KEY: 'mock' } : { XAI_API_KEY: 'mock', VIDEO_GENERATION_PAUSED: 'false' } },
         auth: { getPool: () => pool },
-        studioAccount: req => req.get('X-Test-Owner') ? { ownerKey: req.get('X-Test-Owner') } : null,
+        studioAccount: req => req.get('X-Test-Owner') ? { ownerKey: req.get('X-Test-Owner'), mediaLevel: req.get('X-Test-Level') || 'max' } : null,
+        mediaAccess: require('../mediaAccess'),
         isBlockedStudioMediaPrompt: () => false,
         plansStore: {
             consumeCredits() { calls.debit++; return { ok: true, requiredCredits: 10 }; },
@@ -268,4 +269,20 @@ test('pausing video generation blocks new requests before debiting and keeps sav
     assert.deepEqual(calls, { render: 1, save: 2, debit: 1, refund: 0, flush: 1 });
     const playback = await request(completed.videoUrl);
     assert.deepEqual(Buffer.from(await playback.arrayBuffer()), mp4);
+});
+
+test('a locked clip is refused before any credits or provider request', async t => {
+    const { calls, request } = await videoRoutes(t);
+    const send = (body, level) => request('/api/studio/generate-video', {
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Test-Level': level },
+        body: JSON.stringify({ prompt: 'A moving shadow', quotedCredits: 10, ...body })
+    });
+    for (const [body, level, requiredPlan] of [[{}, 'free', 'plus'], [{ quality: '1080p' }, 'plus', 'pro'], [{ model: 'heavy' }, 'pro', 'max']]) {
+        const response = await send(body, level);
+        assert.equal(response.status, 403);
+        const result = await response.json();
+        assert.deepEqual([result.code, result.requiredPlan], ['plan_required', requiredPlan]);
+    }
+    assert.deepEqual([calls.debit, calls.render], [0, 0]);
+    assert.ok((await send({}, 'plus')).ok);
 });

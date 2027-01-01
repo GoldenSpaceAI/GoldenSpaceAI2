@@ -43,7 +43,7 @@
   });
 })();
 
-(function(){var s=document.createElement('script');s.src='/language.js?v=20261231';document.head.appendChild(s);})();
+(function(){var s=document.createElement('script');s.src='/language.js?v=20270101';document.head.appendChild(s);})();
 
 /* Compact navigation for public pages on phones. */
 document.addEventListener('DOMContentLoaded', function () {

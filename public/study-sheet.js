@@ -15,10 +15,17 @@
             /\b(?:whiteboard|white page)\b/i.test(prompt);
     }
 
+    // A sum or a one-line question needs an answer, not a lesson.
+    function wantsShortAnswer(prompt) {
+        return /\b(?:(?:in|with) (?:one|a single|1) (?:line|sentence|word)|one[- ](?:line|sentence|word) answer|(?:just|only) (?:the|give me the) answer|answer (?:briefly|only)|short answer only)\b/i.test(prompt) ||
+            /^(?:please\s+)?(?:what(?:['’]s| is)|calculate|compute|solve)?\s*[-+−(]*\d[\d\s.,()+\-−*×x÷/^%]*(?:=\s*)?\??$/i.test(prompt);
+    }
+
     function shouldGuide(input) {
         const prompt = text(input, 4000);
         if (!prompt || /\b(?:text[ -]only|plain text|no (?:visuals?|diagrams?|worksheets?|(?:study )?(?:guides?|sheets?))|without (?:a |an |any )?(?:visuals?|diagrams?|worksheets?|(?:study )?(?:guides?|sheets?)))\b/i.test(prompt)) return false;
         if (wantsShowcase(prompt)) return true;
+        if (wantsShortAnswer(prompt)) return false;
         if (/\b(?:explain|teach|walk me through|help me understand|break down)\b/i.test(prompt)) return true;
         return /^(?:please\s+)?(?:how (?:does|do|did)\b|why\b|what (?:is|are)\b|(?:can you )?show me how\b)/i.test(prompt) &&
             !/^(?:please\s+)?(?:how (?:do|can) (?:i|we)\b|what (?:is|are) (?:my|your|the current|the latest|the price|the weather)\b)/i.test(prompt);

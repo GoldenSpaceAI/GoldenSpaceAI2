@@ -68,7 +68,7 @@ function providerError(stage, response, data) {
 
 const RETRYABLE_POLL_STATUS = new Set([408, 429, 500, 502, 503, 504]);
 
-async function submitScene({ apiKey, prompt, quality, duration, format, model, fetchImpl }) {
+async function submitScene({ apiKey, prompt, quality, duration, format, model, imageUrl, fetchImpl }) {
     const headers = { Authorization: 'Bearer ' + apiKey };
     // A submission may already have incurred a charge when its response is lost.
     // Retry only status reads for a known request ID.
@@ -79,7 +79,9 @@ async function submitScene({ apiKey, prompt, quality, duration, format, model, f
             headers: { ...headers, 'Content-Type': 'application/json' },
             body: JSON.stringify({
                 model: VIDEO_MODELS[model].apiModel,
-                prompt, duration, resolution: quality, aspect_ratio: format
+                prompt, duration, resolution: quality,
+                // A picture that is being animated keeps its own shape.
+                ...(imageUrl ? { image: { url: imageUrl } } : { aspect_ratio: format })
             }),
             signal: AbortSignal.timeout(30000)
         });

@@ -88,9 +88,10 @@ function renderGeneratedWorkMedia(media,url){
     ].filter(Boolean).join(' · '):'';
     const icon=video?'<rect x="3" y="5" width="18" height="14" rx="3"/><path d="m10 9 5 3-5 3z"/>':'<rect x="3" y="4" width="18" height="16" rx="3"/><path d="m4 16 5-5 4 4 2-2 5 5"/><circle cx="16" cy="9" r="1"/>';
     const stage=video?'':'<button type="button" class="work-result-image" data-url="'+src+'" data-kind="image" onclick="previewWorkMedia(this)" aria-label="Open image preview"><img loading="lazy" decoding="async" referrerpolicy="no-referrer" src="'+src+'" alt="Generated image"></button>';
-    const actions=video
+    const keep='<button type="button" data-url="'+src+'" data-kind="'+(video?'video':'image')+'" onclick="window.GoldenoStudioChat?.openMedia(this)">Preview &amp; share</button>';
+    const actions=keep+(video
         ? '<a href="'+src+'" target="_blank" rel="noopener noreferrer">Open video</a><a href="'+escapeAttr(videoDownloadUrl(url))+'" download>Download video</a>'
-        : '<button type="button" data-url="'+src+'" data-kind="image" onclick="previewWorkMedia(this)">Open preview</button>';
+        : '<button type="button" data-url="'+src+'" data-kind="image" onclick="previewWorkMedia(this)">Open preview</button>');
     return '<section class="work-media-result" aria-label="'+title+'"><header class="work-result-heading"><span class="work-result-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">'+icon+'</svg></span><div><strong>'+title+'</strong>'+(details?'<small>'+details+'</small>':'')+'</div></header>'+stage+
         '<footer class="work-result-actions">'+actions+'</footer></section>';
 }
@@ -107,7 +108,8 @@ function renderWorkMedia(media){
     if (media.kind === 'model3d' && /^\/api\/studio\/3d-models\/[a-f0-9-]{36}$/i.test(media.url || '')) {
         const src = escapeAttr(media.url);
         return '<section class="work-media-result"><header class="work-result-heading"><strong>3D model</strong></header>'+
-            '<div class="work-result-actions"><button type="button" data-url="'+src+'" onclick="previewWorkModel(this)">Open 3D preview</button>'+
+            '<div class="work-result-actions"><button type="button" data-url="'+src+'" data-kind="model3d" onclick="window.GoldenoStudioChat?.openMedia(this)">Preview &amp; share</button>'+
+            '<button type="button" data-url="'+src+'" onclick="previewWorkModel(this)">Open 3D preview</button>'+
             '<a href="'+src+'" download="goldeno-model.glb">Download GLB</a></div></section>';
     }
     const generated=generatedWorkMedia(media);
@@ -164,6 +166,8 @@ function updateWorkVideo(chatId,message,content,media=message.workMedia){
 function showWorkVideoResult(chatId,message,result){
     if(result.status==='completed'&&safeMediaUrl(result.videoUrl,'video')){
         updateWorkVideo(chatId,message,'Generated video',{...message.workMedia,kind:'video',url:result.videoUrl});
+        const asked=chats[chatId]?.messages[chats[chatId].messages.indexOf(message)-1]?.content;
+        void window.GoldenoStudio?.showMedia({kind:'video',url:result.videoUrl},asked,currentChatId===chatId);
         void loadPlanStatus();
         return true;
     }
@@ -189,7 +193,7 @@ async function checkWorkVideo(button){
         button.disabled=false;
     }
 }
-function confirmWorkMedia(tool,wallet,signal){
+function confirmWorkMedia(tool,wallet,signal,animate){
     const dialog=document.createElement('dialog');
     dialog.className='native-media-dialog';
     dialog.setAttribute('aria-labelledby','mediaConfirmTitle');
@@ -214,7 +218,7 @@ function confirmWorkMedia(tool,wallet,signal){
             option.dataset.label??=option.textContent;
             option.value=option.value;
             // Judge each option by itself, so choosing Heavy does not relabel every length.
-            const chosen={model:'lite',quality:'480p',duration:'5',[select.name]:option.value};
+            const chosen={model:animate?settings().model:'lite',quality:'480p',duration:'5',[select.name]:option.value};
             const value=tool==='model3d'?wallet.mediaQuotes?.model3dTiers?.[chosen.tier]:wallet.mediaQuotes?.videoModels?.[chosen.model]?.[chosen.quality+':'+chosen.duration];
             option.textContent=option.dataset.label+(value?.locked?' · '+planName(value):'');
         }
@@ -230,6 +234,12 @@ function confirmWorkMedia(tool,wallet,signal){
         }else form.querySelector('p').textContent=value?value.credits+' Media credits · '+wallet.available.media+' available':tool==='model3d'?'This 3D option is currently unavailable.':'Price unavailable';
         form.querySelector('[value=generate]').disabled=!value?.affordable;
     };
+    if(animate){
+        // The picture keeps its own shape, and one clip is the longest a single picture can drive.
+        form.querySelector('h2').textContent='Make the picture move';
+        form.querySelector('[name=format]').closest('label').hidden=true;
+        for(const option of [...form.querySelector('[name=duration]').options])if(Number(option.value)>15)option.remove();
+    }
     form.onchange=update;
     update();
     document.body.append(dialog);
@@ -246,9 +256,15 @@ function confirmWorkMedia(tool,wallet,signal){
         dialog.showModal();
     });
 }
-async function sendWorkMedia(tool,text){
+async function sendWorkMedia(tool,text,picture){
     const id=currentChatId,chat=chats[id],input=document.getElementById('messageInput');
     if(!chat||isSending)return;
+    // "animate" is the video tool starting from a picture.
+    const animate=tool==='animate';
+    if(animate){
+        if(window.GoldenoVideo?.openIfPaused())return;
+        tool='video';
+    }
     const controller=new AbortController();
     streamAbort=controller;
     setSending(true);
@@ -268,7 +284,7 @@ async function sendWorkMedia(tool,text){
         if(tool==='edit-image'&&!source)throw Error('Generate an image in this conversation first.');
         if(tool!=='search'){
             const wallet=await workRequest('/api/studio/credits',controller.signal);
-            options=await confirmWorkMedia(tool,wallet,controller.signal);
+            options=await confirmWorkMedia(tool,wallet,controller.signal,animate);
             if(!options)return;
         }
         clearComposerTool();
@@ -297,7 +313,7 @@ async function sendWorkMedia(tool,text){
             videoMessage=append('ai','Starting video…',{kind:'video-job',jobId,quality:options.quality,duration,format:options.format,model:options.model});
             let result;
             try{
-                result=await workRequest('/api/studio/generate-video',AbortSignal.any([controller.signal,AbortSignal.timeout(20000)]),{prompt:text,...options,duration,jobId});
+                result=await workRequest('/api/studio/generate-video',AbortSignal.any([controller.signal,AbortSignal.timeout(20000)]),{prompt:text,...options,duration,jobId,...(animate?{imageUrl:picture}:{})});
             }catch(error){
                 if(controller.signal.aborted)throw error;
                 if(error.code==='video_generation_paused'){
@@ -369,6 +385,7 @@ async function sendWorkMedia(tool,text){
             })).filter(item => safeMediaUrl(item.url,item.kind)).slice(0,8) };
         }
         append('ai',tool==='search'?(media.items.length?'I found '+(media.items[0].kind==='video'?'these clips.':'these photos.'):'No media found. Try a different keyword or specify photos or video clips.'):(media.kind==='video'?'Generated video':media.kind==='model3d'?'Your 3D model is ready.':media.edited?'Edited image':'Generated image'),media);
+        if(media.kind)void window.GoldenoStudio?.showMedia(media,text,currentChatId===id);
         void loadPlanStatus();
     }catch(error){
         if(videoMessage)updateWorkVideo(id,videoMessage,controller.signal.aborted?'Stopped waiting. Check this request to see when your video is ready.':error.message);

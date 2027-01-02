@@ -4422,7 +4422,13 @@ html:not(.light) .quiz-card{color:#f4f0e7}html.light .quiz-card{color:#201b12;ba
   <link rel="stylesheet" href="/chat-work.css">
   <link rel="stylesheet" href="/studio-publishing.css?v=2">
   <script defer src="/studio-publishing.js?v=3"></script>
-  <script defer src="/chat-work.js?v=5"></script>
+  <link rel="stylesheet" href="/artifacts.css?v=1">
+  <script defer src="/artifacts-core.js?v=1"></script>
+  <script defer src="/artifacts-view.js?v=1"></script>
+  <script defer src="/artifacts-panel.js?v=1"></script>
+  <script defer src="/artifacts-chat.js?v=1"></script>
+  <script defer src="/artifacts-side.js?v=1"></script>
+  <script defer src="/chat-work.js?v=6"></script>
   <link rel="stylesheet" href="/product.css?v=20270101-1">
 <style id="live-professional-polish">
 .live-page{background:radial-gradient(900px 520px at 50% 8%,rgba(212,175,55,.09),transparent 62%),var(--bg,#0a0a0a)}
@@ -4874,7 +4880,7 @@ body.gsa-chat .message.ai .ai-block{padding-inline-start:0;border-inline-start:0
 .mode-picker button[aria-pressed=true],.mode-picker button:hover{border-color:var(--product-accent)}
 .mode-picker strong,.mode-picker small{display:block}.mode-picker small{margin-top:6px;line-height:1.4;color:var(--text-muted)}
 @media(max-width:600px){.mode-picker{grid-template-columns:1fr}.mode-picker button{padding:11px 14px}.mode-picker small{margin-top:2px}}
-</style><link rel="stylesheet" href="/native-work.css?v=12"><link rel="stylesheet" href="/video-availability.css?v=3"><script src="/video-availability.js?v=2" defer></script><script id="welcomeToolsScript" src="/native-work.js?v=25" defer></script><style>
+</style><link rel="stylesheet" href="/native-work.css?v=12"><link rel="stylesheet" href="/video-availability.css?v=3"><script src="/video-availability.js?v=2" defer></script><script id="welcomeToolsScript" src="/native-work.js?v=26" defer></script><style>
 .home-suggestions{grid-row:3;display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 0}
 .home-suggestions button{border:1px solid var(--product-line);border-radius:12px;padding:9px 13px;min-height:42px;background:var(--product-surface);color:var(--product-ink);font:500 .88rem Inter,system-ui,sans-serif;cursor:pointer}
 .home-suggestions button:hover,.home-suggestions button:focus-visible{border-color:var(--product-accent);background:var(--product-accent-wash)}
@@ -5112,6 +5118,7 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
                 <nav class="drawer-nav" aria-label="Workspace">
                     <a class="imagine-nav-link" href="/profile" aria-label="Open profile"><span aria-hidden="true">◉</span><span>Profile</span></a>
                     <a class="imagine-nav-link" href="/games"><span aria-hidden="true">◇</span><span>Games</span></a>
+                    <a class="imagine-nav-link" href="#" onclick="closeChatsPanel(); window.GoldenoStudio?.showList(); return false;"><span aria-hidden="true">▣</span><span>My artifacts</span></a>
                 </nav>
                 <div class="projects-section">
                     <div class="projects-section-head"><span>Projects</span><button type="button" onclick="openProjectEditor()" aria-label="Create project" title="Create project">+</button></div>
@@ -5165,6 +5172,10 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
                     <button type="button" class="jump-latest" id="jumpLatestBtn" onclick="jumpToLatest()" aria-label="Jump to latest">↓</button>
 <nav class="study-tool-dock" data-study-only hidden aria-label="Study tools"><span>STUDY WORKSPACE</span><button type="button" onclick="studyTool('sheet')">Guided study sheet</button><button type="button" onclick="studyTool('flashcards')">Flashcards</button><button type="button" onclick="studyTool('notes')">Notes</button><button type="button" onclick="studyTool('graph')">Graph</button><button type="button" onclick="studyTool('exam')">Practice exam</button></nav>
                     <div class="writing-entry" id="writingEntry">
+                        <button class="writing-launch ga-side-launch" type="button" aria-haspopup="dialog" title="Ask something else without stopping the main chat" onclick="window.GoldenoSideChat?.toggle()">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 4H6a3 3 0 0 0-3 3v6a3 3 0 0 0 3 3v4l4-4h3"/><path d="M14 9h4a3 3 0 0 1 3 3v3a3 3 0 0 1-3 3v3l-3-3h-1a3 3 0 0 1-3-3v-3a3 3 0 0 1 3-3z"/></svg>
+                            <span>Side chat</span>
+                        </button>
                         <button class="writing-launch" type="button" id="writingExpand" aria-haspopup="dialog" aria-controls="chatWriting">
                             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6m0-6-7 7M10 20H4v-6m0 6 7-7"/></svg>
                             <span>Expand editor</span>
@@ -6983,6 +6994,7 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
 
         function createNewChat(options) {
             if (chatInitializationPending || (isPrivateChat() && isSending)) return;
+            window.GoldenoStudio?.close();
             const id = 'chat_' + crypto.randomUUID();
             const now = new Date().toISOString();
             chats[id] = { name: 'New Chat', messages: [], createdAt: now, updatedAt: now,
@@ -7107,6 +7119,7 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
         function switchChat(id) {
             if (isPrivateChat() && isSending) return;
             if (document.getElementById('chatWorkPreview').open) closeChatWorkPreview();
+            window.GoldenoStudio?.close();
             currentChatId = id;
             loadChat();
             renderChatsList();
@@ -8226,6 +8239,7 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
 
         function setSending(on) {
             isSending = on;
+            window.GoldenoSideChat?.update(on);
             const btn = document.getElementById('sendBtn');
             if (!btn) return;
             if (on) {
@@ -8290,12 +8304,14 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
                 workAcknowledgement: extra?.workKind ? true : undefined,
                 workEditVersion: extra?.workEditVersion || undefined,
                 gameDiscussion: extra?.gameDiscussion || undefined,
+                artifact: extra?.studio ? { type: extra.studio.type, current: extra.studio.edit
+                    ? { title: extra.studio.edit.title, content: extra.studio.edit.content } : undefined } : undefined,
                 rollingSummary: c.rollingSummary || '',
                 summaryMessageCount: Number(c.summaryMessageCount) || 0,
                 customInstructions: liveAwareInstructions() + (liveModeActive ? '' : window.WritingDrafts?.instruction || '') + (function() {
                     const messages = (extra && extra.messages) ? extra.messages : c.messages;
                     const latestUser = messages.slice().reverse().find(function(m) { return m && m.role === 'user'; });
-                    if (!latestUser || extra?.workKind) return '';
+                    if (!latestUser || extra?.workKind || extra?.studio) return '';
                     if (extra?.guidedStudy) return '\n\n' + interactiveVisualizationInstruction();
                     const command = chatCommand(latestUser.content);
                     if (command) return '\n\n' + chatCommands[command][1] + (!liveModeActive && !['stickynotes','flashcards'].includes(command) ? '\n' + interactiveVisualizationInstruction() : '');
@@ -8335,6 +8351,7 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
                 const { runnablePreview, workArtifact, ...message } = turn;
                 return message;
             });
+            body.messages = window.GoldenoStudioChat?.history(body.messages, !!extra?.studio?.edit) || body.messages;
             const latestUser = body.messages.findLastIndex(turn => turn?.role === 'user');
             if (isLoggedIn()) {
                 body.messages = body.messages.map((turn, index) => {
@@ -8500,23 +8517,30 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
             }
             const explicitCodeTool = !liveModeActive && !opts.skipUserAppend && nativeWorkTool === 'code';
             if(!liveModeActive && !opts.skipUserAppend && text){
-                const tool=nativeWorkTool||workToolFor(text);
+                const pictureAsk=!nativeWorkTool && isLoggedIn()
+                    ? window.GoldenoStudioChat?.media(text, chats[currentChatId]?.messages || [], !!imgToSend || !!attachedFileMeta) : null;
+                if(pictureAsk?.refuse){
+                    showToast(pictureAsk.refuse,'warn');
+                    restoreForcedModel();
+                    return;
+                }
+                const tool=nativeWorkTool||workToolFor(text)||pictureAsk?.tool;
                 if(tool==='video' && window.GoldenoVideo?.openIfPaused()){
                     restoreForcedModel();
                     return;
                 }
-                if (isPrivateChat() && ['image', 'video', 'edit-image', 'model3d'].includes(tool)) {
+                if (isPrivateChat() && ['image', 'video', 'edit-image', 'model3d', 'animate'].includes(tool)) {
                     showToast('Open a regular chat to generate media. Media is saved to your profile.', 'warn');
                     restoreForcedModel();
                     return;
                 }
-                if(['image','video','search','edit-image','model3d'].includes(tool) && !isLoggedIn()){
+                if(['image','video','search','edit-image','model3d','animate'].includes(tool) && !isLoggedIn()){
                     showToast('Sign in to create with Work.','err');
                     restoreForcedModel();
                     return;
                 }
-                if(['image','video','search','edit-image','model3d'].includes(tool)){
-                    try{await sendWorkMedia(tool,text)} finally{restoreForcedModel()}
+                if(['image','video','search','edit-image','model3d','animate'].includes(tool)){
+                    try{await sendWorkMedia(tool,text,pictureAsk?.picture)} finally{restoreForcedModel()}
                     return;
                 }
                 if(tool==='presentation'&&!requestedDocumentFormats(text)?.includes('pptx'))text='Create a PowerPoint presentation: '+text;
@@ -8671,23 +8695,26 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
                 workKind = build ? 'game' : null;
                 gameDiscussion = !build;
             }
-            const requestedFiles = requestedDocumentFormats(prompt);
-            const sheetRequested = lastUserForQuiz?.studyKind === 'sheet' || (!lastUserForQuiz?.studyKind && requestsStudySheet(prompt));
-            const expectedStudy = !liveModeActive && !workKind && !sheetRequested && !requestedFiles ? requestedStudyArtifact(chats[currentChatId].messages) : '';
-            const automaticGuide = !gameDiscussion && !isQuizGenerationRequest(prompt) && !requestedDocumentFormats(prompt) &&
+            const studioAsk = !liveModeActive && !workKind && !gameDiscussion && selectedTool === 'auto' && !chatCommand(prompt) &&
+                !lastUserForQuiz?.explicitCodeTool && chats[currentChatId].mode !== 'study'
+                ? await window.GoldenoStudioChat?.request(prompt, conversation) : null;
+            const requestedFiles = studioAsk ? null : requestedDocumentFormats(prompt);
+            const sheetRequested = !studioAsk && (lastUserForQuiz?.studyKind === 'sheet' || (!lastUserForQuiz?.studyKind && requestsStudySheet(prompt)));
+            const expectedStudy = !studioAsk && !liveModeActive && !workKind && !sheetRequested && !requestedFiles ? requestedStudyArtifact(chats[currentChatId].messages) : '';
+            const automaticGuide = !studioAsk && !gameDiscussion && !isQuizGenerationRequest(prompt) && !requestedDocumentFormats(prompt) &&
                 !wantsRunnableChatPreview(prompt) && !chatCommand(prompt) && window.StudySheet?.shouldGuide(prompt);
-            const studyTurn = !liveModeActive && !workKind && !requestedFiles && !!(expectedStudy || sheetRequested || automaticGuide || selectedTool === 'study' ||
+            const studyTurn = !studioAsk && !liveModeActive && !workKind && !requestedFiles && !!(expectedStudy || sheetRequested || automaticGuide || selectedTool === 'study' ||
                 (chats[currentChatId].mode === 'study' && !requestedDocumentFormats(prompt)));
             const guidedStudy = studyTurn && !expectedStudy && !gameDiscussion && !chatCommand(prompt) &&
                 !wantsRunnableChatPreview(prompt) && !requestedDocumentFormats(prompt);
             if (!liveModeActive) toolControl.value = 'auto';
-            const isQuizReply = !studyTurn && !workKind && !requestedFiles && !!(lastUserForQuiz && isQuizGenerationRequest(lastUserForQuiz.content));
+            const isQuizReply = !studioAsk && !studyTurn && !workKind && !requestedFiles && !!(lastUserForQuiz && isQuizGenerationRequest(lastUserForQuiz.content));
             const quizQuestionCount = isQuizReply ? requestedQuizQuestionCount(lastUserForQuiz.content) : 0;
             const documentFormats = !studyTurn && !workKind ? requestedFiles : null;
             const isDocumentReply = !isQuizReply && !!documentFormats;
-            const wantsPreview = !liveModeActive && !gameDiscussion && !isDocumentReply && !isQuizReply && !!(workKind || wantsRunnableChatPreview(lastUserForQuiz?.content));
+            const wantsPreview = !studioAsk && !liveModeActive && !gameDiscussion && !isDocumentReply && !isQuizReply && !!(workKind || wantsRunnableChatPreview(lastUserForQuiz?.content));
             const examRequested = expectedStudy === 'exam';
-            const requestedArtifact = workKind || expectedStudy || (examRequested ? 'exam' : artifactRequestLabel(lastUserForQuiz?.content, studyTurn, wantsPreview));
+            const requestedArtifact = studioAsk ? null : workKind || expectedStudy || (examRequested ? 'exam' : artifactRequestLabel(lastUserForQuiz?.content, studyTurn, wantsPreview));
             closeCommandMenu();
             const artifactName=workKind==='game'?'game':wantsPreview?'interactive preview':isDocumentReply?(documentFormats.includes('pptx')?'presentation':'document'):isQuizReply?'quiz':expectedStudy?requestedArtifact:null;
             const creation=artifactName && !liveModeActive ? {
@@ -8699,6 +8726,9 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
                 requestedArtifact ? 'Generating your ' + requestedArtifact : initialThinkingStatus(), creation);
             let gameErrorCode = '';
             let streamedText = '';
+            const studioRun = studioAsk ? window.GoldenoStudio.begin(studioAsk) : null;
+            let studioIntro = '';
+            let studioRef = null;
             let reasoningBuf = '';
             let activitySnap = emptyActivity();
             let aiEl = null;
@@ -8816,10 +8846,12 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
             }
 
             function paintStream() {
-                const artifact = splitArtifactResponse(streamedText);
-                if (/^\s*(?:\x60{1,3}(?:json)?\s*)?\{\s*"type"\s*:\s*"(?:json_object|interactive_visualization)"/i.test(streamedText)) return;
+                const artifact = splitArtifactResponse(studioRun ? studioIntro : streamedText);
+                if (!studioRun && /^\s*(?:\x60{1,3}(?:json)?\s*)?\{\s*"type"\s*:\s*"(?:json_object|interactive_visualization)"/i.test(streamedText)) return;
                 const label = requestedArtifact || (studyTurn && !examRequested && artifact.label === 'exam' ? '' : artifact.label);
-                if (isQuizReply || isDocumentReply || wantsPreview || label) {
+                if (studioRun) {
+                    streamTargetText = studioIntro || 'Writing it in the panel…';
+                } else if (isQuizReply || isDocumentReply || wantsPreview || label) {
                     const progress = label ? 'Generating your ' + label + '…' : 'Generating…';
                     setThinkingStatus(thinkingId, progress);
                     streamTargetText = progress;
@@ -8865,7 +8897,7 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
                     method: 'POST',
                     headers: clientHeaders(),
                     signal: streamAbort.signal,
-                    body: JSON.stringify(chatRequestPayload({ image: imgToSend || undefined, studyTurn, guidedStudy, expectedStudy, workKind, workEditVersion, gameDiscussion }))
+                    body: JSON.stringify(chatRequestPayload({ image: imgToSend || undefined, studyTurn, guidedStudy, expectedStudy, workKind, workEditVersion, gameDiscussion, studio: studioAsk }))
                 });
 
                 if (!res.ok || !res.body) {
@@ -8965,7 +8997,14 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
                                 ensureAiChrome('');
                             }
                             if (guidedStudy) streamedText += obj.text;
-                            else if (!creation) { streamedText += obj.text; paintStream(); }
+                            else if (!creation) {
+                                streamedText += obj.text;
+                                if (studioRun) {
+                                    studioIntro = studioRun.feed(streamedText);
+                                    studioRun.mount(aiEl?.querySelector('.ai-block'));
+                                }
+                                paintStream();
+                            }
                         }
                         if (obj.full) finalFull = obj.full;
                         if (obj.done) {
@@ -8982,7 +9021,7 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
 
                 if (errMsg && !streamedText) throw new Error(errMsg);
                 // Prefer server soft-cleaned `full` when present (KaTeX dash normalize); else stream.
-                const normalizeReply = text => isQuizReply || isDocumentReply || studyTurn || wantsPreview || window.LessonTools?.hasPayload(text) ? text : softCleanLatexClient(text);
+                const normalizeReply = text => studioRun || isQuizReply || isDocumentReply || studyTurn || wantsPreview || window.LessonTools?.hasPayload(text) ? text : softCleanLatexClient(text);
                 let finalText = normalizeReply(finalFull || streamedText || '');
                 let parsedQuiz = null;
                 let parsedArtifact = null;
@@ -8996,6 +9035,11 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
                     throw interruption;
                 }
                 if(creation)advanceCreationProgress(thinkingId,3);
+                if (studioRun) {
+                    const made = await studioRun.finish(finalFull || streamedText);
+                    studioRef = made?.ref || null;
+                    if (made) finalText = made.chatText || 'Done. It is open in the panel.';
+                }
                 if (isDocumentReply && String(finalText).trim()) {
                     parsedArtifact = parseDocumentArtifact(finalText, documentFormats);
                     finalText = parsedArtifact ? 'Your designed file is ready. Use the download button below to save it.' : 'The document came back incomplete. Tap Retry to generate it again.';
@@ -9005,7 +9049,7 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
                     parsedQuiz = quizOutput.quiz;
                     finalText = quizOutput.text;
                 }
-                if (!studyTurn && !isQuizReply && !isDocumentReply && String(finalText).trim()) {
+                if (!studioRef && !studyTurn && !isQuizReply && !isDocumentReply && String(finalText).trim()) {
                     if (lastUserForQuiz && isUserPlottedLineRequest(lastUserForQuiz.content)) {
                         parsedVisualization = createUserPlottedLineFallback();
                         finalText = parsedVisualization.text;
@@ -9098,6 +9142,7 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
                     if (actualModel) reply.actualModel = actualModel;
                     if (parsedQuiz) chats[currentChatId].messages[chats[currentChatId].messages.length - 1].quiz = parsedQuiz;
                     if (parsedArtifact) chats[currentChatId].messages[chats[currentChatId].messages.length - 1].documentArtifact = parsedArtifact;
+                    if (studioRef) reply.studioArtifact = studioRef;
                     if (parsedVisualization) {
                         reply.visualizations = parsedVisualization.visualizations;
                         if (parsedVisualization.layout) reply.lessonLayout = parsedVisualization.layout;
@@ -9122,14 +9167,14 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
                     persistActivityOnLastAi();
                     chats[currentChatId].updatedAt = new Date().toISOString();
                     saveChats();
-                    if (!parsedQuiz && !parsedArtifact && !parsedVisualization && !parsedStudy && !runnablePreview && contentEl) {
+                    if (!studioRef && !parsedQuiz && !parsedArtifact && !parsedVisualization && !parsedStudy && !runnablePreview && contentEl) {
                         if (streamPaintRaf) { cancelAnimationFrame(streamPaintRaf); streamPaintRaf = null; }
                         contentEl.setAttribute('data-text', finalText);
                         contentEl.innerHTML = (window.WritingDrafts?.render(finalText, formatMarkdown) ?? formatMarkdown(finalText));
                         renderMathIn(contentEl);
                     }
                     // Collapse activity panel for preview (still openable)
-                    if (!parsedQuiz && !parsedArtifact && !parsedVisualization && !parsedStudy && !runnablePreview) mountActivityOnAi(false, true);
+                    if (!studioRef && !parsedQuiz && !parsedArtifact && !parsedVisualization && !parsedStudy && !runnablePreview) mountActivityOnAi(false, true);
                     else { loadChat(); refreshStudyExamTimers(); }
                 }
                 removeThinkingIndicator(thinkingId);
@@ -9148,6 +9193,11 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
                 }
             } catch(err) {
                 removeThinkingIndicator(thinkingId);
+                if (studioRun) {
+                    studioRun.fail();
+                    // Never spill the half-written work into the chat.
+                    streamedText = chromeReady ? studioIntro || 'Writing stopped.' : '';
+                }
                 const codeDraft=wantsPreview?readWorkCodeDraft(streamedText):'';
                 if (workKind === 'game' && !chromeReady && (gameErrorCode || codeDraft ||
                     err?.name === 'AbortError' || err?.name === 'StreamInterruptedError' ||
@@ -10430,6 +10480,7 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
                     return '';
                 }).join('') : renderProse(rawText);
                 inner += '<div class="ai-content" data-text="' + escapeAttr(rawText) + '"'+(mediaCaption?' hidden':'')+'>' + lessonBody + '</div>';
+                if (msg.studioArtifact) inner += window.GoldenoStudioChat?.card(msg.studioArtifact, index) || '';
                 if (msg.quiz) inner += renderQuizHtml(msg.quiz, typeof index === 'number' ? index : -1);
                 if (msg.documentArtifact) inner += renderDocumentArtifactHtml(msg.documentArtifact, typeof index === 'number' ? index : -1);
                 if (msg.visualizations && !lessonLayout) inner += renderInteractiveVisualizationHtml(msg.visualizations, typeof index === 'number' ? index : -1);

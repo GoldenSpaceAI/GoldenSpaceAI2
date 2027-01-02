@@ -60,6 +60,8 @@
 .ga-panel button:disabled { opacity: .55; cursor: wait; }
 .ga-panel button.ga-primary { background: var(--ga-gold); border-color: var(--ga-gold); color: #14110a; font-weight: 600; }
 .ga-actions { display: flex; flex-wrap: wrap; gap: .4rem; }
+.ga-actions.ga-settling { pointer-events: none; }
+html.light .ga-panel button.ga-primary, html.light .ga-side-send { color: #fff; }
 .ga-share { display: flex; gap: .4rem; }
 .ga-share input { flex: 1; min-width: 0; padding: .4rem .6rem; font: inherit; font-size: .85rem; color: var(--ga-text); background: transparent; border: 1px solid var(--ga-line); border-radius: .55rem; }
 

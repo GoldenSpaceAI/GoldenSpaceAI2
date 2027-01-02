@@ -4,6 +4,7 @@
     const Core = root.GoldenoCore, View = root.GoldenoView, el = View.el;
     const NAMES = { document: 'Document', presentation: 'Presentation', model3d: '3D model', html: 'Design', image: 'Picture', video: 'Video', glb: '3D model' };
     let panel, stage, heading, status, actions, shareRow, shareInput, listBox;
+    let actionsWriting = false, settling = 0;
     let view = null, item = null, opener = null, writing = null;
 
     // On a phone the panel covers the chat, so it opens from the Preview button instead of by itself.
@@ -165,6 +166,13 @@
         const target = item;
         heading.textContent = target.title || NAMES[target.type];
         status.textContent = target.status || (target.id ? 'Saved' : '');
+        // Stop and Share sit in the same place, so a click meant for one must not hit the other.
+        if (!!target.writing !== actionsWriting) {
+            actionsWriting = !!target.writing;
+            actions.classList.add('ga-settling');
+            clearTimeout(settling);
+            settling = setTimeout(() => actions.classList.remove('ga-settling'), 700);
+        }
         actions.replaceChildren();
         shareRow.hidden = !target.sharePath || target.writing;
         if (target.sharePath) shareInput.value = location.origin + target.sharePath;
@@ -278,7 +286,7 @@
         const start = () => { if (!ticking) { ticking = true; schedule(); } };
 
         function read(full) {
-            const parsed = Core.parseStream(full);
+            const parsed = Core.parseWork(full, type);
             if (parsed.found) {
                 if (parsed.title) target.title = parsed.title;
                 text = parsed.body;
@@ -317,6 +325,7 @@
                     parsed.before = '';
                     parsed.after = '';
                 }
+                if (parsed.implied && old !== undefined && type === 'model3d') text = Core.patchScene(old, text);
                 target.content = text;
                 target.title = target.title || Core.titleFrom(type, text) || NAMES[type];
                 if (type === 'model3d' && !Core.scene(text).shapes.length) {
@@ -341,6 +350,26 @@
                 else if (text) { target.content = text; view?.update(text, false); drawActions(); setStatus(target, 'Stopped before it was finished. Not saved.'); }
                 else close();
             }
+        };
+    }
+
+    // For any other message in a chat that has work in it: the model decides. A change opens the panel; an answer stays in the chat.
+    function watch(ask) {
+        let run = null;
+        function look(full) {
+            const parsed = Core.parseWork(full, ask.type === 'model3d' ? 'model3d' : '');
+            if (!run && parsed.found) {
+                const other = Core.TYPES.includes(parsed.type) && parsed.type !== ask.type;
+                run = begin(other ? { type: parsed.type, prompt: ask.prompt } : ask);
+            }
+            return parsed;
+        }
+        return {
+            quiet: () => !run,
+            feed(full) { const parsed = look(full); return run ? run.feed(full) : parsed.before; },
+            mount(box) { run?.mount(box); },
+            async finish(full) { look(full); return run ? run.finish(full) : null; },
+            fail() { run?.fail(); }
         };
     }
 
@@ -429,5 +458,5 @@
         }
     }
 
-    root.GoldenoStudio = { begin, load, openRef, openMedia, showMedia, shareHtml, showList, close, current: () => item, working: () => writing };
+    root.GoldenoStudio = { begin, watch, load, openRef, openMedia, showMedia, shareHtml, showList, close, current: () => item, working: () => writing };
 })(this);

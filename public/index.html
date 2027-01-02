@@ -4422,12 +4422,12 @@ html:not(.light) .quiz-card{color:#f4f0e7}html.light .quiz-card{color:#201b12;ba
   <link rel="stylesheet" href="/chat-work.css">
   <link rel="stylesheet" href="/studio-publishing.css?v=2">
   <script defer src="/studio-publishing.js?v=3"></script>
-  <link rel="stylesheet" href="/artifacts.css?v=1">
-  <script defer src="/artifacts-core.js?v=1"></script>
-  <script defer src="/artifacts-view.js?v=1"></script>
-  <script defer src="/artifacts-panel.js?v=1"></script>
-  <script defer src="/artifacts-chat.js?v=1"></script>
-  <script defer src="/artifacts-side.js?v=1"></script>
+  <link rel="stylesheet" href="/artifacts.css?v=3">
+  <script defer src="/artifacts-core.js?v=3"></script>
+  <script defer src="/artifacts-view.js?v=3"></script>
+  <script defer src="/artifacts-panel.js?v=3"></script>
+  <script defer src="/artifacts-chat.js?v=3"></script>
+  <script defer src="/artifacts-side.js?v=3"></script>
   <script defer src="/chat-work.js?v=6"></script>
   <link rel="stylesheet" href="/product.css?v=20270101-1">
 <style id="live-professional-polish">
@@ -8304,7 +8304,7 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
                 workAcknowledgement: extra?.workKind ? true : undefined,
                 workEditVersion: extra?.workEditVersion || undefined,
                 gameDiscussion: extra?.gameDiscussion || undefined,
-                artifact: extra?.studio ? { type: extra.studio.type, current: extra.studio.edit
+                artifact: extra?.studio ? { type: extra.studio.type, optional: extra.studio.optional || undefined, current: extra.studio.edit
                     ? { title: extra.studio.edit.title, content: extra.studio.edit.content } : undefined } : undefined,
                 rollingSummary: c.rollingSummary || '',
                 summaryMessageCount: Number(c.summaryMessageCount) || 0,
@@ -8726,7 +8726,11 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
                 requestedArtifact ? 'Generating your ' + requestedArtifact : initialThinkingStatus(), creation);
             let gameErrorCode = '';
             let streamedText = '';
-            const studioRun = studioAsk ? window.GoldenoStudio.begin(studioAsk) : null;
+            // Any other message in a chat that has panel work in it: the AI decides whether it changes the work.
+            const studioWatch = !studioAsk && !liveModeActive && !workKind && !gameDiscussion && !studyTurn && !isQuizReply && !isDocumentReply && !wantsPreview && !chatCommand(prompt)
+                ? await window.GoldenoStudioChat?.related(prompt, conversation) : null;
+            const studioRun = studioAsk ? window.GoldenoStudio.begin(studioAsk) : studioWatch ? window.GoldenoStudio.watch(studioWatch) : null;
+            const inPanel = () => !!studioRun && !studioRun.quiet?.();
             let studioIntro = '';
             let studioRef = null;
             let reasoningBuf = '';
@@ -8847,9 +8851,9 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
 
             function paintStream() {
                 const artifact = splitArtifactResponse(studioRun ? studioIntro : streamedText);
-                if (!studioRun && /^\s*(?:\x60{1,3}(?:json)?\s*)?\{\s*"type"\s*:\s*"(?:json_object|interactive_visualization)"/i.test(streamedText)) return;
+                if (!inPanel() && /^\s*(?:\x60{1,3}(?:json)?\s*)?\{\s*"type"\s*:\s*"(?:json_object|interactive_visualization)"/i.test(streamedText)) return;
                 const label = requestedArtifact || (studyTurn && !examRequested && artifact.label === 'exam' ? '' : artifact.label);
-                if (studioRun) {
+                if (inPanel()) {
                     streamTargetText = studioIntro || 'Writing it in the panel…';
                 } else if (isQuizReply || isDocumentReply || wantsPreview || label) {
                     const progress = label ? 'Generating your ' + label + '…' : 'Generating…';
@@ -8897,7 +8901,7 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
                     method: 'POST',
                     headers: clientHeaders(),
                     signal: streamAbort.signal,
-                    body: JSON.stringify(chatRequestPayload({ image: imgToSend || undefined, studyTurn, guidedStudy, expectedStudy, workKind, workEditVersion, gameDiscussion, studio: studioAsk }))
+                    body: JSON.stringify(chatRequestPayload({ image: imgToSend || undefined, studyTurn, guidedStudy, expectedStudy, workKind, workEditVersion, gameDiscussion, studio: studioAsk || studioWatch }))
                 });
 
                 if (!res.ok || !res.body) {
@@ -9021,7 +9025,7 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
 
                 if (errMsg && !streamedText) throw new Error(errMsg);
                 // Prefer server soft-cleaned `full` when present (KaTeX dash normalize); else stream.
-                const normalizeReply = text => studioRun || isQuizReply || isDocumentReply || studyTurn || wantsPreview || window.LessonTools?.hasPayload(text) ? text : softCleanLatexClient(text);
+                const normalizeReply = text => inPanel() || isQuizReply || isDocumentReply || studyTurn || wantsPreview || window.LessonTools?.hasPayload(text) ? text : softCleanLatexClient(text);
                 let finalText = normalizeReply(finalFull || streamedText || '');
                 let parsedQuiz = null;
                 let parsedArtifact = null;
@@ -9039,6 +9043,7 @@ body.gsa-chat .welcome-brand-row h1 { margin:0; min-width:0; }
                     const made = await studioRun.finish(finalFull || streamedText);
                     studioRef = made?.ref || null;
                     if (made) finalText = made.chatText || 'Done. It is open in the panel.';
+                    else finalText = String(finalText).replace(/<\/?goldeno-artifact[^>]*>/gi, '').trim();
                 }
                 if (isDocumentReply && String(finalText).trim()) {
                     parsedArtifact = parseDocumentArtifact(finalText, documentFormats);

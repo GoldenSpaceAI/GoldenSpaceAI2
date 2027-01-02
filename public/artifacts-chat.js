@@ -25,6 +25,16 @@
         return Core.TYPES.includes(kind) ? { type: kind, prompt } : null;
     }
 
+    // The work an ordinary message could be about: what is open, or the last thing made in this chat.
+    async function related(prompt, conversation) {
+        const studio = root.GoldenoStudio;
+        const open = studio?.current();
+        const ref = written(open) && !open.writing && open.content ? open : conversation.findLast(message => written(message?.studioArtifact))?.studioArtifact;
+        if (!ref) return null;
+        const edit = await studio.load(ref);
+        return { type: ref.type, edit: edit?.content ? edit : undefined, prompt, optional: true };
+    }
+
     // Pictures and moving pictures go to the media tools.
     function media(text, conversation, hasUpload) {
         const kind = Core.intent(text);
@@ -50,9 +60,13 @@
     function history(list, editing) {
         const latest = editing ? -1 : list.findLastIndex(turn => turn?.studioArtifact?.content);
         return list.map((turn, index) => {
-            if (!turn?.studioArtifact) return turn;
+            if (!turn?.studioArtifact) {
+                // Model code that once slipped into the chat would only teach the next answer to do the same.
+                const spilled = turn?.role === 'ai' && typeof turn.content === 'string' ? Core.parseWork(turn.content, 'model3d') : null;
+                return spilled?.found ? { ...turn, content: spilled.before.trim() || 'I updated the model.' } : turn;
+            }
             const { studioArtifact, ...message } = turn;
-            if (index === latest) {
+            if (index === latest && ['document', 'presentation'].includes(studioArtifact.type)) {
                 message.content = message.content + '\n\n[The ' + studioArtifact.type + ' shown in the panel, titled "' +
                     studioArtifact.title + '"]\n' + studioArtifact.content;
             }
@@ -76,5 +90,5 @@
         if (message?.runnablePreview) root.GoldenoStudio?.shareHtml(message.workArtifact?.title, message.runnablePreview);
     }
 
-    root.GoldenoStudioChat = { request, media, card, history, open, openMedia, shareWork };
+    root.GoldenoStudioChat = { request, related, media, card, history, open, openMedia, shareWork };
 })(this);

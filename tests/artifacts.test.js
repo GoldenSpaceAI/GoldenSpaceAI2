@@ -3,7 +3,9 @@ const assert = require('node:assert/strict');
 const express = require('express');
 const { PGlite } = require('@electric-sql/pglite');
 const core = require('../public/artifacts-core');
-const { mountArtifacts, requestFrom, instructions, cleanHtml } = require('../artifacts');
+const fs = require('node:fs');
+const path = require('node:path');
+const { mountArtifacts, requestFrom, instructions, cleanHtml, requestLane } = require('../artifacts');
 const { createOfficeDocument } = require('../documentExport');
 const { renderStudioVideo } = require('../studioVideo');
 
@@ -148,6 +150,65 @@ test('panel requests are recognised, and the side chat never writes in the panel
     assert.equal(requestFrom({ sideChat: true, artifact: { type: 'document' } }), null);
     assert.match(instructions(requestFrom({ artifact: { type: 'model3d' } })), /pos is the CENTRE/);
     assert.match(instructions(requestFrom({ artifact: { type: 'document', current: { title: 'T', content: 'OLD WORK' } } })), /OLD WORK/);
+});
+
+test('a side-chat question runs beside the main request, and only as a small one', () => {
+    const side = { sideChat: true, mode: 'normal', webSearch: false, messages: [{ role: 'user', content: 'hi there, why?' }] };
+    const plain = { surface: 'chat', hasImage: false };
+    assert.equal(requestLane('a', side, plain), 'a:side');
+    for (const body of [{ mode: 'normal' }, { ...side, mode: 'expert' }, { ...side, mode: 'smart' }, { ...side, webSearch: true }, { ...side, artifact: { type: 'html' } }, { ...side, sideChat: 'yes' }]) {
+        assert.equal(requestLane('a', body, plain), 'a');
+    }
+    assert.equal(requestLane('a', side, { surface: 'studio' }), 'a');
+    assert.equal(requestLane('a', side, { surface: 'chat', hasImage: true }), 'a');
+
+    // Finishing one of them must not free the other one's place.
+    const source = fs.readFileSync(path.join(__dirname, '../server.js'), 'utf8');
+    const start = source.indexOf('function holdUsage('), end = source.indexOf('\nfunction messagesTextForEstimate', start);
+    const busy = new Set(['a', 'a:side']);
+    const debits = [];
+    const store = { recordSpend: () => ({}), getServiceCredits: () => 100, debitAiModelUsage: (...args) => { debits.push(args); return { ok: true }; } };
+    const holdUsage = new Function('plansStore', 'activeAiCreditRequests', source.slice(start, end) + ';return holdUsage;')(store, busy);
+    const main = holdUsage('a', 'fast', { sharedAi: true, lane: 'a' }), question = holdUsage('a', 'fast', { sharedAi: true, lane: 'a:side' });
+    question.commit({ costUsd: .001 });
+    assert.deepEqual([...busy], ['a']);
+    main.rollback();
+    assert.deepEqual([...busy], []);
+    assert.deepEqual(debits, [['a', 'fast', .001]], 'the side question is paid by the same account');
+});
+
+test('model code never stays in the chat, even when the AI forgets the tags', () => {
+    const old = ['# car', 'box "floor" pos=0,0,5 size=100,100,10 color=#333333', 'box "door left" pos=-30,0,50 size=40,4,80 color=#aaaaaa', 'box "door right" pos=30,0,50 size=40,4,80 color=#aaaaaa', 'sphere "lamp" pos=0,0,95 size=5 color=#ffff00'].join('\n');
+    const spilled = 'Both door sets now meet at the centre.\n\n```\n# --- car ---\n\n' + old + '\n```\nTell me if you want more.';
+    const parsed = core.parseWork(spilled, 'model3d');
+    assert.deepEqual([parsed.found, parsed.implied, parsed.before.trim(), parsed.after.trim()], [true, true, 'Both door sets now meet at the centre.', 'Tell me if you want more.']);
+    assert.equal(core.scene(parsed.body).shapes.length, 4);
+    for (let end = 1; end <= spilled.length; end++) {
+        const shown = core.parseWork(spilled.slice(0, end), 'model3d').before;
+        assert.ok(!/box|pos=|# ---/.test(shown), 'code is never shown while it streams: ' + shown.slice(-40));
+    }
+    // Without a fence, and with words after it.
+    const bare = core.parseWork('Done.\n' + old + '\nAnything else?\n', 'model3d');
+    assert.deepEqual([bare.before.trim(), core.scene(bare.body).shapes.length, bare.after.trim()], ['Done.', 4, 'Anything else?']);
+    // Only the changed shapes came back: the others stay.
+    const patched = core.scene(core.patchScene(old, 'box "door left" pos=-20,0,50 size=40,4,80 color=#aaaaaa\nbox "sill" pos=0,0,1 size=80,4,2 color=#111111')).shapes;
+    assert.deepEqual(patched.map(shape => shape.name), ['floor', 'door left', 'door right', 'lamp', 'sill']);
+    assert.deepEqual(patched[1].pos, [-20, 0, 50]);
+    // Ordinary answers are left alone.
+    for (const text of ['Use a box of size 3.', 'Here:\n```js\nconst box = 1;\n```', '# Title\ntext']) {
+        const plain = core.parseWork(text, 'model3d');
+        assert.deepEqual([plain.found, plain.before], [false, text]);
+    }
+});
+
+test('any other message in a chat with work in it lets the AI decide', () => {
+    const current = { title: 'Lift', content: 'box "a" pos=0,0,0 size=1,1,1' };
+    const request = requestFrom({ artifact: { type: 'model3d', optional: true, current } });
+    assert.equal(request.optional, true);
+    assert.match(instructions(request), /only a question, a comment or another subject, answer normally/);
+    assert.match(instructions(request), /return ALL of it/);
+    assert.equal(requestFrom({ artifact: { type: 'model3d', optional: true } }), null);
+    assert.doesNotMatch(instructions(requestFrom({ artifact: { type: 'model3d', current } })), /First decide/);
 });
 
 test('what the panel writes opens as real Word, PowerPoint and PDF files', async () => {

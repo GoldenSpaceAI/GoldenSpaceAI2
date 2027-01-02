@@ -34,6 +34,57 @@
         };
     }
 
+    const SHAPE = /^[ \t]*(?:box|cube|cylinder|cone|sphere|ball)[ \t]+"[^"\n]*"[ \t]+(?:pos|size)[ \t]*=/im;
+
+    const KINDS = ['box', 'cube', 'cylinder', 'cone', 'sphere', 'ball'];
+
+    // The end of a chat text that is, or may turn into, the start of a shape list: an open code block, notes, half a shape line.
+    function withoutTail(text) {
+        const lines = text.split('\n'), isFence = line => /^[ \t]*`{1,3}/.test(line);
+        let end = lines.length;
+        const last = lines[end - 1].trim().toLowerCase();
+        const halfFence = /^`{1,3}\w*$/.test(last) && lines.filter(isFence).length % 2 === 1;
+        if (last && (halfFence || KINDS.some(kind => kind.startsWith(last) || last.startsWith(kind + ' "')))) end--;
+        let cut = end;
+        while (cut > 0 && (!lines[cut - 1].trim() || /^[ \t]*#/.test(lines[cut - 1]))) cut--;
+        if (cut > 0 && /^[ \t]*```/.test(lines[cut - 1]) && lines.slice(0, cut).filter(isFence).length % 2) cut--;
+        else if (!lines.slice(cut, end).some(line => line.trim())) cut = end;
+        return cut === lines.length ? text : lines.slice(0, cut).join('\n');
+    }
+
+    // parseStream, and also work that was written without its tags: shape lines or a page, often in a code block.
+    function parseWork(text, type) {
+        const parsed = parseStream(text);
+        if (parsed.found || (type !== 'model3d' && type !== 'html')) return parsed;
+        const source = String(text || '');
+        const start = (type === 'model3d' ? SHAPE : /<!doctype\s+html|<html[\s>]/i).exec(source);
+        if (!start) return type === 'model3d' ? { ...parsed, before: withoutTail(parsed.before) } : parsed;
+        const before = withoutTail(source.slice(0, start.index));
+        const rest = source.slice(start.index), fence = rest.search(/\n[ \t]*```/);
+        let body = fence < 0 ? rest : rest.slice(0, fence), after = fence < 0 ? '' : rest.slice(fence).replace(/^\n[ \t]*```[^\n]*\n?/, '');
+        if (type === 'model3d') {
+            const lines = body.split('\n'), stray = lines.findIndex((line, i) => i < lines.length - 1 && line.trim() && !/^[ \t]*#/.test(line) && !SHAPE.test(line));
+            if (stray > 0) { after = lines.slice(stray).join('\n') + '\n' + after; body = lines.slice(0, stray).join('\n'); }
+            // The same list can come in several blocks.
+            const more = after && parseWork(after, type);
+            if (more && more.found) { body += '\n' + more.body; after = [more.before, more.after].filter(part => part.trim()).join('\n'); }
+        }
+        return { found: true, implied: true, complete: fence >= 0, before, after, type, title: '', body: body.replace(/\r?\n\s*$/, '') };
+    }
+
+    // Only some shapes came back: put them into the model instead of losing the rest of it.
+    function patchScene(oldBody, part) {
+        const count = body => scene(body).shapes.length, name = line => (/^[ \t]*[a-z]+[ \t]+"([^"]*)"/i.exec(line) || [])[1];
+        if (count(part) >= count(oldBody) * .6) return part;
+        const lines = String(oldBody).split('\n');
+        for (const line of String(part).split('\n')) {
+            if (!SHAPE.test(line)) continue;
+            const at = lines.findIndex(old => SHAPE.test(old) && name(old) === name(line));
+            if (at >= 0) lines[at] = line; else lines.push(line);
+        }
+        return lines.join('\n');
+    }
+
     // A model sometimes answers without the tags. Keep its work instead of losing it.
     function recover(text, type) {
         let body = String(text || '').trim();
@@ -375,7 +426,7 @@
             /^in (?:arabic|english|french|spanish|german|italian|portuguese|turkish|urdu|hindi|farsi|persian|russian|chinese|japanese|korean|dutch|swedish|[\w-]+ colou?rs?|(?:red|blue|green|gold|black|white|pink|purple|orange|yellow))\b/i.test(text);
     }
 
-    const api = { TYPES, parseStream, recover, titleFrom, docBlocks, slides, exportable, scene, mesh, normal, toSTL, toGLB, mergeEdit, intent, ruler, isEdit };
+    const api = { TYPES, parseStream, parseWork, patchScene, recover, titleFrom, docBlocks, slides, exportable, scene, mesh, normal, toSTL, toGLB, mergeEdit, intent, ruler, isEdit };
     if (typeof module === 'object' && module.exports) module.exports = api;
     else root.GoldenoCore = api;
 })(this);

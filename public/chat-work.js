@@ -22,10 +22,11 @@ function chatGamePublishLabel(artifact) {
 }
 
 function renderChatWorkCard(artifact, index) {
-    const publish = isLoggedIn() && !isPrivateChat()
-        ? '<button type="button" onclick="publishChatWork(' + index + ')">' +
-            chatGamePublishLabel(artifact) + '</button>'
-        : '';
+    // Websites get a free share link; games keep their publishing.
+    const publish = !isLoggedIn() || isPrivateChat() ? ''
+        : artifact.kind === 'website' && !artifact.publication && window.GoldenoStudioChat
+            ? '<button type="button" onclick="GoldenoStudioChat.shareWork(' + index + ')">Share link</button>'
+            : '<button type="button" onclick="publishChatWork(' + index + ')">' + chatGamePublishLabel(artifact) + '</button>';
     return '<section class="chat-work-card"><strong>' + escapeHtmlRaw(artifact.title) + '</strong>' +
         '<button type="button" onclick="openChatWorkPreview(' + index + ')">Preview</button>' + publish +
         '<button type="button" onclick="openChatWorkPreview(' + index + ', true)">Edit code</button>' +
@@ -83,6 +84,7 @@ function openChatWorkPreview(index, edit = false) {
     document.getElementById('chatWorkEdit').hidden = false;
     document.getElementById('chatWorkSave').hidden = true;
     if (!dialog.open) {
+        window.GoldenoStudio?.close();
         if (matchMedia('(max-width: 720px)').matches) dialog.showModal();
         else dialog.show();
     }

@@ -31,11 +31,20 @@ const FORMATS = {
         'cone "name" pos=x,y,z size=radius,height color=#rrggbb rot=rx,ry,rz\n' +
         'sphere "name" pos=x,y,z size=radius color=#rrggbb\n' +
         'Units are millimetres. Z is up and the ground is z=0. pos is the CENTRE of the shape, so a box 20 high standing on the ground has z=10. rot is in degrees and optional. ' +
+        'Start with 3 to 6 short "# " lines that plan the overall size, the main parts and the heights where they meet, then follow that plan exactly. ' +
         'Build the object from the bottom up in the order a person would assemble it, with parts touching, using as many shapes as it takes to look right (usually 10 to 80). Names are short, such as "front left leg".',
     html: 'TYPE is html. Inside: one complete self-contained page starting with <!doctype html>, with a <title>, inline CSS and inline JavaScript or SVG. ' +
         'It runs in a sandbox with no internet: no external files, fonts, images, libraries, browser storage or forms that submit. Draw pictures with CSS or SVG. ' +
         'Make it polished and responsive; for a card, poster or other design fill the view with the design itself, and animate it when asked.'
 };
+
+// A plain Fast side-chat question has its own place in the one-request-at-a-time rule, so it can be
+// answered while the main chat works. Anything bigger that claims to be a side chat waits like the rest.
+function requestLane(owner, body, { surface, hasImage } = {}) {
+    const side = body?.sideChat === true && surface === 'chat' && !hasImage && !body.artifact && !body.feature &&
+        body.webSearch !== true && ['normal', 'fast'].includes(body.mode);
+    return side ? owner + ':side' : owner;
+}
 
 // What the chat request asks for: { type, edit }.
 function requestFrom(body) {
@@ -415,4 +424,4 @@ function mountArtifacts(app, options) {
     return store;
 }
 
-module.exports = { createArtifactsStore, mountArtifacts, requestFrom, instructions, cleanHtml };
+module.exports = { requestLane, createArtifactsStore, mountArtifacts, requestFrom, instructions, cleanHtml };

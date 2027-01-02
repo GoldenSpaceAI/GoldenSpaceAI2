@@ -1005,7 +1005,9 @@ async function enforceChatCaps(req, res, { sse = false, sendSse = null } = {}) {
     const sharedAi=SHARED_AI_CREDITS_ENABLED&&!!auth?.readUserFromReq(req)?.id;
     const noCharge=isAutoTitleRequest(req.body)||!!shortConversationalReply(req.body);
     const check = plansStore.checkChatAllowed(deviceId, gameGeneration?'fast':mode, gameGeneration?undefined:agents, {hasImage,surface:billingSurface,sharedAi,noCharge});
-    if(check.ok&&sharedAi&&!noCharge&&activeAiCreditRequests.has(deviceId)){
+    // One main request and one side-chat question can run together; never two of the same kind.
+    const lane=artifacts.requestLane(deviceId,req.body,{surface,hasImage});
+    if(check.ok&&sharedAi&&!noCharge&&activeAiCreditRequests.has(lane)){
         const error={status:409,code:'active_ai_request',reply:'Finish your current AI request before starting another.'};
         if(sse)sendPlanLimitSse(res,sendSse,error);
         else sendPlanLimitJson(res,error);
@@ -1035,8 +1037,8 @@ async function enforceChatCaps(req, res, { sse = false, sendSse = null } = {}) {
                 return { ok: false };
             }
         }
-        if(sharedAi&&!noCharge)activeAiCreditRequests.add(deviceId);
-        return { ok: true, deviceId, kind: check.kind, plan: check.plan, hasImage, surface, billingSurface, sharedAi:sharedAi&&!noCharge, studioCreditHold, guestFeatures: guestGate.info && guestGate.info.guest ? guestGate.info.features : [] };
+        if(sharedAi&&!noCharge)activeAiCreditRequests.add(lane);
+        return { ok: true, deviceId, lane, kind: check.kind, plan: check.plan, hasImage, surface, billingSurface, sharedAi:sharedAi&&!noCharge, studioCreditHold, guestFeatures: guestGate.info && guestGate.info.guest ? guestGate.info.features : [] };
     }
     notifyAccountQuota(req, 'Plan usage limit reached', check.error && (check.error.reply || check.error.message) || 'A plan usage limit was reached. Review your usage in Settings.', 'usage-limit:' + String(check.error && check.error.code || mode || 'plan') + ':' + (plansStore.utcDayKey ? plansStore.utcDayKey() : new Date().toISOString().slice(0, 10)), 'usage_limit');
     if (sse) {
@@ -1077,6 +1079,7 @@ function holdUsage(deviceId, kind, opts) {
     const surface = opts && opts.surface === 'studio' ? 'studio' : 'chat';
     const guestFeatures = opts && Array.isArray(opts.guestFeatures) ? opts.guestFeatures : [];
     const studioCreditHold = opts?.studioCreditHold;
+    const lane = opts?.lane || deviceId;
     let researchCost = 0;
     return {
         addStudioResearchCost(costUsd) {
@@ -1114,11 +1117,11 @@ function holdUsage(deviceId, kind, opts) {
                 console.error('recordSpend failed:', e.message);
                 return null;
             } finally {
-                if(opts?.sharedAi)activeAiCreditRequests.delete(deviceId);
+                if(opts?.sharedAi)activeAiCreditRequests.delete(lane);
             }
         },
         rollback() {
-            if(opts?.sharedAi&&!committed)activeAiCreditRequests.delete(deviceId);
+            if(opts?.sharedAi&&!committed)activeAiCreditRequests.delete(lane);
             if (studioCreditHold && !committed) {
                 committed = true;
                 plansStore.refundCredits(deviceId, 'studioUsd', studioCreditHold.chargedUsd, studioCreditHold);
@@ -2403,7 +2406,7 @@ app.post('/api/chat', async (req, res) => {
         const deviceId = capGate.deviceId;
         // Reserve before the model call so parallel sends cannot bypass the cap.
         // Rolled back in finally unless the reply is a real success.
-        if (!isAutoTitleRequest(req.body)) usageHold = holdUsage(deviceId, usageKind, { hasImage: !!capGate.hasImage, surface: capGate.billingSurface, studioCreditHold: capGate.studioCreditHold, sharedAi: capGate.sharedAi, feature: ['documents', 'code'].includes(req.body?.feature) ? req.body.feature : null, guestFeatures: capGate.guestFeatures || [] });
+        if (!isAutoTitleRequest(req.body)) usageHold = holdUsage(deviceId, usageKind, { hasImage: !!capGate.hasImage, surface: capGate.billingSurface, studioCreditHold: capGate.studioCreditHold, sharedAi: capGate.sharedAi, lane: capGate.lane, feature: ['documents', 'code'].includes(req.body?.feature) ? req.body.feature : null, guestFeatures: capGate.guestFeatures || [] });
         const shortReply = shortConversationalReply(req.body);
         if (shortReply) return res.json({ reply: shortReply, model: resolveMode(mode).safeMode });
 
@@ -2655,7 +2658,7 @@ app.post('/api/chat/stream', async (req, res) => {
         const usageKind = capGate.kind;
         const deviceId = capGate.deviceId;
         let usedGrokFallback = false;
-        if (!isAutoTitleRequest(req.body)) usageHold = holdUsage(deviceId, usageKind, { hasImage: !!capGate.hasImage, surface: capGate.billingSurface, studioCreditHold: capGate.studioCreditHold, sharedAi: capGate.sharedAi, feature: ['documents', 'code'].includes(req.body?.feature) ? req.body.feature : null, guestFeatures: capGate.guestFeatures || [] });
+        if (!isAutoTitleRequest(req.body)) usageHold = holdUsage(deviceId, usageKind, { hasImage: !!capGate.hasImage, surface: capGate.billingSurface, studioCreditHold: capGate.studioCreditHold, sharedAi: capGate.sharedAi, lane: capGate.lane, feature: ['documents', 'code'].includes(req.body?.feature) ? req.body.feature : null, guestFeatures: capGate.guestFeatures || [] });
         const shortReply = shortConversationalReply(req.body);
         if (shortReply) {
             res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
@@ -2884,7 +2887,8 @@ app.post('/api/chat/stream', async (req, res) => {
         disconnect.signal.addEventListener('abort', () => abortCtrl.abort(), { once: true });
         const isClientClosed = () => disconnect.signal.aborted;
 
-        const guideFastOptions = activeConfig => (guidedStudy || structuredRequest === 'study') && safeMode !== 'smart' &&
+        // Panel work and side-chat answers start at once in Fast mode: hidden thinking left the panel empty for over 30 seconds.
+        const guideFastOptions = activeConfig => (guidedStudy || artifactRequest || req.body?.sideChat === true || structuredRequest === 'study') && safeMode !== 'smart' &&
             (activeConfig.provider || provider) === 'deepseek' ? { thinking: { type: 'disabled' } } : {};
 
         async function openStream(activeClient, activeConfig) {

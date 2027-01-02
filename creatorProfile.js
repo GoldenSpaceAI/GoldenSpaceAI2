@@ -13,6 +13,10 @@ async function rememberImage(pool,owner,url){
     await imageCollection(pool);
     await pool.query('INSERT INTO profile_generated_images(owner_key,url) VALUES($1,$2) ON CONFLICT DO NOTHING',[owner,url]);
 }
+async function ownsImage(pool,owner,url){
+    await imageCollection(pool);
+    return (await pool.query('SELECT 1 FROM profile_generated_images WHERE owner_key=$1 AND url=$2',[owner,url])).rows.length>0;
+}
 function mount(app, options) {
     const {requireStudioPage, getStudioVideoPool}=options;
     const page = name => path.join(__dirname,'public',name);
@@ -89,4 +93,4 @@ function mount(app, options) {
         }
     });
 }
-module.exports={mount,rememberImage};
+module.exports={mount,rememberImage,ownsImage};
